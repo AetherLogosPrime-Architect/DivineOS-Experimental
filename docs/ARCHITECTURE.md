@@ -803,6 +803,7 @@ src/divineos/
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     both_houses.py             A job lands only when it works in both running checkouts.
+    retrieval_tally.py         Retrieval-tally: measure whether surfaced past-writing actually gets read.
 
   analysis/
     _session_types.py          Session analysis type definitions
