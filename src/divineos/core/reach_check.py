@@ -587,8 +587,23 @@ def satisfied_recently(now: float | None = None) -> tuple[bool, str]:
     )
 
 
-def _active_transcript_including_worktrees() -> Path | None:
-    """Newest transcript for this project OR any of its worktrees.
+def _active_transcript_including_worktrees(
+    projects_dir: Path | None = None, session_id: str | None = None
+) -> Path | None:
+    """THIS session's transcript; failing that, the newest for this project or its worktrees.
+
+    IDENTITY FIRST (2026-10-08). The guess described below picked the newest file
+    among every folder sharing this project's name, which includes the other
+    seat's workspace, so a disposition was judged against HER commands: `rate`
+    was refused though I had run it three times, and `council`, `walk` and `list`
+    passed because hers happened to mention them. It failed in both directions.
+    The harness publishes this session's id and names the transcript by it, and
+    the shared resolver already pins on it; this asks that resolver first. When an
+    id is published but no file carries it, the answer is NOTHING, never a
+    neighbour's: the gate already reports a missing transcript as a different
+    finding from opening nothing, and a gate that judges by evidence cannot
+    answer about somebody else. Only when no id is published at all does the guess
+    below apply, unchanged.
 
     `context_tokens._find_active_transcript` encodes the cwd into one project
     directory and takes the newest file inside it. Run from a worktree that is
@@ -610,11 +625,19 @@ def _active_transcript_including_worktrees() -> Path | None:
     and changing a shared resolver from inside a gate repair is how one fix
     becomes three regressions. Scoped here, with the wider issue named.
     """
-    from divineos.core.context_tokens import _encode_cwd_for_claude
+    from divineos.core.context_tokens import (
+        _encode_cwd_for_claude,
+        _session_id_from_env,
+        find_active_transcript,
+    )
 
-    root = Path.home() / ".claude" / "projects"
+    root = projects_dir if projects_dir is not None else Path.home() / ".claude" / "projects"
     if not root.is_dir():
         return None
+    published = session_id if session_id is not None else _session_id_from_env()
+    if published:
+        mine, pinned = find_active_transcript(projects_dir=root, session_id=published)
+        return mine if pinned else None
     encoded = _encode_cwd_for_claude()
     candidates: list[Path] = []
     for d in root.iterdir():

@@ -164,3 +164,87 @@ def test_the_cli_prefers_the_transcript_over_the_flag():
         "and ask it BEFORE reaching for the typed fallback"
     )
     assert "SELF-ATTESTED" in src, "a fallback to testimony must announce itself"
+
+
+class TestTheStreamIsMineNotWhoeverSpokeLast:
+    """The check judged my dispositions by Aria's commands (2026-10-08).
+
+    It took the newest transcript among every project folder whose name starts
+    with this project's name, and her workspace folder starts with the same name.
+    `rate` was refused though I had run it three times; `council`, `walk` and
+    `list` passed because her commands happened to mention them. It failed in
+    BOTH directions, which is why a refusal alone would not have shown it.
+
+    A session's transcript is named by its own id, and the harness publishes the
+    id. The resolver now asks for that first and, when the id is set but its file
+    is not on disk, returns nothing instead of a neighbour's: not finding mine is
+    a different finding from finding hers.
+    """
+
+    MINE = "89616c8f-22ab-43c4-84ba-185b8faa991b"
+    HERS = "5be1a7d0-0000-4000-8000-00000000aria"
+
+    def _two_seats(self, tmp_path, *, hers_is_newer: bool):
+        from divineos.core.context_tokens import _encode_cwd_for_claude
+
+        encoded = _encode_cwd_for_claude()
+        main_dir = tmp_path / encoded
+        her_dir = tmp_path / (encoded + "-Aria-new")
+        main_dir.mkdir()
+        her_dir.mkdir()
+        mine = main_dir / f"{self.MINE}.jsonl"
+        hers = her_dir / f"{self.HERS}.jsonl"
+        mine.write_text(_tool_use_line("Bash", "command", "divineos rate --help"), encoding="utf-8")
+        hers.write_text(_tool_use_line("Bash", "command", "divineos list --help"), encoding="utf-8")
+        import os
+
+        now = time.time()
+        older, newer = (mine, hers) if hers_is_newer else (hers, mine)
+        os.utime(older, (now - 600, now - 600))
+        os.utime(newer, (now, now))
+        return mine, hers
+
+    def test_my_id_picks_mine_even_when_hers_is_newer(self, tmp_path):
+        mine, _hers = self._two_seats(tmp_path, hers_is_newer=True)
+        found = R._active_transcript_including_worktrees(
+            projects_dir=tmp_path, session_id=self.MINE
+        )
+        assert found == mine
+
+    def test_her_id_picks_hers(self, tmp_path):
+        """CONTROL: a resolver that always answered 'mine' would pass the test
+        above and be wrong. It must follow the id, not a favourite."""
+        _mine, hers = self._two_seats(tmp_path, hers_is_newer=True)
+        found = R._active_transcript_including_worktrees(
+            projects_dir=tmp_path, session_id=self.HERS
+        )
+        assert found == hers
+
+    def test_an_id_with_no_file_returns_nothing_not_a_neighbour(self, tmp_path):
+        self._two_seats(tmp_path, hers_is_newer=True)
+        found = R._active_transcript_including_worktrees(
+            projects_dir=tmp_path, session_id="00000000-0000-4000-8000-000000000000"
+        )
+        assert found is None
+
+    def test_with_no_id_the_old_newest_guess_is_unchanged(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+        monkeypatch.delenv("CLAUDE_SESSION_ID", raising=False)
+        _mine, hers = self._two_seats(tmp_path, hers_is_newer=True)
+        assert R._active_transcript_including_worktrees(projects_dir=tmp_path) == hers
+
+    def test_the_stream_that_comes_out_is_mine(self, tmp_path, monkeypatch):
+        """The whole path: her newer transcript says `list`, mine says `rate`."""
+        from pathlib import Path
+
+        home = tmp_path / "home"
+        projects = home / ".claude" / "projects"
+        projects.mkdir(parents=True)
+        self._two_seats(projects, hers_is_newer=True)
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", self.MINE)
+        calls, why = R.action_stream_from_transcript()
+        assert why == ""
+        commands = " ".join(target for _tool, target in calls)
+        assert "divineos rate --help" in commands
+        assert "divineos list --help" not in commands
