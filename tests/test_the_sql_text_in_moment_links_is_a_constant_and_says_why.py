@@ -41,15 +41,25 @@ def _fstrings_that_interpolate(tree):
 
 def test_the_only_text_put_into_sql_by_an_fstring_is_the_column_constant():
     tree = _tree()
-    consts = {
+    # Module level only (tree.body, not ast.walk, so a local `x = "a"` does not count), and a name assigned
+    # exactly once anywhere in the file, so a later rebinding to a parameter cannot hide behind the marker.
+    assigned = [
         t.id
         for n in ast.walk(tree)
+        if isinstance(n, ast.Assign)
+        for t in n.targets
+        if isinstance(t, ast.Name)
+    ]
+    consts = {
+        t.id
+        for n in tree.body
         if isinstance(n, ast.Assign)
         and isinstance(n.value, ast.Constant)
         and isinstance(n.value.value, str)
         for t in n.targets
-        if isinstance(t, ast.Name)
+        if isinstance(t, ast.Name) and assigned.count(t.id) == 1
     }
+    assert "_COLS" in consts, "control: the column list is a module-level string assigned once"
     found = _fstrings_that_interpolate(tree)
     assert found, "control: the file does build SQL with f-strings, or this test pins nothing"
     for node in found:
