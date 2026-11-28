@@ -352,14 +352,76 @@ def clear(event: str | None = None) -> None:
             del _SCOPE[key]
 
 
-def dispatch(event: str, payload: dict) -> RouterResult:
+#: Seconds the whole doorbell for an event may spend before it stops starting surfaces and SAYS which it
+#: did not reach. Each is smaller than that event's doorbell limit in .claude/settings.json (a test holds
+#: the two apart), so the doorbell finishes and reports instead of being cut dead with nothing said. A
+#: surface the harness cut was reported only as "a hook didn't answer in time" (measured 2026-11-28: the
+#: Stop doorbell ran past its 10 s limit on 13 of 39 stops, up to 105 s).
+EVENT_BUDGET_S: dict[str, float] = {
+    "SessionStart": 4.0,
+    "UserPromptSubmit": 8.0,
+    "PreCompact": 240.0,
+    "PostCompact": 8.0,
+    "PreToolUse": 7.0,
+    "PostToolUse": 15.0,
+    "Stop": 7.0,
+}
+
+#: Seconds one surface may take. A surface that overruns is reported could-not-run, never a pass, and the
+#: ones after it still run (Aria's 2026-08-24 invariants: deny is not fail-open; one failure takes no other).
+SURFACE_BUDGET_S: dict[str, float] = {event: 4.0 for event in EVENTS} | {"PreCompact": 240.0}
+
+
+def _run_within(fn: _Surface, payload: dict, seconds: float):
+    """Run one surface in a worker thread. Returns ("ok", outcome), ("raised", exc) or ("late", None).
+
+    A thread cannot be killed, so a late surface is abandoned (daemon: it cannot hold the process open).
+    That is the honest limit: the doorbell stops waiting and says so; whatever the surface was doing may
+    still finish in the background.
+    """
+    import threading
+
+    box: dict = {}
+
+    def target() -> None:
+        try:
+            box["outcome"] = fn(payload)
+        except Exception as exc:  # noqa: BLE001 — isolation IS the design
+            box["raised"] = exc
+
+    worker = threading.Thread(target=target, daemon=True)
+    worker.start()
+    worker.join(max(seconds, 0.0))
+    if worker.is_alive():
+        return "late", None
+    if "raised" in box:
+        return "raised", box["raised"]
+    return "ok", box.get("outcome")
+
+
+def dispatch(
+    event: str,
+    payload: dict,
+    *,
+    surface_budget: float | None = None,
+    event_budget: float | None = None,
+) -> RouterResult:
     """Run every surface for ``event``. One failure never stops the rest.
 
     This function is the load-bearing piece the whole consolidation rests on,
     so it does the least possible: iterate, isolate, collect. No surface can
     see another's result, and none can prevent another from running.
+
+    Each surface has a time budget and the doorbell has one for the whole event. A surface that overruns,
+    and every surface the doorbell ran out of time for, is reported could-not-run BY NAME: late is never
+    a pass, and never silent.
     """
+    import time
+
     result = RouterResult(event=event)
+    per_surface = SURFACE_BUDGET_S.get(event, 4.0) if surface_budget is None else surface_budget
+    total = EVENT_BUDGET_S.get(event, 7.0) if event_budget is None else event_budget
+    deadline = time.monotonic() + total
     if event not in _REGISTRY:
         result.errored.append(SurfaceOutcome(name="<router>", error=f"unknown event {event!r}"))
         return result
@@ -392,16 +454,38 @@ def dispatch(event: str, payload: dict) -> RouterResult:
             # which tool this is must not read that as "not mine" (could-not-look is never a pass).
             if tool and scope is not None and tool not in scope:
                 continue  # not this surface's tool: it was never asked, so it cannot refuse
-        try:
-            outcome = fn(payload)
-        except Exception as exc:  # noqa: BLE001 — isolation IS the design
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             result.errored.append(
                 SurfaceOutcome(
                     name=name,
-                    error=f"{type(exc).__name__}: {exc}",
+                    error=(
+                        f"not run: the {event} doorbell was out of time ({total:g} s) before it "
+                        "reached this surface"
+                    ),
+                    state="could-not-run",
                 )
             )
             continue
+        how, value = _run_within(fn, payload, min(per_surface, remaining))
+        if how == "late":
+            result.errored.append(
+                SurfaceOutcome(
+                    name=name,
+                    error=f"exceeded its time budget ({min(per_surface, remaining):g} s) and was left behind",
+                    state="could-not-run",
+                )
+            )
+            continue
+        if how == "raised":
+            result.errored.append(
+                SurfaceOutcome(
+                    name=name,
+                    error=f"{type(value).__name__}: {value}",
+                )
+            )
+            continue
+        outcome = value
         if outcome is None:
             continue
         if outcome.error is not None:
