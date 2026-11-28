@@ -290,14 +290,49 @@ def _arm_must_read_for_errors(result: "RouterResult", event: str) -> None:
 
 _REGISTRY: dict[str, list[tuple[str, _Surface]]] = {e: [] for e in EVENTS}
 
+#: The tools the PreToolUse doorbell watched when it was the narrow one (the matcher in settings.json,
+#: until 2026-11-28). A PreToolUse surface that does not say otherwise keeps exactly this scope, so
+#: widening the doorbell to every tool changes nothing a surface was already doing.
+DEFAULT_PRETOOL_TOOLS: frozenset[str] = frozenset(
+    {"Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "Read", "Glob", "Grep"}
+)
 
-def register(event: str, name: str, fn: _Surface) -> None:
-    """Attach a surface to an event. Order of registration is order of run."""
+#: (event, surface name) -> the tool names the surface acts on, or None for every tool. Only PreToolUse
+#: is scoped; the other events carry no tool.
+_SCOPE: dict[tuple[str, str], frozenset[str] | None] = {}
+
+
+def _scope_of_request(tools: object) -> frozenset[str] | None:
+    """Validate a registration's ``tools``: "*" (every tool) or a non-empty set of tool names."""
+    if tools == "*":
+        return None
+    if isinstance(tools, (tuple, list, set, frozenset)) and tools:
+        names = frozenset(tools)
+        if all(isinstance(n, str) and n for n in names):
+            return names
+    raise ValueError(f"tools must be '*' or a non-empty collection of tool names, got {tools!r}")
+
+
+def register(event: str, name: str, fn: _Surface, tools: object = None) -> None:
+    """Attach a surface to an event. Order of registration is order of run.
+
+    ``tools`` (PreToolUse only) says which tools the surface is about: "*" for every tool, or a
+    collection of names. Left out, it is the eight tools the doorbell always watched.
+    """
     if event not in _REGISTRY:
         raise ValueError(f"unknown hook event {event!r}; known: {', '.join(EVENTS)}")
     if any(n == name for n, _ in _REGISTRY[event]):
         raise ValueError(f"surface {name!r} already registered for {event}")
+    if event == "PreToolUse":
+        _SCOPE[(event, name)] = DEFAULT_PRETOOL_TOOLS if tools is None else _scope_of_request(tools)
+    elif tools is not None:
+        raise ValueError(f"tools is a PreToolUse scope; {event} carries no tool")
     _REGISTRY[event].append((name, fn))
+
+
+def scope_of(event: str, name: str) -> frozenset[str] | None:
+    """The tools a PreToolUse surface acts on (None means every tool)."""
+    return _SCOPE[(event, name)]
 
 
 def registered(event: str) -> list[str]:
@@ -310,8 +345,11 @@ def clear(event: str | None = None) -> None:
     if event is None:
         for e in _REGISTRY:
             _REGISTRY[e] = []
+        _SCOPE.clear()
     else:
         _REGISTRY[event] = []
+        for key in [k for k in _SCOPE if k[0] == event]:
+            del _SCOPE[key]
 
 
 def dispatch(event: str, payload: dict) -> RouterResult:
@@ -346,7 +384,14 @@ def dispatch(event: str, payload: dict) -> RouterResult:
         except Exception:  # noqa: BLE001 — fail toward gates-behave-normally
             remedy = False
 
+    tool = str(payload.get("tool_name") or "")
     for name, fn in _REGISTRY[event]:
+        if event == "PreToolUse":
+            scope = _SCOPE.get((event, name), DEFAULT_PRETOOL_TOOLS)
+            # A payload that does not name its tool keeps every gate on: a check that cannot tell
+            # which tool this is must not read that as "not mine" (could-not-look is never a pass).
+            if tool and scope is not None and tool not in scope:
+                continue  # not this surface's tool: it was never asked, so it cannot refuse
         try:
             outcome = fn(payload)
         except Exception as exc:  # noqa: BLE001 — isolation IS the design

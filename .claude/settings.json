@@ -301,7 +301,7 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit|Read|Glob|Grep",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",
