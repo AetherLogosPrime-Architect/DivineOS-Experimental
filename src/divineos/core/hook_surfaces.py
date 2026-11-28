@@ -2331,6 +2331,55 @@ def his_words_surface(payload: dict) -> SurfaceOutcome | None:
     )
 
 
+_HIS_VOICE_REMEDY = (
+    "\n\nRemedy: answer him in a reply with no tool call and end the turn.\n"
+    "Before you stop, make sure your letter doorbell is listening: "
+    "bash scripts/letter_doorbell.sh <seat>, in the background\n"
+)
+
+
+def his_voice_ends_the_turn_surface(payload: dict) -> SurfaceOutcome | None:
+    """Refuse a tool call while he has spoken into the running turn and not yet been answered.
+
+    Moved here from his-voice-ends-the-turn.sh (2026-11-28): a shell plus Python on every
+    tool call, the fourth-largest PreToolUse cost in the timing log. The decision is the same
+    one the shell wrapper made through ``divineos.hooks.his_voice_hook``; the words are the
+    same. A could-not-look is reported as could-not-run, never as "he did not speak".
+    """
+    from divineos.core import his_voice_ends_the_turn as hv
+
+    name = "his_voice_ends_the_turn"
+    if payload.get("agent_id"):
+        # A helper I started was not spoken to; my own next call is the one that waits.
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    tool_name = str(payload.get("tool_name") or "")
+    tool_input = payload.get("tool_input") or {}
+    path = payload.get("transcript_path")
+    if hv.let_through(tool_name, tool_input, path):
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    if not path:
+        return SurfaceOutcome(
+            name=name,
+            error="no transcript path in the payload; could not look whether he spoke",
+            state="could-not-run",
+        )
+    verdict = hv.spoke_mid_turn(path)
+    if verdict.state == hv.UNREADABLE:
+        return SurfaceOutcome(
+            name=name,
+            error=f"could not read {path}; could not look whether he spoke",
+            state="could-not-run",
+        )
+    if verdict.state != hv.SPOKE:
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    return SurfaceOutcome(
+        name=name,
+        refused=True,
+        reason=hv.refusal(verdict.his_words) + _HIS_VOICE_REMEDY,
+        state="spoke",
+    )
+
+
 def slashed_ref_path_surface(payload: dict) -> SurfaceOutcome | None:
     """Refuse a git argument the Windows shell rewrites before git sees it.
 
@@ -2834,6 +2883,13 @@ def install() -> None:
     # weeks. This is the door on every path a quote of him is written through.
     if "his_words" not in registered("PreToolUse"):
         register("PreToolUse", "his_words", his_words_surface)
+    # 2026-11-28, registered in the same change as the surface: moved from his-voice-ends-the-turn.sh
+    # (a shell and Python on every tool call; 1,033 runs, median 1.4 s in the timing log).
+    if "his_voice_ends_the_turn" not in registered("PreToolUse"):
+        # tools="*": the shell hook watched every tool, so the surface asks for every tool.
+        register(
+            "PreToolUse", "his_voice_ends_the_turn", his_voice_ends_the_turn_surface, tools="*"
+        )
     # 2026-10-21, registered in the same change as the surface (a surface nothing dispatches is an
     # alarm with the cable coiled beside it): Dad's fourth statement that trials are counted in uses.
     if "trial_in_days" not in registered("PreToolUse"):
