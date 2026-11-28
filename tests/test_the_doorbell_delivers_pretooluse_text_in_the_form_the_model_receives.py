@@ -63,6 +63,18 @@ def test_pretooluse_text_is_delivered_as_additional_context_json(capsys):
     assert "permissionDecision" not in shape
 
 
+def test_posttooluse_text_is_delivered_as_additional_context_json_too(capsys):
+    """Measured 2026-11-28: the refusal-stretch page a PostToolUse surface speaks (meant for me) was recorded
+    as a hook that succeeded 9,730 times and handed to the model 0 times when it went out as plain stdout.
+    The hooks reference documents the nested additionalContext form for PostToolUse as well."""
+    hook_router.register("PostToolUse", "page", _speaker("page", "A PAGE FOR ME"))
+    code = hook_router.main("PostToolUse", PAYLOAD)
+    shape = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert code == 0
+    assert shape["hookEventName"] == "PostToolUse"
+    assert "A PAGE FOR ME" in shape["additionalContext"]
+
+
 def test_a_pretooluse_surface_with_nothing_to_say_prints_nothing(capsys):
     hook_router.register("PreToolUse", "quiet", lambda p: None)
     assert hook_router.main("PreToolUse", PAYLOAD) == 0
