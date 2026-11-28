@@ -863,7 +863,7 @@ bootcamp/                      Training exercises (debugging, analysis)
 setup/                         Hook setup scripts (bash + powershell)
 .claude/hooks/                 Claude Code enforcement hooks (9 hooks)
   load-briefing.sh             Marks briefing as loaded
-  require-goal.sh              PreToolUse gate (briefing + goal enforcement)
+  doorbell-pre-tool-use.sh     PreToolUse doorbell (the goal and briefing gate runs inside it as a router surface)
   resume-session.sh            Shows context on session resume
   session-checkpoint.sh        PostToolUse checkpoint and context monitoring
   run-tests.sh                 Auto-run tests on changes

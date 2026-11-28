@@ -2514,19 +2514,13 @@ def _check_gates(input_data: dict[str, Any] | None = None) -> dict[str, Any] | N
     return None
 
 
-def main() -> int:
-    """Entry point. Reads hook input from stdin, writes decision to stdout.
+def decide(input_data: dict[str, Any]) -> dict[str, Any] | None:
+    """The whole gate as one pure function: the payload in, the decision (or None to allow) out.
 
-    Exit code is always 0 — Claude Code carries the decision in the JSON
-    payload, not in the exit code. Errors during gate evaluation result in
-    fail-open (empty stdout = allow).
+    ``main()`` reads stdin and prints this; the router surface ``pre_tool_use_gate`` calls it in-process.
+    One copy of every gate behind two transports (extracted 2026-11-28 so require-goal.sh could stop
+    starting a shell and an interpreter on every Edit, Write, NotebookEdit and Bash call).
     """
-    try:
-        raw = sys.stdin.read()
-        input_data = json.loads(raw) if raw.strip() else {}
-    except (json.JSONDecodeError, OSError):
-        input_data = {}
-
     cmd = ""
     try:
         cmd = input_data.get("tool_input", {}).get("command", "") or ""
@@ -2548,11 +2542,10 @@ def main() -> int:
     # 2026-07-07 root-cause fix — pairs with session_start.verify_session_ownership.
     block_decision = _check_ownership_block()
     if block_decision is not None:
-        json.dump(block_decision, sys.stdout)
-        return 0
+        return block_decision
 
     if _is_bypass_command(cmd):
-        return 0
+        return None
 
     # Overdue pre-registration block. Fires when any pre-registration is
     # past its review date without a terminal outcome. Non-bypass tools
@@ -2562,13 +2555,27 @@ def main() -> int:
     # bites within the week.
     overdue_decision = _check_overdue_prereg_block(cmd)
     if overdue_decision is not None:
-        json.dump(overdue_decision, sys.stdout)
-        return 0
+        return overdue_decision
 
-    decision = _check_gates(input_data)
+    return _check_gates(input_data)
+
+
+def main() -> int:
+    """Entry point. Reads hook input from stdin, writes decision to stdout.
+
+    Exit code is always 0 — Claude Code carries the decision in the JSON
+    payload, not in the exit code. Errors during gate evaluation result in
+    fail-open (empty stdout = allow).
+    """
+    try:
+        raw = sys.stdin.read()
+        input_data = json.loads(raw) if raw.strip() else {}
+    except (json.JSONDecodeError, OSError):
+        input_data = {}
+
+    decision = decide(input_data)
     if decision is not None:
         json.dump(decision, sys.stdout)
-
     return 0
 
 

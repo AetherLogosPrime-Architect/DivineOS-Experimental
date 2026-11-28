@@ -45,7 +45,7 @@ The `completion_check` probe relies on this registration to know a `.sh` hook is
 - **Best practice:** fail open on infrastructure errors (DB locked, module-load fail) unless the gate is safety-critical (corrigibility off-switch). Loud-stderr warnings for fail-open cases leave an audit trail.
 
 Examples in this repo:
-- `require-goal.sh` — block tool calls until a session goal is set
+- the goal gate — block tool calls until a session goal is set (was `require-goal.sh`; since 2026-11-28 it runs inside the PreToolUse doorbell as the router surface `pre_tool_use_gate`)
 - `compass-check.sh` — surface compass observations on a cadence
 - `family-member-invocation-seal.sh` — puppet-shape validator before family-member Agent calls
 - `pre-tool-context.sh` — mid-turn substrate re-prime; surfaces prior-work timeline on the touched file
