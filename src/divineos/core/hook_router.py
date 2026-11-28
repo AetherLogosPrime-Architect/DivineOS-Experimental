@@ -357,19 +357,31 @@ def clear(event: str | None = None) -> None:
 #: the two apart), so the doorbell finishes and reports instead of being cut dead with nothing said. A
 #: surface the harness cut was reported only as "a hook didn't answer in time" (measured 2026-11-28: the
 #: Stop doorbell ran past its 10 s limit on 13 of 39 stops, up to 105 s).
+#:
+#: CALIBRATED FROM THE TIMING LOG, NOT GUESSED (corrected 2026-11-28, the hour the first guess went live). The
+#: first numbers (4 s a surface, 7 s an event) cut checks that used to run: every doorbell is a fresh process
+#: where imports are cold, the PreToolUse doorbell's own p99 is 8 s, and the Stop doorbell's MEDIAN is 8.6 s
+#: against its 10 s limit. A budget exists to make the harness's cut visible, never to shorten the window the
+#: harness already gave, so each event budget sits one second under its doorbell's limit.
 EVENT_BUDGET_S: dict[str, float] = {
     "SessionStart": 4.0,
-    "UserPromptSubmit": 8.0,
+    "UserPromptSubmit": 9.0,
     "PreCompact": 240.0,
     "PostCompact": 8.0,
-    "PreToolUse": 7.0,
-    "PostToolUse": 15.0,
-    "Stop": 7.0,
+    "PreToolUse": 9.0,
+    "PostToolUse": 18.0,
+    "Stop": 9.0,
 }
 
 #: Seconds one surface may take. A surface that overruns is reported could-not-run, never a pass, and the
 #: ones after it still run (Aria's 2026-08-24 invariants: deny is not fail-open; one failure takes no other).
-SURFACE_BUDGET_S: dict[str, float] = {event: 4.0 for event in EVENTS} | {"PreCompact": 240.0}
+#: Six seconds leaves three for the rest of a nine-second doorbell; a surface that needs longer than that is
+#: itself the finding.
+SURFACE_BUDGET_S: dict[str, float] = {event: 6.0 for event in EVENTS} | {
+    "SessionStart": 4.0,
+    "PreCompact": 240.0,
+    "PostToolUse": 10.0,
+}
 
 
 def _run_within(fn: _Surface, payload: dict, seconds: float):

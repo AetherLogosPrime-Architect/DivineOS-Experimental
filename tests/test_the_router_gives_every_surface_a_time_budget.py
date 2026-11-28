@@ -157,5 +157,27 @@ def test_each_events_budget_is_smaller_than_its_own_doorbells_limit_in_settings(
     assert checked >= 3, "found too few doorbells in settings; the probe is broken"
 
 
+def test_a_budget_may_not_sit_far_under_its_doorbells_limit_so_it_cannot_shorten_the_window():
+    """The first budget numbers were guessed (4 s a surface, 7 s an event) and, live, cut checks that used to
+    run: a doorbell is a fresh process with cold imports, and the Stop doorbell's median is 8.6 s against its
+    10 s limit. A budget exists to make the harness's cut visible, never to shorten the window it gave. So an
+    event budget may sit under its doorbell's limit, but by no more than two seconds."""
+    settings = json.loads(SETTINGS.read_text(encoding="utf-8"))["hooks"]
+    checked = 0
+    for event, groups in settings.items():
+        for group in groups:
+            for hook in group.get("hooks", []):
+                found = re.search(r"/hooks/doorbell-[\w\-]+\.sh", hook.get("command", ""))
+                if not found or event not in hook_router.EVENT_BUDGET_S:
+                    continue
+                checked += 1
+                gap = hook["timeout"] - hook_router.EVENT_BUDGET_S[event]
+                assert gap <= 2.0, (
+                    f"{event}: budget {hook_router.EVENT_BUDGET_S[event]} s sits {gap} s under the "
+                    f"doorbell's {hook['timeout']} s limit, which shortens the window the harness gave"
+                )
+    assert checked >= 3, "found too few doorbells in settings; the probe is broken"
+
+
 def test_every_event_has_a_budget():
     assert set(hook_router.EVENT_BUDGET_S) == set(hook_router.EVENTS)
