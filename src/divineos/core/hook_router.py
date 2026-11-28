@@ -684,7 +684,29 @@ def main(event: str, payload: dict) -> int:
     if event == "UserPromptSubmit":
         _collapse_repeats(result)
     out, withheld = result.deliverable()
-    if out:
+    # WHERE PLAIN STDOUT ARRIVES AND WHERE IT DOES NOT (measured 2026-11-28 in a 522 MB transcript: the
+    # commit-time prime, spoken as plain stdout through this router, was recorded 1,062 times as a hook that
+    # succeeded and 0 times as context the model received; the state gate, which prints the JSON form, arrived
+    # 239 of 239). The hooks reference documents plain stdout reaching the model on UserPromptSubmit and
+    # SessionStart and documents hookSpecificOutput.additionalContext for PreToolUse, and is silent on plain
+    # stdout there. So PreToolUse text travels in the documented JSON; every other event is left as it was.
+    # With an exit-2 refusal the harness ignores stdout, so the plain print stays for that one case.
+    as_context = event == "PreToolUse" and bool(out)
+    exit_two_refusal = bool(result.refusals) and not any(o.json_deny for o in result.refusals)
+    if as_context and not result.refusals:
+        import json as _json
+
+        print(
+            _json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": event,
+                        "additionalContext": out,
+                    }
+                }
+            )
+        )
+    elif out and not (as_context and not exit_two_refusal):
         print(out)
     if withheld:
         # NAMED, never silently dropped. An absent surface that says its own
@@ -710,17 +732,16 @@ def main(event: str, payload: dict) -> int:
         import json as _json
 
         reasons = "\n\n".join(f"{o.name}: {o.reason}" for o in result.refusals)
-        print(
-            _json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": event,
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reasons,
-                    }
-                }
+        decision = {
+            "hookEventName": event,
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reasons,
+        }
+        if as_context:
+            decision["additionalContext"] = (
+                out  # the spoken text rides with the refusal, never lost
             )
-        )
+        print(_json.dumps({"hookSpecificOutput": decision}))
         # Errors still reported; they never block.
         errs = "\n".join(
             f"[router] surface {o.name} COULD NOT RUN: {o.error} "
