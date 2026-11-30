@@ -156,11 +156,31 @@ def test_names_are_compared_exactly_not_loosely():
         f"https://github.com/{HOUSE}/DivineOS-Experimental.git",
         f"https://github.com/{HOUSE}/DivineOS-Experimental",
         f"git@github.com:{HOUSE}/DivineOS-Experimental.git",
+        # Aria's cold read of b21986d48 (2026-11-30): a port, an upper-case host, a token in the url, ssh://
+        f"https://github.com:443/{HOUSE}/DivineOS-Experimental.git",
+        f"ssh://git@github.com:22/{HOUSE}/DivineOS-Experimental.git",
+        f"https://GitHub.com/{HOUSE}/DivineOS-Experimental.git",
+        f"https://user:token@github.com/{HOUSE}/DivineOS-Experimental.git",
+        f"ssh://git@github.com/{HOUSE}/DivineOS-Experimental.git",
     ],
 )
 def test_the_owner_is_read_from_the_origin_url(url, monkeypatch):
     monkeypatch.setattr(bfc, "_git_out", lambda args: url)
     assert bfc._house_owner() == HOUSE
+
+
+@pytest.mark.parametrize(
+    "lookalike",
+    [
+        "https://evil.com/github.com/Mallory/Repo",  # the host is evil.com, github.com is only in the path
+        "https://github.com.evil.com/Mallory/Repo",  # github.com is only the start of another host
+        "https://notgithub.com/Mallory/Repo",
+        "https://evil.com/?github.com/Mallory/Repo",
+    ],
+)
+def test_a_lookalike_host_never_gives_an_owner(lookalike, monkeypatch):
+    monkeypatch.setattr(bfc, "_git_out", lambda args: lookalike)
+    assert bfc._house_owner() is None
 
 
 @pytest.mark.parametrize("answer", [None, "", "not a url", "https://example.com/"])
