@@ -265,6 +265,23 @@ def pr_is_from_this_house(pr: dict, house_owner: str | None) -> bool:
     )
 
 
+_LOGIN_SHAPE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+
+
+def _not_run_reason(pr: dict, from_house: bool) -> str | None:
+    """Why a request's own code was not run, in words a person can read, or None when it was the house's.
+
+    A stranger's request is meant to be seen and credited, not hidden (Dad, 2026-11-30), so the line names who
+    sent it. GitHub login rules are letters, digits and hyphens, so a login that does not fit that shape is never
+    printed raw: it could carry a line break or a terminal escape into the board."""
+    if from_house:
+        return None
+    author = pr.get("author") if isinstance(pr, dict) else None
+    login = author.get("login") if isinstance(author, dict) else None
+    who = login if isinstance(login, str) and _LOGIN_SHAPE.match(login) else "an unnamed author"
+    return f"not from this house (by {who}), not run; read it by hand"
+
+
 def _dark_on_both_trees(
     head_sha: str | None, *, head_from_house: bool = False
 ) -> tuple[list[str] | None, list[str] | None]:
@@ -1107,6 +1124,7 @@ def collect(
                     pr.get("headRefOid"),
                     head_from_house=pr_is_from_this_house(pr, house),
                 ),
+                not_run=_not_run_reason(pr, pr_is_from_this_house(pr, house)),
             ),
             check_more_council_station(
                 branch,

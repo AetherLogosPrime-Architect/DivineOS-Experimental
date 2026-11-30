@@ -1256,8 +1256,13 @@ def check_test_station(
     changed_paths: Sequence[str],
     dark: Sequence[str] | None,
     main_dark: Sequence[str] | None,
+    not_run: str | None = None,
 ) -> StationResult:
     """Station 5 -- dogfooding, wiring, automation. Does it run in the real loop.
+
+    ``not_run``: why the request's own tree was never probed (it is not from this house), said in the detail
+    instead of the generic could-not-read line, so a stranger's request is seen and named and never read as a
+    fault of the board. It changes the words only; the status stays CANNOT_CHECK.
 
     THE station, and the reason these five got written. Andrew 2026-09-07,
     after four separate dark things surfaced in one day: the board checked
@@ -1303,7 +1308,11 @@ def check_test_station(
     # either side is could-not-check, never a quiet clean.
     unreadable = dark is None or main_dark is None
     new_dark: list[str] = []
-    if dark is None or main_dark is None:
+    if dark is None and not_run:
+        problems.append(not_run)
+        if main_dark is None:
+            problems.append("main's own dark-surface list could not be read either")
+    elif dark is None or main_dark is None:
         problems.append(
             "could not read the dark-surface list on both trees, so wiring is unverified"
         )

@@ -189,6 +189,47 @@ def test_an_unreadable_origin_gives_no_owner_so_nothing_counts(answer, monkeypat
     assert bfc._house_owner() is None
 
 
+# ---- a skipped request says so, and names who sent it (Aletheia's wording; Dad: a stranger is seen, never hidden) ----
+
+
+def test_a_skipped_request_says_it_is_not_from_this_house_and_names_its_author():
+    from divineos.core.build_flow import Status, check_test_station
+
+    reason = bfc._not_run_reason(_pr(author={"login": "mallory"}), from_house=False)
+    result = check_test_station(["src/x.py", "tests/test_x.py"], None, [], not_run=reason)
+    assert (
+        result.status is Status.CANNOT_CHECK
+    )  # a stranger is never blamed or approved by this station
+    assert "not from this house" in result.detail
+    assert "not run" in result.detail
+    assert "mallory" in result.detail
+
+
+def test_without_a_reason_the_old_line_is_unchanged():
+    from divineos.core.build_flow import check_test_station
+
+    result = check_test_station(["src/x.py", "tests/test_x.py"], None, [])
+    assert "could not read the dark-surface list on both trees" in result.detail
+
+
+def test_a_house_request_has_no_reason_to_be_skipped():
+    assert bfc._not_run_reason(_pr(), from_house=True) is None
+
+
+@pytest.mark.parametrize(
+    "login", ["bad\nname", "name with spaces", "x" * 80, "", None, "\x1b[31mred", "ok;rm -rf"]
+)
+def test_an_odd_login_is_never_printed_raw(login):
+    reason = bfc._not_run_reason(_pr(author={"login": login}), from_house=False)
+    assert "not from this house" in reason
+    assert login is None or login == "" or login not in reason
+    assert "\n" not in reason and "\x1b" not in reason
+
+
+def test_a_missing_author_still_gets_a_reason():
+    assert "not from this house" in bfc._not_run_reason({}, from_house=False)
+
+
 # ---- the board's two-tree read passes the answer down ---------------------------------------------------------
 
 
