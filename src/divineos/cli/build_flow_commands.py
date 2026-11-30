@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -119,8 +120,18 @@ _DARK_PROBE = (
 _DARK_MEMO: dict[tuple[str, str], list[str]] = {}
 
 
-def dark_at(repo: Path, sha: str, cache_dir: Path) -> list[str] | None:
+def dark_at(
+    repo: Path, sha: str, cache_dir: Path, *, from_this_house: bool = False
+) -> list[str] | None:
     """The dark-surface list of one commit's own tree, read in its own process.
+
+    THIS RUNS THE TREE'S CODE: the probe imports every core module of the commit it unpacks, on this machine,
+    with this machine's environment. So it refuses unless the caller says the commit is this house's own
+    (``from_this_house=True``); anything else, and a caller that forgets to say, is None (could-not-read) before
+    anything is extracted, imported or read from a cache. A public repo takes requests from forks, and a stranger's
+    module would otherwise run here the moment the board looked at it (Aletheia, 2026-11-30, holding #884).
+    What it can see is also limited: ``dark_surfaces()`` scans ``divineos.core`` only, so a dark surface outside
+    ``core/`` is invisible to this station whoever wrote the request.
 
     The board used to read this from whatever checkout it ran in, which is never the
     pull request's code: comparing a branch with main means evaluating each tree for
@@ -135,6 +146,8 @@ def dark_at(repo: Path, sha: str, cache_dir: Path) -> list[str] | None:
     disk, because a false clean written once would be final; only dark answers are cached by
     sha (a wrong dark answer fails loud, a wrong clean one fails silent).
     """
+    if from_this_house is not True:
+        return None  # before the memo, the disk cache, the archive and the probe: nothing of a stranger's runs
     memo_key = (str(repo), sha)
     if memo_key in _DARK_MEMO:
         return _DARK_MEMO[memo_key]
@@ -211,11 +224,43 @@ def _git_out(args: list[str]) -> str | None:
     return p.stdout.strip() if p.returncode == 0 else None
 
 
-def _dark_on_both_trees(head_sha: str | None) -> tuple[list[str] | None, list[str] | None]:
+def _house_owner() -> str | None:
+    """The account that owns this repository, read from where origin actually points.
+
+    None when it cannot be read, and then nothing counts as the house's own."""
+    url = (_git_out(["remote", "get-url", "origin"]) or "").strip()
+    match = re.search(r"github\.com[:/]+([^/\s]+)/[^/\s]+?(?:\.git)?/?$", url)
+    return match.group(1) if match else None
+
+
+def pr_is_from_this_house(pr: dict, house_owner: str | None) -> bool:
+    """True only for a request from THIS repository, written and headed by the house's own account.
+
+    Exact names, exact types: ``isCrossRepository`` must be the value False (a missing or null field is not
+    False), and the author and the head's owner must both equal the house account. Anything unclear is False, so
+    a stranger's request, a fork's, and a request whose record is incomplete all read as not the house's."""
+    if not house_owner or not isinstance(pr, dict):
+        return False
+    author = pr.get("author")
+    head_owner = pr.get("headRepositoryOwner")
+    return (
+        pr.get("isCrossRepository") is False
+        and isinstance(author, dict)
+        and author.get("login") == house_owner
+        and isinstance(head_owner, dict)
+        and head_owner.get("login") == house_owner
+    )
+
+
+def _dark_on_both_trees(
+    head_sha: str | None, *, head_from_house: bool = False
+) -> tuple[list[str] | None, list[str] | None]:
     """(dark on the request's head, dark on main), each read from its own tree.
 
     Either side None is could-not-read. A head the local repo does not have is fetched
-    by sha first; if that fails the answer is None, never an assumed clean.
+    by sha first; if that fails the answer is None, never an assumed clean. The request's
+    head is only ever probed when it is the house's own (``head_from_house``); main is
+    this house's tree by definition.
     """
     repo = Path.cwd()
     _git_out(["fetch", "-q", "origin", "main"])
@@ -224,8 +269,8 @@ def _dark_on_both_trees(head_sha: str | None) -> tuple[list[str] | None, list[st
     if head_sha:
         if _git_out(["cat-file", "-e", f"{head_sha}^{{commit}}"]) is None:
             _git_out(["fetch", "-q", "origin", head_sha])
-        branch_dark = dark_at(repo, head_sha, _DARK_CACHE)
-    main_dark = dark_at(repo, main_sha, _DARK_CACHE) if main_sha else None
+        branch_dark = dark_at(repo, head_sha, _DARK_CACHE, from_this_house=head_from_house)
+    main_dark = dark_at(repo, main_sha, _DARK_CACHE, from_this_house=True) if main_sha else None
     return branch_dark, main_dark
 
 
@@ -342,7 +387,9 @@ def _open_prs() -> list[dict] | None:
             "50",
             "--json",
             # body: station 9 reads what the OTHER open requests claim to replace.
-            "number,headRefName,headRefOid,isDraft,body",
+            # author, isCrossRepository, headRepositoryOwner: whose a request is, so the board never runs a
+            # stranger's code (pr_is_from_this_house).
+            "number,headRefName,headRefOid,isDraft,body,author,isCrossRepository,headRepositoryOwner",
         ]
     )
     if out is None:
@@ -1040,7 +1087,13 @@ def collect(
             check_scope_station(paths, branch),
             check_build_station(paths),
             check_aria_station(branch, _LETTERS, author_of(pr.get("body"), branch, _OWNERS)),
-            check_test_station(paths, *_dark_on_both_trees(pr.get("headRefOid"))),
+            check_test_station(
+                paths,
+                *_dark_on_both_trees(
+                    pr.get("headRefOid"),
+                    head_from_house=pr_is_from_this_house(pr, _house_owner()),
+                ),
+            ),
             check_more_council_station(
                 branch,
                 coverage.lenses if coverage.state == "covered" else walked,

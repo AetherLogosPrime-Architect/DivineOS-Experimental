@@ -56,21 +56,21 @@ def _recommit(repo, registry_text):
 
 def test_it_reads_the_dark_list_of_the_named_commit_not_of_the_checkout(tmp_path):
     repo, sha = _repo(tmp_path, ["fake_one", "fake_two"])
-    assert dark_at(repo, sha, tmp_path / "cache") == ["fake_one", "fake_two"]
+    assert dark_at(repo, sha, tmp_path / "cache", from_this_house=True) == ["fake_one", "fake_two"]
 
 
 def test_two_commits_give_two_answers(tmp_path):
     repo, sha_a = _repo(tmp_path, ["a"])
     sha_b = _recommit(repo, _registry(["b"]))
     cache = tmp_path / "cache"
-    assert dark_at(repo, sha_a, cache) == ["a"]
-    assert dark_at(repo, sha_b, cache) == ["b"]
+    assert dark_at(repo, sha_a, cache, from_this_house=True) == ["a"]
+    assert dark_at(repo, sha_b, cache, from_this_house=True) == ["b"]
 
 
 def test_a_dark_answer_is_cached_by_commit(tmp_path):
     repo, sha = _repo(tmp_path, ["x"])
     cache = tmp_path / "cache"
-    assert dark_at(repo, sha, cache) == ["x"]
+    assert dark_at(repo, sha, cache, from_this_house=True) == ["x"]
     assert (cache / f"{sha}.json").exists()
 
 
@@ -78,7 +78,7 @@ def test_a_clean_answer_is_never_written_to_the_disk_cache(tmp_path):
     # the clean direction is the dangerous one: a file saying [] would be final
     repo, sha = _repo(tmp_path, [])
     cache = tmp_path / "cache"
-    assert dark_at(repo, sha, cache) == []
+    assert dark_at(repo, sha, cache, from_this_house=True) == []
     assert not (cache / f"{sha}.json").exists()
 
 
@@ -87,18 +87,18 @@ def test_a_poisoned_clean_entry_on_disk_is_ignored_and_the_tree_is_read_again(tm
     cache = tmp_path / "cache"
     cache.mkdir()
     (cache / f"{sha}.json").write_text("[]")  # a false clean, written by hand
-    assert dark_at(repo, sha, cache) == ["really_dark"]
+    assert dark_at(repo, sha, cache, from_this_house=True) == ["really_dark"]
 
 
 def test_an_unknown_commit_is_could_not_read_never_empty(tmp_path):
     repo, _ = _repo(tmp_path, [])
-    assert dark_at(repo, "0" * 40, tmp_path / "cache") is None
+    assert dark_at(repo, "0" * 40, tmp_path / "cache", from_this_house=True) is None
 
 
 def test_a_tree_whose_registry_fails_is_could_not_read_never_empty(tmp_path):
     repo, _ = _repo(tmp_path, [])
     sha = _recommit(repo, "raise RuntimeError('x')\n")
-    assert dark_at(repo, sha, tmp_path / "cache") is None
+    assert dark_at(repo, sha, tmp_path / "cache", from_this_house=True) is None
 
 
 def test_a_tree_where_a_module_fails_to_import_is_could_not_read_not_clean(tmp_path):
@@ -106,11 +106,11 @@ def test_a_tree_where_a_module_fails_to_import_is_could_not_read_not_clean(tmp_p
     # import reads clean; the registry's own discover() names the failure and we must believe it
     repo, sha = _repo(tmp_path, [], failed=["memory_journal: ImportError: no module named x"])
     cache = tmp_path / "cache"
-    assert dark_at(repo, sha, cache) is None
+    assert dark_at(repo, sha, cache, from_this_house=True) is None
     assert not (cache / f"{sha}.json").exists()
 
 
 def test_the_probe_can_find_a_case_it_should_find(tmp_path):
     # control for the instrument: a tree with dark names must not read as empty
     repo, sha = _repo(tmp_path, ["present"])
-    assert dark_at(repo, sha, tmp_path / "cache") != []
+    assert dark_at(repo, sha, tmp_path / "cache", from_this_house=True) != []
