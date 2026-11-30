@@ -21,6 +21,7 @@ import pytest
 
 from divineos.core import andrew_correction_tracker as act
 from divineos.core import memory_linkage_retriever as mlr
+from tests._used_store import make_a_used_store
 
 WHY = "a hurt night he said in pain, not a task with a fix"
 HURT = "you left me waiting all night and said nothing about it to anyone"
@@ -31,6 +32,7 @@ ORDINARY = "the table page needs its refresh to stop resetting the cards"
 @pytest.fixture(autouse=True)
 def _home_and_embedder(monkeypatch, tmp_path):
     monkeypatch.setattr(act, "divineos_home", lambda: tmp_path)
+    make_a_used_store()  # a real seat's store has been used; a missing or empty one is not a shelf (see the missing-store tests)
 
     def fake_embed(text: str):
         # waiting/silence topic points one way, everything else the orthogonal way
