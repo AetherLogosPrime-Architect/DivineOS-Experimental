@@ -9,10 +9,12 @@ import pytest
 
 from divineos.core import memory_linkage_retriever as mlr
 from divineos.core import user_model
+from tests._used_store import make_a_used_store
 
 
 @pytest.fixture(autouse=True)
 def collect_mode(monkeypatch):
+    make_a_used_store()  # a real seat's store has been used; a missing or empty one is not a shelf
     monkeypatch.setattr(mlr, "_MODE", "collect")
     mlr._COLLECTED.clear()
     mlr._EMBEDDING_CACHE.clear()

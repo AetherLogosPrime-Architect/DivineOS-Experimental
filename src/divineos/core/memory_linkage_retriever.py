@@ -607,6 +607,22 @@ def _held_grief() -> list[tuple[str, Any]]:
     vector; ``mark_moment`` computes the vector itself and refuses when it cannot."""
     from divineos.core import andrew_correction_tracker as tracker
 
+    # A store that was never there is not a shelf with nothing on it (Aether, cold read of #889), and neither
+    # is one that was only just created empty. The tracker makes its database on first contact, and the open
+    # list is read at every tool call, so after any such read the file exists: a file that exists proves
+    # nothing. A store he has used holds rows (his corrections, whatever their status), so no rows at all
+    # means this is not his shelf, and the lanes stay silent. It is a partial check: a copied or wrong store
+    # that has rows still passes, and only the seat knowing which home is its own can close that.
+    store = tracker._db_path()
+    if not store.exists():
+        raise OSError(f"his shelf's store is missing at {store}")
+    conn = tracker._conn()
+    try:
+        used = conn.execute("SELECT COUNT(*) FROM andrew_corrections").fetchone()[0]
+    finally:
+        conn.close()
+    if not used:
+        raise OSError(f"his shelf's store at {store} holds no rows, so it has not been used")
     out: list[tuple[str, Any]] = []
     for row in tracker.list_held() + tracker.list_proposed_holds():
         text = str(row.get("text") or "").strip()
@@ -677,7 +693,12 @@ def _without_his_shelf(rows: list[dict], reader: str) -> list[dict]:
     so a row proposed for the shelf (still OPEN until he types `hold <id>`) kept showing there (seen live,
     2026-11-19, right after the first ten proposals). Same-text only: these rows ARE the tracker's rows.
     Raises if the shelf cannot be read, and each caller already reports that as could-not-look or no slot.
+    With no rows there is nothing to keep out, so the shelf is not read: an empty list is "none open", never
+    "the search broke" (Aether, b03cd5d96), and these rows come from the same store as the shelf, so an
+    unused store has no rows to leak.
     """
+    if not rows:
+        return []
     on_the_shelf = _shelf_skipper(reader)
     return [
         r
