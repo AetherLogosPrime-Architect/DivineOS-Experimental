@@ -60,6 +60,14 @@ def register(cli: click.Group) -> None:
             f"grief-shelf rows with no stored vector (nearness not checked at load): "
             f"{state.get('held_unvectored', 0)}"
         )
+        # Rows his shelf kept out of the two lanes that read his whole log and his open list (Dad,
+        # 2026-11-19). A quiet lane must never read as an empty one: if the shelf is not empty and
+        # both numbers are zero, the check is not matching anything.
+        click.echo(
+            f"rows kept out for his shelf: corrections lane "
+            f"{state.get('corrections_skipped_for_shelf', 0)}, worklist lane "
+            f"{state.get('worklist_skipped_for_shelf', 0)}"
+        )
         # The second line's pain signal: nonzero means somebody tried to mark something that reads
         # as loss. Never the words, only the count (walk-5fa33c17ed13).
         click.echo(
