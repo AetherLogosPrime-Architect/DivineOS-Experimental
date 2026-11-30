@@ -18,6 +18,16 @@ from pathlib import Path
 
 VISIBILITIES = ("read", "never")
 THINK_WITH_LABEL = "for me to think with, never to quote to him"
+A_DRAFT_LABEL = "a draft, not a record of what happened"
+# The allow-list (Aletheia 2026-11-30): a folder is opened only when its kind is named here. A new
+# kind is added here on purpose, in a reviewed change; nothing is read because it was not forbidden.
+ALLOWED_KINDS = ("dreams", "evenings", "mantras", "adventures", "date_nights", "walks")
+# Names that put a folder out of reach whatever its kind: the vault and any git directory.
+_PROTECTED_PART_NAMES = frozenset({"vault", ".git"})
+# What the memory link must never sweep in: Dad's corpus and private shelf, his held hurt words,
+# and the private working homes of the seats (ledgers, drawer, correction store).
+_PROTECTED_UNDER_SHARED = ("dad_corpus", "his", "pain_held_phrases.txt")
+_PROTECTED_UNDER_HOME = (".divineos", ".divineos-aria", ".divineos-aether")
 # What a file offers the encoder: the retriever embeds about its first thousand characters, so more is waste.
 OPENING_CHARS = 4000
 
@@ -41,9 +51,12 @@ def register_folder(
     kind: str,
     visibility: str = "read",
     reason: str = "",
+    unfinished: bool = False,
 ) -> None:
     if visibility not in VISIBILITIES:
         raise ValueError(f"visibility must be one of {VISIBILITIES}")
+    if kind not in ALLOWED_KINDS:
+        raise ValueError(f"kind {kind!r} is not on the allow-list {ALLOWED_KINDS}")
     if visibility == "never" and not reason.strip():
         raise ValueError("a never-folder must say why")
     line = {
@@ -53,6 +66,7 @@ def register_folder(
         "kind": kind,
         "visibility": visibility,
         "reason": reason,
+        "unfinished": bool(unfinished),
     }
     registry = Path(registry)
     registry.parent.mkdir(parents=True, exist_ok=True)
@@ -97,22 +111,77 @@ def file_key(path: Path | str) -> str:
     return f"{_slug(title)}-{digest}"
 
 
-def registered_items(registry: Path, seat: str | None = None) -> list[dict]:
+def _protected_paths() -> list[Path]:
+    base = Path(os.environ.get("DIVINEOS_SHARED_DIR") or Path.home() / ".divineos-shared")
+    paths = [base / name for name in _PROTECTED_UNDER_SHARED]
+    paths += [Path.home() / name for name in _PROTECTED_UNDER_HOME]
+    return [p.resolve() for p in paths]
+
+
+def _inside_or_equal(inner: Path, outer: Path) -> bool:
+    return inner == outer or outer in inner.parents
+
+
+def _why_not_opened(entry: dict, root: Path) -> str | None:
+    """None when the folder may be opened; otherwise the reason it is left shut.
+
+    Allow-list first: a kind not named in ALLOWED_KINDS is not read, whatever else is true of the
+    folder. Then the protected scope, in both directions: a folder inside a protected place, and a
+    folder that contains one (registering the shared folder itself would sweep Dad's corpus in).
+    """
+    if entry.get("kind") not in ALLOWED_KINDS:
+        return f"kind {entry.get('kind')!r} is not on the allow-list"
+    resolved = root.resolve()
+    if _PROTECTED_PART_NAMES & set(resolved.parts):
+        return "inside the vault or a git directory, which is protected"
+    for protected in _protected_paths():
+        if _inside_or_equal(resolved, protected) or _inside_or_equal(protected, resolved):
+            return f"overlaps {protected.name}, which is protected"
+    return None
+
+
+def _is_draft(md: Path, root: Path, entry: dict) -> bool:
+    if entry.get("unfinished"):
+        return True
+    try:
+        folders = md.relative_to(root).parts[:-1]
+    except ValueError:
+        folders = ()
+    return "draft" in md.stem.lower() or any("draft" in part.lower() for part in folders)
+
+
+def registered_items(
+    registry: Path, seat: str | None = None, problems: list[str] | None = None
+) -> list[dict]:
+    """The files of every folder registered ``read``, as arrivals (title, whose, pointer).
+
+    Whatever could not be read, or was left shut by the allow-list or the protected scope, is
+    appended to ``problems`` so the caller can say it aloud; nothing is skipped in silence.
+    """
+    sink: list[str] = problems if problems is not None else []
     items: list[dict] = []
     for entry in load_registry(registry).values():
         if entry["visibility"] != "read":
             continue
         root = Path(entry["path"])
+        shut = _why_not_opened(entry, root)
+        if shut:
+            sink.append(f"not opened {root.as_posix()}: {shut}")
+            continue
         if not root.is_dir():
+            sink.append(f"could not read {root.as_posix()}: the folder is missing")
             continue
         for md in sorted(root.rglob("*.md")):
             try:
                 text = md.read_text(encoding="utf-8", errors="replace")
-            except OSError:
+            except OSError as exc:
+                sink.append(f"could not read {md.as_posix()}: {type(exc).__name__}")
                 continue
             title, _ = _title_and_opening(text, md.stem)
             whose = entry["whose"]
             arrival = f"{title} ({whose}'s, at {md.as_posix()})"
+            if _is_draft(md, root, entry):
+                arrival += f" - {A_DRAFT_LABEL}"
             if seat and whose not in (seat, "shared"):
                 arrival += f" - {THINK_WITH_LABEL}"
             items.append(

@@ -286,6 +286,10 @@ def compose_block(prompt: str, transcript_path: str | None = None) -> ComposeBlo
                 "## CLOSE TO WHAT I SAID LAST TURN (my own words, searched apart from his)\n"
                 + "\n".join(mine.lines)
             )
+    unread = state.get("writing_unread") or []
+    if unread:
+        shown = "; ".join(unread[:3]) + (f"; and {len(unread) - 3} more" if len(unread) > 3 else "")
+        notes.append(f"[memory link] writing lane left {len(unread)} thing(s) unread: {shown}")
     if state.get("missing", 0) >= _STALE_AFTER:
         notes.append(
             f"[memory link] {state['missing']} items have no stored vector yet and were "

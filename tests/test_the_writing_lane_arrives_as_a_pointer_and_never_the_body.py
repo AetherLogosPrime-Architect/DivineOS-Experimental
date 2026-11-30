@@ -81,7 +81,7 @@ def _registered_folder(tmp_path, name: str, whose: str, files: dict[str, str]):
     folder.mkdir()
     for fname, text in files.items():
         (folder / fname).write_text(text, encoding="utf-8")
-    reg.register_folder(tmp_path / "registry" / "folders.jsonl", folder, whose=whose, kind="test")
+    reg.register_folder(tmp_path / "registry" / "folders.jsonl", folder, whose=whose, kind="dreams")
     return folder
 
 
@@ -137,7 +137,7 @@ def test_a_never_folder_is_not_loaded_and_says_nothing_about_its_files(tmp_path,
         tmp_path / "registry" / "folders.jsonl",
         folder,
         whose="aether",
-        kind="room",
+        kind="dreams",
         visibility="never",
         reason="a private room",
     )

@@ -1263,14 +1263,17 @@ def _load_writing() -> list[_CachedItem]:
 
     Empty list when the registry is absent or unreadable: behavior-neutral, as the loaders above.
     """
+    problems: list[str] = []
+    _LANE_STATE["writing_unread"] = problems
     try:
         from divineos.core import folder_registry
         from divineos.core import sibling_audit_rounds as seats
 
         entries = folder_registry.registered_items(
-            folder_registry.default_registry_path(), seat=seats.this_seat()
+            folder_registry.default_registry_path(), seat=seats.this_seat(), problems=problems
         )
-    except Exception:  # noqa: BLE001 - observability boundary, as the loaders above
+    except Exception as exc:  # noqa: BLE001 - observability boundary, as the loaders above
+        problems.append(f"could not read the registry of folders: {type(exc).__name__}: {exc}")
         return []
     items: list[_CachedItem] = []
     for entry in entries:
@@ -1304,7 +1307,7 @@ def _ensure_cache() -> None:
     """
     if _EMBEDDING_CACHE:
         return
-    _LANE_STATE.update(missing=0, drawer_error=None)
+    _LANE_STATE.update(missing=0, drawer_error=None, writing_unread=[])
     _EMBEDDING_CACHE["correction"] = _load_corrections()
     _EMBEDDING_CACHE["knowledge"] = _load_knowledge()
     _EMBEDDING_CACHE["wall"] = _load_wall()
