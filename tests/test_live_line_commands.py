@@ -100,6 +100,42 @@ def test_a_missing_baseline_tolerates_nothing(repo):
     assert ll.baseline_names(repo, "main") == set()
 
 
+def test_the_check_is_exempt_from_the_briefing_wall_so_its_exit_codes_are_its_own(repo, tmp_path):
+    """Found 2026-12-01 building the push door: the briefing wall also exits 1, the same number the check uses for
+    'changes not carried', so a push in a session with no briefing loaded would have been refused with the wrong
+    reason. The check reads git facts only, so it works without a briefing, and its codes mean only what it says.
+    Run for real as a subprocess in a fresh data home, where the wall would otherwise fire."""
+    import os
+    import sys
+
+    from divineos.cli import _BYPASS_COMMANDS
+
+    assert "live-line" in _BYPASS_COMMANDS
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DIVINEOS_")}
+    env["DIVINEOS_HOME"] = str(tmp_path / "fresh_home")
+    env["DIVINEOS_DB"] = str(tmp_path / "fresh_home" / "e.db")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from divineos.cli import cli; cli()",
+            "live-line",
+            "check",
+            "no-such-branch",
+            "--base",
+            "main",
+            "--live",
+            "main",
+        ],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert "Briefing not loaded" not in done.stdout + done.stderr
+    assert done.returncode == 2, done.stdout + done.stderr
+
+
 def test_the_test_interpreter_is_the_repos_own_venv_when_it_exists(tmp_path):
     """Found 2026-12-01 running the real command: the CLI's own interpreter had no test runner installed, so
     every 'ready' branch read 'the tests did not pass here'. The tests are run by the repo's own venv."""

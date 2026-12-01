@@ -109,6 +109,8 @@ done <<< "$HOOK_STDIN"
 #   10  — pytest failure (test-suite regression)
 #   20  — multi-party-review failure (missing External-Review trailer)
 #   24  — substrate files on a code branch (branch-scope failure)
+#   26  — a branch's changes are not yet carried in my own tree (step 0c)
+#   27  — could not check whether they are carried (step 0c); never a pass
 #   30  — infrastructure error (script missing, python missing, etc.)
 # Differentiated so the operator can distinguish failure-modes from the
 # pre-push exit code alone, without re-reading stderr.
@@ -220,6 +222,102 @@ if [[ "${DIVINEOS_SUBSTRATE_BRANCH:-0}" != "1" ]]; then
                 esac
             done
         fi
+    fi
+fi
+
+# ─── 0c. Are this push's changes already carried in my own tree? (blocking) ──────────────────────
+#
+# Dad 2026-11-30: nothing should be pushed without us already using it in our own workspace; 2026-12-01 12:11 AM:
+# plain written plans and docs may be pushed as drafts because they are not code. Eight of my eight open requests
+# had changes my own tree did not carry (measured 2026-11-30), and the rule existed only as a sentence I carried.
+# This is the third piece of the push door; the check is `divineos live-line check` (piece one, committed with a
+# first defect found and fixed the same day) and the board note is piece two. Draft:
+# docs/drafts/the_push_refuses_a_branch_that_never_ran_in_my_house_draft_2026-12-01.md (walk-7c2f1c87dd91).
+#
+# BEFORE THE SUITE, on purpose: a refusal costs seconds here, and the suite behind it takes about 16 minutes.
+#
+# LIVE IS THE PRIMARY WORKING TREE'S HEAD, never the current HEAD: pushing from a second work copy, the current HEAD
+# is the branch itself and "is it in HEAD" would be true by definition. The message says which tree it used, so a
+# wrong live tree (the primary tree left on a clean main) shows at once and reads as a setup fault, not a code fault.
+#
+# NO NAME-BASED SKIP. Main's own tip has nothing after the base and reads as nothing new, by fact; a code branch
+# pushed under any name is checked. Deletions and tags carry no changes and are not checked (the same three states
+# as the checks above: real refs, all deletions, or no stdin at all when run by hand, which falls back to HEAD and
+# says so).
+#
+# WORDS: it says "carried" and "tests passed", never "ran" or "live". The hard question is whether the thing is in
+# use; the door answers the easier one, whether the changes are in my tree and the diff's own tests pass there with
+# nothing new left unconnected. It cannot show the thing fires by itself, and a passing test can still be a poor one.
+#
+# ONE ESCAPE, counted: DIVINEOS_LIVE_LINE_BYPASS="<why>", for the door's own first push and a real emergency. A
+# bare switch with no reason does nothing. A divineos that cannot be found at all says COULD NOT CHECK and is not
+# a pass; a check that runs and cannot read the branch is exit 27.
+LL_REFS=()
+LL_SAW_REF=0
+while read -r _lref _lsha _rref _rsha; do
+    [[ -z "${_lref:-}" ]] && continue
+    LL_SAW_REF=1
+    [[ "$_lref" == refs/tags/* ]] && continue
+    [[ "${_lsha:-}" =~ [^0] ]] && LL_REFS+=("$_lsha")
+done <<< "$HOOK_STDIN"
+LL_SUBJECT="the refs being pushed"
+if [[ ${#LL_REFS[@]} -eq 0 && "$LL_SAW_REF" == "0" ]]; then
+    LL_REFS=("HEAD")
+    LL_SUBJECT="HEAD (no push refs on stdin)"
+fi
+if [[ ${#LL_REFS[@]} -gt 0 ]]; then
+    LL_TREE="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"  # fail-soft: an unreadable list falls back to REPO_ROOT on the next line, and the message names the tree used
+    [[ -z "$LL_TREE" ]] && LL_TREE="$REPO_ROOT"
+    LL_HEAD="$(git -C "$LL_TREE" rev-parse HEAD 2>/dev/null)"  # fail-soft: an empty HEAD is reported below as COULD NOT CHECK and is never a pass
+    LL_NAME="$(git -C "$LL_TREE" rev-parse --abbrev-ref HEAD 2>/dev/null)"  # fail-soft: the name is only printed in the message and shows as unknown when unreadable
+    echo "[push-readiness] Carried in my tree — $LL_SUBJECT; live tree: ${LL_NAME:-unknown} (${LL_TREE}, at ${LL_HEAD:0:9})"
+    if [[ -n "${DIVINEOS_LIVE_LINE_BYPASS:-}" ]]; then
+        echo "[push-readiness] Carried check BYPASSED, reason: ${DIVINEOS_LIVE_LINE_BYPASS}" >&2
+        # An ESCAPE, not compliance: it suppresses the check, so it is counted like the others. Fail-soft on
+        # purpose: a telemetry outage must never turn into a push failure.
+        python - <<'PYEOF' 2>/dev/null || true  # fail-soft: a telemetry outage must never become a push failure
+import os
+
+from divineos.core.bypass_telemetry import record_bypass
+
+record_bypass(
+    gate_name="push-readiness-live-line",
+    env_var="DIVINEOS_LIVE_LINE_BYPASS",
+    reason=os.environ.get("DIVINEOS_LIVE_LINE_BYPASS", ""),
+)
+PYEOF
+    elif [[ -z "$LL_HEAD" ]]; then
+        echo "[push-readiness] Carried in my tree: COULD NOT CHECK — no HEAD in the primary working tree. This is not a pass." >&2
+    else
+        for _rev in "${LL_REFS[@]}"; do
+            LL_OUT="$(divineos live-line check "$_rev" --base origin/main --live "$LL_HEAD" 2>&1)"
+            LL_RC=$?
+            while IFS= read -r _line; do
+                echo "[push-readiness]   $_line"
+            done <<< "$LL_OUT"
+            case "$LL_RC" in
+                0) ;;
+                1)
+                    echo "[push-readiness] BLOCKED — this push's changes are not yet carried in my own tree (exit 26)." >&2
+                    echo "[push-readiness] Carry the branch into my primary working tree, use it there, then push." >&2
+                    echo "[push-readiness] The check above says which it is: changes not carried, no test in the change," >&2
+                    echo "[push-readiness] a test that did not pass, or something new left unconnected." >&2
+                    echo "[push-readiness] This runs first because the suite behind it takes about 16 minutes, and writing to the" >&2
+                    echo "[push-readiness] repo's git config from another work copy during that run trips the config tripwire." >&2
+                    echo "[push-readiness] Only a documents-only branch is exempt, decided from the diff's file types." >&2
+                    echo "[push-readiness] A written, counted escape exists for a real emergency: DIVINEOS_LIVE_LINE_BYPASS=\"<why>\"" >&2
+                    exit 26
+                    ;;
+                2)
+                    echo "[push-readiness] BLOCKED — could not check whether this push's changes are carried in my own tree (exit 27)." >&2
+                    echo "[push-readiness] Could not check is never a pass. Read what the check said above." >&2
+                    exit 27
+                    ;;
+                *)
+                    echo "[push-readiness] Carried in my tree: COULD NOT CHECK (exit $LL_RC, is divineos on the path?). This is not a pass." >&2
+                    ;;
+            esac
+        done
     fi
 fi
 

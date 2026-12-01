@@ -57,6 +57,10 @@ _BYPASS_COMMANDS = frozenset(
         # sweeping every gate whose prescribed remedy is a divineos command.
         "compass-ops",
         "compass",
+        # `live-line check` reads git facts only and is called by the push script, which must be able to trust its
+        # exit codes. The briefing wall also exits 1, the same number the check uses for "changes not carried", so
+        # behind the wall a push would be refused with the wrong reason. Found 2026-12-01 building the push door.
+        "live-line",
         # `learn` is remedy (a) of the correction-marker gate and was itself
         # briefing-gated, producing a second deadlock on 2026-08-05: the
         # marker blocks tool use, prescribes `divineos learn`, `learn` demands
