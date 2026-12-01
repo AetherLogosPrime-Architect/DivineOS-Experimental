@@ -100,6 +100,65 @@ def test_a_missing_baseline_tolerates_nothing(repo):
     assert ll.baseline_names(repo, "main") == set()
 
 
+def test_the_test_interpreter_is_the_repos_own_venv_when_it_exists(tmp_path):
+    """Found 2026-12-01 running the real command: the CLI's own interpreter had no test runner installed, so
+    every 'ready' branch read 'the tests did not pass here'. The tests are run by the repo's own venv."""
+    for rel in (".venv/Scripts/python.exe", ".venv/bin/python"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    chosen = Path(ll.test_python(tmp_path))
+    assert tmp_path / ".venv" in chosen.parents
+
+
+def test_a_second_work_copy_uses_the_primary_trees_venv(tmp_path):
+    """The door will push from secondary worktrees, which have no venv of their own: the venv is found through
+    git's common directory, not left to fall back to an interpreter without the test runner."""
+    import subprocess
+
+    main = tmp_path / "main"
+    main.mkdir()
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["config", "user.email", "t@example.com"],
+        ["config", "user.name", "t"],
+        ["config", "commit.gpgsign", "false"],
+    ):
+        subprocess.run(["git", *args], cwd=main, check=True, capture_output=True)
+    (main / "a.txt").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "add", "a.txt"], cwd=main, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=main, check=True, capture_output=True)
+    venv_python = main / ".venv" / "Scripts" / "python.exe"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text("", encoding="utf-8")
+    second = tmp_path / "second"
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", "other", str(second)],
+        cwd=main,
+        check=True,
+        capture_output=True,
+    )
+    chosen = Path(ll.test_python(second))
+    assert chosen.resolve() == venv_python.resolve()
+
+
+def test_without_a_venv_the_test_interpreter_is_the_running_one(tmp_path):
+    import sys
+
+    assert ll.test_python(tmp_path) == sys.executable
+
+
+def test_the_interpreter_chosen_for_the_real_tree_can_actually_run_the_tests():
+    """The real location, not a copy made agreeable: whatever is chosen for this tree must have the test runner."""
+    import subprocess
+    import sys
+
+    repo_root = Path(__file__).resolve().parent.parent
+    done = subprocess.run([ll.test_python(repo_root), "-c", "import pytest"], capture_output=True)
+    assert done.returncode == 0, done.stderr.decode()[-400:]
+    assert sys.executable  # the fallback exists too
+
+
 def test_the_test_runner_reports_pass_and_fail_for_real_files(tmp_path):
     good = tmp_path / "test_good.py"
     good.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
