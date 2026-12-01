@@ -3,7 +3,8 @@
 Locked invariants:
 
 1. Non-.py files return None (no tests run).
-2. __init__.py files return None (no test convention).
+2. __init__.py files return None (no test convention), except the files in
+   _SPECIAL_INIT_GUARDS (today: the cli main file, which maps to its guard).
 3. Source file with matching test file returns that test path.
 4. Source file without matching test file returns None.
 5. Direct edit to a test file returns that test file.
@@ -60,6 +61,41 @@ class TestFindTargetTests:
         p = tmp_path / "src" / "divineos" / "core" / "__init__.py"
         p.write_text("", encoding="utf-8")
         assert find_target_tests(str(p)) is None
+
+    def test_cli_main_file_maps_to_the_wiring_test(self, tmp_path: Path):
+        """The one __init__.py whose edit breaks every command is not skipped:
+        it runs the wiring guard (2026-12-01, after a registration landed
+        before its module existed)."""
+        _make_fake_repo(tmp_path)
+        (tmp_path / "src" / "divineos" / "cli").mkdir()
+        main_file = tmp_path / "src" / "divineos" / "cli" / "__init__.py"
+        main_file.write_text("", encoding="utf-8")
+        guard = tmp_path / "tests" / "test_cli_wiring_discovered.py"
+        guard.write_text("def test_ok(): pass", encoding="utf-8")
+
+        result = find_target_tests(str(main_file))
+        assert result is not None
+        assert result.resolve() == guard.resolve()
+
+    def test_cli_main_file_without_the_guard_returns_none(self, tmp_path: Path):
+        """If the guard file is absent the mapper stays silent, not an error."""
+        _make_fake_repo(tmp_path)
+        (tmp_path / "src" / "divineos" / "cli").mkdir()
+        main_file = tmp_path / "src" / "divineos" / "cli" / "__init__.py"
+        main_file.write_text("", encoding="utf-8")
+
+        assert find_target_tests(str(main_file)) is None
+
+    def test_other_init_files_still_skip_even_with_the_guard_present(self, tmp_path: Path):
+        """Only the cli main file is special; core/__init__.py still skips."""
+        _make_fake_repo(tmp_path)
+        (tmp_path / "tests" / "test_cli_wiring_discovered.py").write_text(
+            "def test_ok(): pass", encoding="utf-8"
+        )
+        other = tmp_path / "src" / "divineos" / "core" / "__init__.py"
+        other.write_text("", encoding="utf-8")
+
+        assert find_target_tests(str(other)) is None
 
     def test_source_with_matching_test_returns_test_path(self, tmp_path: Path):
         _make_fake_repo(tmp_path)
@@ -125,6 +161,15 @@ class TestRealRepoMapping:
         result = find_target_tests(str(src))
         assert result is not None
         assert result.name == "test_scheduled_run.py"
+
+    def test_real_cli_main_file_maps_to_the_wiring_test(self):
+        """Observed against the real tree, not a fake one: the file whose
+        edit broke every command on 2026-12-01 now runs the guard."""
+        repo_root = Path(__file__).resolve().parent.parent
+        main_file = repo_root / "src" / "divineos" / "cli" / "__init__.py"
+        result = find_target_tests(str(main_file))
+        assert result is not None
+        assert result.name == "test_cli_wiring_discovered.py"
 
     def test_presence_memory_maps_to_test(self):
         repo_root = Path(__file__).resolve().parent.parent

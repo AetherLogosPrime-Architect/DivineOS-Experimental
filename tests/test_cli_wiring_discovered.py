@@ -82,6 +82,22 @@ def test_discovery_finds_the_real_folder():
     assert "live_line_commands" in files
 
 
+def test_guard_never_imports_the_cli_it_guards():
+    """If this file imported divineos.cli, a broken cli main file would stop the
+    guard from running at all. It reads the cli as text instead; this pins that
+    so a later edit cannot quietly create the loop."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    assert not any(name == "divineos" or name.startswith("divineos.") for name in imported), (
+        f"the guard must not import the package it guards, found: {sorted(imported)}"
+    )
+
+
 def test_every_name_the_cli_imports_is_a_real_file():
     """A name in cli/__init__.py with no file behind it breaks every command."""
     files = {p.stem for p in CLI_DIR.glob("*.py")}

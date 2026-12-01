@@ -22,7 +22,8 @@ source file via filename convention:
 
 If the mapped test file exists, we run only that (typically <1 second
 on modern hardware). If no matching test file exists, we skip silently.
-Editing __init__.py skips (no test_init.py convention).
+Editing __init__.py skips (no test_init.py convention), except the files named in
+_SPECIAL_INIT_GUARDS, which map to their own guard test.
 
 ## Coverage invariant preserved
 
@@ -70,6 +71,16 @@ def _find_repo_root(start: Path) -> Path | None:
     return None
 
 
+#: __init__.py files normally skip: most are empty re-export files with no test_init.py convention. The
+#: exceptions are the ones that became load-bearing. On 2026-12-01 I added a registration line to the cli
+#: main file before the module it imports existed, and every divineos command failed for about a minute,
+#: while the hook said nothing because this file was skipped with all the rest. A row here maps one such
+#: file (repo-relative, forward slashes) to the test that guards it. The next load-bearing __init__ is one line.
+_SPECIAL_INIT_GUARDS = {
+    "src/divineos/cli/__init__.py": "tests/test_cli_wiring_discovered.py",
+}
+
+
 def find_target_tests(file_path: str) -> Path | None:
     """Return the pytest target path for the given edited file, or None if
     nothing should run.
@@ -83,9 +94,6 @@ def find_target_tests(file_path: str) -> Path | None:
     p = Path(file_path)
     if p.suffix != ".py":
         return None
-    if p.name == "__init__.py":
-        return None
-
     repo_root = _find_repo_root(p)
     if repo_root is None:
         return None
@@ -97,6 +105,13 @@ def find_target_tests(file_path: str) -> Path | None:
         return None
 
     rel_str = str(rel).replace("\\", "/")
+
+    if p.name == "__init__.py":
+        guard_rel = _SPECIAL_INIT_GUARDS.get(rel_str)
+        if guard_rel is None:
+            return None
+        guard = repo_root / guard_rel
+        return guard if guard.exists() else None
 
     # Case 1: edited a test file directly — run it if it exists.
     if rel_str.startswith("tests/"):
