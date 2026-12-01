@@ -125,6 +125,23 @@ def test_each_item_shows_the_title_line_so_it_cannot_be_answered_by_file_name(tm
     assert "Fold the stop hooks into the router" in items[0][0]
 
 
+def test_the_folders_own_readme_is_not_a_draft(tmp_path: Path):
+    """The README describes the pile; the live run showed it coming back as prior art."""
+    _model_or_skip()
+    pile = _pile(
+        tmp_path,
+        fold_stop_hooks_draft=_ROUTER_DRAFT,
+        README=(
+            "# docs/drafts\n\nThe folder for drafts. Fold the stop hooks into the router so the "
+            "stop hooks stop timing out, and the reach reads every draft here.\n"
+        ),
+    )
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    names = " ".join(a for a, _o in items)
+    assert "fold_stop_hooks_draft.md" in names
+    assert "README.md" not in names
+
+
 def test_a_leading_tag_comment_is_not_taken_for_the_title(tmp_path: Path):
     """The live run showed items whose 'title' was the opening of an HTML tag comment."""
     draft = tmp_path / "tagged_draft.md"

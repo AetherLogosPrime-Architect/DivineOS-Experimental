@@ -486,7 +486,13 @@ def find_in_draft_pile(
     with more close drafts than the cap names how many it hid.
     """
     pile = drafts_dir if drafts_dir is not None else DRAFTS_DIR
-    paths = sorted(pile.glob("*.md")) if pile.exists() else []
+    # The folder's own README describes the pile; it is not a draft and would
+    # come back as prior art for nearly every question about drafts.
+    paths = (
+        sorted(p for p in pile.glob("*.md") if p.name.lower() != "readme.md")
+        if pile.exists()
+        else []
+    )
     if not paths:
         return []
 
