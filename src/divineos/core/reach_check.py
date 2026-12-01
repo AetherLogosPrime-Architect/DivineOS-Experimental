@@ -432,6 +432,132 @@ def _artifacts_from(art: prior_art.PriorArt) -> list[tuple[str, str]]:
     return out
 
 
+# THE DRAFT PILE AXIS (Dad 2026-11-30). Twenty-six drafts about one job piled up
+# because every other axis here reads code, git or the CLI, and `docs/drafts` is
+# prose: the door said "NOT FOUND" about a topic with twenty-six drafts on it.
+# Measured with a control before building: a meaning search over the drafts put
+# the existing router-fold drafts at the top for the very query the door missed.
+DRAFTS_DIR = prior_art.REPO / "docs" / "drafts"
+DRAFT_DB: Path | None = None  # None = the data directory's own database, kept apart from letters
+DRAFT_PILE_CAP = 8  # a wall of twenty-six items gets answered in bulk, which is the cheap close
+DRAFT_PILE_FLOOR = 0.50  # measured: at 0.50 the top six for the real query were all on topic
+
+_DRAFT_DATE = re.compile(r"_(\d{4}-\d{2}-\d{2})\.md$")
+
+
+def model_status() -> tuple[bool, str]:
+    """Whether the embedding model can run here. Lazy, so importing this module stays cheap."""
+    from divineos.core.semantic_store import model_status as _model_status
+
+    return _model_status()
+
+
+def _draft_title(path: Path) -> str:
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip().lstrip("#").strip()
+            # A leading tag comment (<!-- tags: ... -->) is metadata, not the title.
+            if stripped and not stripped.startswith("<!--"):
+                return stripped[:110]
+    except OSError:
+        return "(unreadable)"
+    return "(empty)"
+
+
+def _drafts_on_main() -> set[str] | None:
+    """Names of the drafts main already carries, or None when git could not say."""
+    out = _git(["ls-tree", "--name-only", "origin/main", "docs/drafts/"])
+    if out is None:
+        return None
+    return {Path(line).name for line in out.splitlines() if line.strip()}
+
+
+def find_in_draft_pile(
+    symptom: str, *, drafts_dir: Path | None = None, db_path: Path | None = None
+) -> list[tuple[str, str]]:
+    """(artifact, origin) for every draft close in MEANING to `symptom`, most similar first.
+
+    Each one becomes an undisposed item, so the existing disposal rule applies
+    unchanged: applied, superseded or not relevant, with the file opened first.
+
+    The three honest outcomes stay apart. An empty pile or a pile with nothing
+    close returns []. A pile the model could not search returns ONE item that
+    says so, because could-not-look must never read as found-nothing. A pile
+    with more close drafts than the cap names how many it hid.
+    """
+    pile = drafts_dir if drafts_dir is not None else DRAFTS_DIR
+    # The folder's own README describes the pile; it is not a draft and would
+    # come back as prior art for nearly every question about drafts.
+    paths = (
+        sorted(p for p in pile.glob("*.md") if p.name.lower() != "readme.md")
+        if pile.exists()
+        else []
+    )
+    if not paths:
+        return []
+
+    available, detail = model_status()
+    if not available:
+        return [
+            (
+                f"docs/drafts/  NOT SEARCHED BY MEANING ({detail}); {len(paths)} drafts "
+                "there, read the ones on this topic by hand before writing another",
+                "draft-pile:could-not-look",
+            )
+        ]
+
+    from divineos.core import semantic_search
+    from divineos.core._ledger_base import data_dir
+
+    db = str(
+        db_path
+        if db_path is not None
+        else (DRAFT_DB if DRAFT_DB is not None else Path(data_dir()) / "semantic_drafts.db")
+    )
+    # Refreshed on every ask, so a draft written a minute ago is visible to the next one.
+    semantic_search.index_corpus([str(p) for p in paths], db)
+    hits = semantic_search.search(symptom, db, top_k=80, min_similarity=DRAFT_PILE_FLOOR)
+
+    # Best chunk per file, and only files still in this pile: an archived draft
+    # leaves chunks behind in the database and must not be offered as live.
+    by_path = {str(p): p for p in paths}
+    best: dict[str, float] = {}
+    for hit in hits:
+        if hit.source_path in by_path:
+            best[hit.source_path] = max(best.get(hit.source_path, 0.0), hit.similarity)
+    ranked = sorted(best.items(), key=lambda kv: -kv[1])
+    if not ranked:
+        return []
+
+    on_main = _drafts_on_main()
+    items: list[tuple[str, str]] = []
+    for source, similarity in ranked[:DRAFT_PILE_CAP]:
+        path = by_path[source]
+        dated = _DRAFT_DATE.search(path.name)
+        where = (
+            "main:unknown"
+            if on_main is None
+            else ("on-main" if path.name in on_main else "not-on-main")
+        )
+        items.append(
+            (
+                f"docs/drafts/{path.name}  — {_draft_title(path)}  "
+                f"[{dated.group(1) if dated else 'undated'}] [{where}]",
+                f"draft-pile:{similarity:.2f}",
+            )
+        )
+    hidden = len(ranked) - DRAFT_PILE_CAP
+    if hidden > 0:
+        items.append(
+            (
+                f"docs/drafts/  ({hidden} more close drafts above {DRAFT_PILE_FLOOR:.2f}, hidden "
+                f"by the cap of {DRAFT_PILE_CAP}; search the folder for them)",
+                "draft-pile:hidden",
+            )
+        )
+    return items
+
+
 def open_check(symptom: str) -> ReachCheck:
     """Stages 1 and 2: surface prior art for `symptom`, file every hit undisposed.
 
@@ -458,7 +584,10 @@ def open_check(symptom: str) -> ReachCheck:
         + [(path, f"loadout:{section}") for _label, path, section in find_in_loadout(symptom)]
         + _artifacts_from(art)
     )
-    surfaced = _collapse_by_directory(surfaced)
+    # The draft pile is added AFTER the collapse on purpose: eight drafts in one
+    # folder would otherwise fold into one line naming the folder, and the point
+    # is that each close draft is answered for by name.
+    surfaced = _collapse_by_directory(surfaced) + find_in_draft_pile(symptom)
 
     items: list[ReachItem] = []
     for artifact, origin in surfaced:
@@ -704,6 +833,7 @@ def _opened_in_stream(
     artifact: str,
     tool_calls_in_turn: tuple[tuple[str, str], ...],
     command_texts: tuple[str, ...],
+    origin: str = "",
 ) -> str | None:
     """The doorman. Return the matching signature, or None if unproven.
 
@@ -731,6 +861,16 @@ def _opened_in_stream(
             if cmd and pattern.search(cmd):
                 return f"cmd:{name}"
         return None
+
+    if origin.startswith("draft-pile:"):
+        if origin in ("draft-pile:hidden", "draft-pile:could-not-look"):
+            # These items name the folder, not a file: a look into the folder answers them.
+            for tool_name, target in tool_calls_in_turn:
+                if target and "docs/drafts" in target.replace("\\", "/"):
+                    return f"tool:{tool_name}:docs/drafts"
+            return None
+        # The item carries a title and date after the path; only the path is the artifact.
+        artifact = artifact.split("  — ", 1)[0].strip()
 
     tail = Path(artifact).name
     for tool_name, target in tool_calls_in_turn:
@@ -788,7 +928,9 @@ def dispose(
             f"{item_id} already disposed as {item.disposition!r}; dispositions are append-only"
         )
 
-    signature = _opened_in_stream(item.artifact, tool_calls_in_turn, command_texts)
+    signature = _opened_in_stream(
+        item.artifact, tool_calls_in_turn, command_texts, origin=item.origin
+    )
     if signature is None:
         raise ReachCheckError(
             f"REFUSED: {item.artifact} was never opened in this turn's action-stream.\n"
