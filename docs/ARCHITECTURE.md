@@ -36,6 +36,7 @@ src/divineos/
     hud_commands.py            hud, goal, plan, checkpoint, context-status
     journal_commands.py        journal save/list/search/link
     work_item_commands.py      work-item open/show/bypass — the build-flow front door
+    live_line_commands.py      live-line check — is a branch's work already running in my own tree
     directive_commands.py      directive management
     knowledge_health_commands.py  health, distill, migrate, backfill
     claim_commands.py          Claims engine and affect log
@@ -790,6 +791,7 @@ src/divineos/
     hold_log.py                A record of each time the room hold and the follow-through hold stopped a reply or let one pass.
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
+    live_line.py               The live-line check: are a branch's changes already running in the author's own tree?
 
   analysis/
     _session_types.py          Session analysis type definitions
