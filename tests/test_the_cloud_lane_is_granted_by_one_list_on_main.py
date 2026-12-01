@@ -110,6 +110,21 @@ def test_a_listed_branch_opened_outside_the_window_is_refused_for_the_window():
     assert "outside" in why and "2026-11-02" in why
 
 
+@pytest.mark.parametrize(
+    ("day", "granted"),
+    [
+        ("2026-11-01", False),  # the day before the window
+        ("2026-11-02", True),  # the first day, inclusive
+        ("2026-11-04", True),  # the last day, inclusive
+        ("2026-11-05", False),  # the day after the window
+    ],
+)
+def test_the_window_is_inclusive_at_both_edges_and_exact_beyond_them(day: str, granted: bool):
+    """Both sides of both boundaries, so an off-by-one cannot widen or narrow the run."""
+    basis, _ = cloud_grant("claude/listed-one", _listing(), day)
+    assert (basis is not None) is granted
+
+
 def test_a_branch_with_no_github_day_cannot_be_checked_and_is_not_granted():
     basis, why = cloud_grant("claude/listed-one", _listing(), None)
     assert basis is None
