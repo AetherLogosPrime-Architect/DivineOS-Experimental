@@ -1,0 +1,267 @@
+"""The cloud lane is granted by one committed list, read from main.
+
+Aletheia, 2026-12-01 (hold on #883): any twenty characters Dad ever typed, about anything, counted as
+his grant of this lane to this branch, and the window was written by the same hand as the file, so it
+limited nothing. Her fix: a grant is a fact Dad and she have both seen, in a place neither seat can
+change alone, and adding a branch is itself a pull request.
+
+Every test that expects a refusal has a twin that expects the grant, so a board that refuses everything
+cannot pass. The two attacks are here as tests in her words.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from divineos.cli import build_flow_commands as bfc
+from divineos.core import build_flow
+from divineos.core.build_flow import (
+    CLOUD_LIST_PATH,
+    author_of,
+    cloud_grant,
+    declared_owner,
+    parse_cloud_run_list,
+)
+
+_QUOTE = "Anthropic gifted us $250 in cloud credits so you and Aether ran cloud agents"
+_LIST = f"""# The branches that ran on the gifted cloud credits, 2026-11-02 to 2026-11-04.
+Declared-by: andrew, 2026-11-27: "{_QUOTE}"
+Window: 2026-11-02 to 2026-11-04
+
+claude/listed-one
+claude/listed-two
+"""
+_MAIN = "2b294e4fc25ef4636fe6bfe83ae9a7fff7fcdda6"
+
+
+def _listing():
+    parsed = parse_cloud_run_list(_LIST, _MAIN)
+    assert parsed is not None
+    return parsed
+
+
+def _owner_file(owners: Path, branch: str, extra: str = "") -> None:
+    owners.mkdir(parents=True, exist_ok=True)
+    (owners / f"{branch.replace('/', '__')}.txt").write_text(
+        f"Owner: cloud\n{extra}", encoding="utf-8"
+    )
+
+
+# --- reading the list ---------------------------------------------------------
+
+
+def test_the_list_is_read_for_its_header_and_its_branches():
+    listing = _listing()
+    assert listing.branches == frozenset({"claude/listed-one", "claude/listed-two"})
+    assert listing.quote == _QUOTE
+    assert listing.declared_on == "2026-11-27"
+    assert (listing.start, listing.end) == ("2026-11-02", "2026-11-04")
+    assert listing.read_at == _MAIN
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Window: 2026-11-02 to 2026-11-04\nclaude/x\n",
+        'Declared-by: andrew, 2026-11-27: "a quote long enough to count here"\nclaude/x\n',
+        'Declared-by: andrew, 2026-11-27: "a quote long enough to count here"\n'
+        "Window: 2026-11-04 to 2026-11-02\nclaude/x\n",
+        'Declared-by: aether, 2026-11-27: "a quote long enough to count here"\n'
+        "Window: 2026-11-02 to 2026-11-04\nclaude/x\n",
+        "",
+    ],
+)
+def test_a_list_without_a_good_header_is_not_a_list(text: str):
+    """No quote, no window, a window that runs backwards, a declarer who is not him, or nothing at all."""
+    assert parse_cloud_run_list(text, _MAIN) is None
+
+
+# --- granting -----------------------------------------------------------------
+
+
+def test_a_listed_branch_opened_inside_the_window_is_granted_with_its_basis():
+    basis, why = cloud_grant("claude/listed-one", _listing(), "2026-11-03")
+    assert why == ""
+    assert basis is not None
+    assert _QUOTE in basis
+    assert "2026-11-02 to 2026-11-04" in basis
+    assert _MAIN[:9] in basis
+    assert CLOUD_LIST_PATH in basis
+
+
+def test_a_branch_not_on_the_list_is_refused_for_that_reason():
+    basis, why = cloud_grant("claude/my-own-local-work", _listing(), "2026-11-03")
+    assert basis is None
+    assert "not on the list" in why
+
+
+def test_an_exact_name_is_required_nothing_fuzzy():
+    for near in ("Claude/listed-one", "claude/listed-one ", "claude/listed", "claude/listed-one2"):
+        basis, _ = cloud_grant(near, _listing(), "2026-11-03")
+        assert basis is None, near
+
+
+def test_a_listed_branch_opened_outside_the_window_is_refused_for_the_window():
+    """A listed name reused by a later branch must not ride on the run."""
+    basis, why = cloud_grant("claude/listed-one", _listing(), "2026-11-20")
+    assert basis is None
+    assert "outside" in why and "2026-11-02" in why
+
+
+def test_a_branch_with_no_github_day_cannot_be_checked_and_is_not_granted():
+    basis, why = cloud_grant("claude/listed-one", _listing(), None)
+    assert basis is None
+    assert "opening day" in why
+
+
+def test_an_unreadable_list_is_never_a_grant():
+    basis, why = cloud_grant("claude/listed-one", None, "2026-11-03")
+    assert basis is None
+    assert "cannot" in why
+
+
+def test_a_seat_prefix_is_refused_even_when_it_is_on_the_list():
+    listing = parse_cloud_run_list(_LIST + "aether/sneaky\naria/sneaky\n", _MAIN)
+    assert listing is not None
+    for branch in ("aether/sneaky", "aria/sneaky"):
+        basis, why = cloud_grant(branch, listing, "2026-11-03")
+        assert basis is None
+        assert "seat" in why
+
+
+# --- Aletheia's two attacks, as tests ----------------------------------------
+
+
+def test_attack_one_any_twenty_characters_of_his_words_do_not_grant(tmp_path: Path):
+    """An owner file quoting words he really typed, about freedom, with a window as wide as time, granted
+    the lane to claude/my-own-local-work. The file's own quote and window are not read at all now."""
+    owners = tmp_path / "owners"
+    _owner_file(
+        owners,
+        "claude/my-own-local-work",
+        'Declared-by: andrew, 2026-11-27: "all the freedoms in the world"\n'
+        "Window: 2000-01-01 to 2099-12-31\n",
+    )
+    state, detail = declared_owner(
+        "claude/my-own-local-work", owners, opened_on="2026-11-03", listing=_listing()
+    )
+    assert state == "cannot-read"
+    assert "not on the list" in detail
+    assert author_of(None, "claude/my-own-local-work", owners, "2026-11-03", _listing()) is None
+
+
+def test_attack_two_a_window_the_file_writes_for_itself_limits_nothing(tmp_path: Path):
+    """The only window is the list's. A listed branch opened after it is refused whatever its own file says."""
+    owners = tmp_path / "owners"
+    _owner_file(owners, "claude/listed-one", "Window: 2000-01-01 to 2099-12-31\n")
+    state, detail = declared_owner(
+        "claude/listed-one", owners, opened_on="2026-12-01", listing=_listing()
+    )
+    assert state == "cannot-read"
+    assert "outside" in detail
+
+
+def test_the_twin_a_listed_branch_in_the_window_is_declared_cloud(tmp_path: Path):
+    owners = tmp_path / "owners"
+    _owner_file(owners, "claude/listed-one")
+    assert declared_owner(
+        "claude/listed-one", owners, opened_on="2026-11-03", listing=_listing()
+    ) == ("declared", "cloud")
+    assert author_of(None, "claude/listed-one", owners, "2026-11-03", _listing()) == "cloud"
+
+
+def test_a_cloud_prefixed_branch_needs_no_list(tmp_path: Path):
+    """Unchanged: a name beginning cloud/ is honoured by its name, with or without a list."""
+    owners = tmp_path / "owners"
+    _owner_file(owners, "cloud/some-chore")
+    assert declared_owner("cloud/some-chore", owners) == ("declared", "cloud")
+
+
+def test_without_a_list_the_old_refusal_stands(tmp_path: Path):
+    owners = tmp_path / "owners"
+    _owner_file(owners, "claude/listed-one")
+    state, _ = declared_owner("claude/listed-one", owners)
+    assert state == "cannot-read"
+
+
+# --- the committed list itself -----------------------------------------------
+
+
+def test_the_committed_list_reads_and_holds_only_claude_branches():
+    root = Path(build_flow.__file__).resolve().parents[3]
+    text = (root / CLOUD_LIST_PATH).read_text(encoding="utf-8")
+    listing = parse_cloud_run_list(text, "0" * 40)
+    assert listing is not None, "the committed list must have its header"
+    assert (listing.start, listing.end) == ("2026-11-02", "2026-11-04")
+    assert listing.branches, "an empty list grants nothing and was not the intent"
+    assert all(b.startswith("claude/") for b in listing.branches)
+    assert not any(b.startswith(("aether/", "aria/")) for b in listing.branches)
+    lines = [
+        ln
+        for ln in text.splitlines()
+        if ln.strip() and not ln.startswith(("#", "Declared-by:", "Window:"))
+    ]
+    assert len(lines) == len(set(lines)), "a branch is listed twice"
+
+
+# --- the board reads the list from main, once per run ---------------------------
+
+
+def _git(answers: dict[str, str | None]):
+    asked: list[list[str]] = []
+
+    def fake(args: list[str]) -> str | None:
+        asked.append(args)
+        return answers.get(" ".join(args))
+
+    return fake, asked
+
+
+def test_the_board_reads_origin_main_and_never_the_working_tree(monkeypatch):
+    """A request that edits the list on its own branch grants itself nothing: only main is asked."""
+    fake, asked = _git(
+        {"rev-parse origin/main": _MAIN, f"show origin/main:{CLOUD_LIST_PATH}": _LIST}
+    )
+    monkeypatch.setattr(bfc, "_git_out", fake)
+    listing = bfc._cloud_listing()
+    assert listing is not None
+    assert listing.branches == frozenset({"claude/listed-one", "claude/listed-two"})
+    assert listing.read_at == _MAIN
+    assert all("origin/main" in " ".join(a) for a in asked)
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"rev-parse origin/main": _MAIN},  # the file is not on main
+        {f"show origin/main:{CLOUD_LIST_PATH}": _LIST},  # main's commit cannot be named
+        {"rev-parse origin/main": _MAIN, f"show origin/main:{CLOUD_LIST_PATH}": "no header\n"},
+        {},
+    ],
+)
+def test_an_unreadable_or_malformed_list_is_none_never_an_empty_list(monkeypatch, answers):
+    """None reads as cannot-check; an empty list would read as nothing granted and hide an outage."""
+    fake, _ = _git(answers)
+    monkeypatch.setattr(bfc, "_git_out", fake)
+    assert bfc._cloud_listing() is None
+
+
+def test_the_opening_day_is_githubs_not_a_files():
+    assert bfc._opened_on({"createdAt": "2026-11-03T12:30:00Z"}) == "2026-11-03"
+    for bad in ({}, {"createdAt": None}, {"createdAt": "yesterday"}, {"createdAt": 20261103}):
+        assert bfc._opened_on(bad) is None
+
+
+def test_the_request_list_asks_github_for_the_opening_day(monkeypatch):
+    seen: list[list[str]] = []
+
+    def fake_gh(args: list[str]) -> str:
+        seen.append(args)
+        return "[]"
+
+    monkeypatch.setattr(bfc, "_gh", fake_gh)
+    bfc._open_prs()
+    fields = seen[0][seen[0].index("--json") + 1]
+    assert "createdAt" in fields.split(",")
