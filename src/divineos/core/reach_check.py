@@ -833,6 +833,7 @@ def _opened_in_stream(
     artifact: str,
     tool_calls_in_turn: tuple[tuple[str, str], ...],
     command_texts: tuple[str, ...],
+    origin: str = "",
 ) -> str | None:
     """The doorman. Return the matching signature, or None if unproven.
 
@@ -860,6 +861,16 @@ def _opened_in_stream(
             if cmd and pattern.search(cmd):
                 return f"cmd:{name}"
         return None
+
+    if origin.startswith("draft-pile:"):
+        if origin in ("draft-pile:hidden", "draft-pile:could-not-look"):
+            # These items name the folder, not a file: a look into the folder answers them.
+            for tool_name, target in tool_calls_in_turn:
+                if target and "docs/drafts" in target.replace("\\", "/"):
+                    return f"tool:{tool_name}:docs/drafts"
+            return None
+        # The item carries a title and date after the path; only the path is the artifact.
+        artifact = artifact.split("  — ", 1)[0].strip()
 
     tail = Path(artifact).name
     for tool_name, target in tool_calls_in_turn:
@@ -917,7 +928,9 @@ def dispose(
             f"{item_id} already disposed as {item.disposition!r}; dispositions are append-only"
         )
 
-    signature = _opened_in_stream(item.artifact, tool_calls_in_turn, command_texts)
+    signature = _opened_in_stream(
+        item.artifact, tool_calls_in_turn, command_texts, origin=item.origin
+    )
     if signature is None:
         raise ReachCheckError(
             f"REFUSED: {item.artifact} was never opened in this turn's action-stream.\n"

@@ -125,6 +125,78 @@ def test_each_item_shows_the_title_line_so_it_cannot_be_answered_by_file_name(tm
     assert "Fold the stop hooks into the router" in items[0][0]
 
 
+# A draft item must be ANSWERABLE, not only filed. Found live 2026-12-01: the item carries the title and
+# date after the path, so the doorman matched on the wrong part and every draft item was undisposable.
+
+
+def _filed_item(artifact: str, origin: str) -> reach_check.ReachItem:
+    import time
+    import uuid
+
+    from divineos.core.knowledge import _get_connection
+
+    reach_check.init_reach_tables()
+    check_id, item_id = f"reach-test-{uuid.uuid4().hex[:8]}", f"ri-test-{uuid.uuid4().hex[:8]}"
+    conn = _get_connection()
+    conn.execute(
+        "INSERT INTO reach_checks (check_id, symptom, opened_at) VALUES (?, ?, ?)",
+        (check_id, "a symptom about drafts", time.time()),
+    )
+    conn.execute(
+        "INSERT INTO reach_items (item_id, check_id, artifact, origin) VALUES (?, ?, ?, ?)",
+        (item_id, check_id, artifact, origin),
+    )
+    conn.commit()
+    return reach_check.ReachItem(item_id, check_id, artifact, origin)
+
+
+_DRAFT_ARTIFACT = (
+    "docs/drafts/fold_the_stop_hooks_draft_2026-11-17.md  — Fold the stop hooks into the router"
+    "  [2026-11-17] [not-on-main]"
+)
+_REASON = "read it end to end; it covers the case and I applied it here"
+
+
+def test_a_draft_item_is_disposed_after_the_draft_was_read():
+    item = _filed_item(_DRAFT_ARTIFACT, "draft-pile:0.65")
+    calls = (("Read", "C:/repo/docs/drafts/fold_the_stop_hooks_draft_2026-11-17.md"),)
+    done = reach_check.dispose(item.item_id, reach_check.APPLIED, _REASON, tool_calls_in_turn=calls)
+    assert done.disposition == reach_check.APPLIED
+
+
+def test_a_draft_item_is_refused_when_another_draft_was_read():
+    item = _filed_item(_DRAFT_ARTIFACT, "draft-pile:0.65")
+    calls = (("Read", "C:/repo/docs/drafts/some_other_draft_2026-11-17.md"),)
+    with pytest.raises(reach_check.ReachCheckError):
+        reach_check.dispose(item.item_id, reach_check.APPLIED, _REASON, tool_calls_in_turn=calls)
+
+
+def test_a_title_that_names_another_draft_is_not_reading_it():
+    item = _filed_item(
+        "docs/drafts/the_real_one_draft_2026-11-17.md  — see also other_one_draft_2026-11-17.md  "
+        "[2026-11-17] [on-main]",
+        "draft-pile:0.60",
+    )
+    calls = (("Read", "C:/repo/docs/drafts/other_one_draft_2026-11-17.md"),)
+    with pytest.raises(reach_check.ReachCheckError):
+        reach_check.dispose(item.item_id, reach_check.APPLIED, _REASON, tool_calls_in_turn=calls)
+
+
+@pytest.mark.parametrize("origin", ["draft-pile:hidden", "draft-pile:could-not-look"])
+def test_an_item_with_no_file_is_answered_by_searching_the_folder(origin: str):
+    artifact = "docs/drafts/  (4 more close drafts, hidden by the cap; search the folder for them)"
+    with pytest.raises(reach_check.ReachCheckError):
+        reach_check.dispose(_filed_item(artifact, origin).item_id, reach_check.APPLIED, _REASON)
+    twin = _filed_item(artifact, origin)
+    done = reach_check.dispose(
+        twin.item_id,
+        reach_check.APPLIED,
+        _REASON,
+        tool_calls_in_turn=(("Grep", "C:/repo/docs/drafts"),),
+    )
+    assert done.disposition == reach_check.APPLIED
+
+
 def test_the_folders_own_readme_is_not_a_draft(tmp_path: Path):
     """The README describes the pile; the live run showed it coming back as prior art."""
     _model_or_skip()
