@@ -235,6 +235,12 @@
     "first recording of the floors, 2026-10-08, after the plugin stopped cutting itself"
    ]
   },
+  "tests/test_cli_wiring_discovered.py": {
+   "DISCONNECTED": 7,
+   "reasons": [
+    "reads cli source by path with ast and imports none of the product, so cutting src functions cannot change it (a scan of repo files, the honest kind named in cutaway.py). Three tests read the real folder and go red on bad wiring, shown on a scratch copy 2026-12-01; four test the detector itself on synthetic source as controls."
+   ]
+  },
   "tests/test_closure_verification.py": {
    "DISCONNECTED": 2,
    "reasons": [
