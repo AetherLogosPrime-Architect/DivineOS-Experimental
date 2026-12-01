@@ -1,0 +1,157 @@
+"""The reach reads the draft pile by meaning, so a new build answers for old drafts.
+
+Dad 2026-11-30: the draft check asks whether the thing is built and never
+whether a draft already exists, so twenty-six drafts piled up on one job. The
+door every build passes is ``reach_check.open_check``; its prior-art axes were
+code, git, commit subjects, LOADOUT and the CLI, and it said in its own output
+that prose was not queried. ``docs/drafts`` is prose.
+
+THE CONTROLS ARE THE POINT. A search that finds nothing proves nothing until
+the same search has been shown to find something that is there. Each finding
+test here has an opposite: the same query against a pile with the relevant
+draft removed finds nothing.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from divineos.core import reach_check
+from divineos.core.semantic_store import model_status
+
+# The first test in a process pays for loading the embedding model, which on a loaded
+# machine has run past the suite's 30-second default. A longer limit here costs nothing
+# when the model is absent (those tests skip) and keeps a slow load from reading as a defect.
+pytestmark = pytest.mark.timeout(180)
+
+_ROUTER_DRAFT = (
+    "# Fold the stop hooks into the router\n\n"
+    "Every stop hook is its own process, so each reply starts dozens of them and the "
+    "checks run out of time. Move the stop hooks into the one router so a single "
+    "call runs them all and nothing times out.\n"
+)
+_ROUTER_DRAFT_TWO = (
+    "# The stall hold moves into the router\n\n"
+    "The stall hold is a separate stop hook. Fold it into the router as a surface so "
+    "the stop hooks stop timing out one after another.\n"
+)
+_UNRELATED_DRAFT = (
+    "# A poker table banner\n\n"
+    "Show the pot size above the cards at the poker table, and keep the dealer "
+    "button visible when a hand is folded.\n"
+)
+_SYMPTOM = "fold the stop hooks into the router so the hooks stop timing out"
+
+
+def _model_or_skip() -> None:
+    available, detail = model_status()
+    if not available:
+        pytest.skip(f"embedding model unavailable in this environment: {detail}")
+
+
+def _pile(tmp_path: Path, **drafts: str) -> Path:
+    folder = tmp_path / "drafts"
+    folder.mkdir()
+    for name, text in drafts.items():
+        (folder / f"{name}.md").write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_a_close_draft_is_filed_and_an_unrelated_one_is_not(tmp_path: Path):
+    _model_or_skip()
+    pile = _pile(
+        tmp_path,
+        fold_stop_hooks_draft=_ROUTER_DRAFT,
+        stall_hold_into_router_draft=_ROUTER_DRAFT_TWO,
+        poker_banner_draft=_UNRELATED_DRAFT,
+    )
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    artifacts = " ".join(artifact for artifact, _origin in items)
+    assert "fold_stop_hooks_draft.md" in artifacts
+    assert "stall_hold_into_router_draft.md" in artifacts
+    assert "poker_banner_draft.md" not in artifacts
+    assert all(origin.startswith("draft-pile:") for _a, origin in items)
+
+
+def test_control_the_same_query_finds_nothing_once_the_relevant_drafts_are_gone(tmp_path: Path):
+    """Without this, the test above could pass for a search that returns everything."""
+    _model_or_skip()
+    pile = _pile(tmp_path, poker_banner_draft=_UNRELATED_DRAFT)
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert items == []
+
+
+def test_an_empty_pile_files_nothing_and_does_not_need_the_model(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(reach_check, "model_status", lambda: (False, "no model here"))
+    pile = _pile(tmp_path)
+    assert (
+        reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db") == []
+    )
+
+
+def test_when_the_model_cannot_run_the_door_says_so_as_an_item(tmp_path: Path, monkeypatch):
+    """Could-not-look is not found-nothing. It must be an item that has to be answered."""
+    monkeypatch.setattr(reach_check, "model_status", lambda: (False, "no model here"))
+    pile = _pile(tmp_path, fold_stop_hooks_draft=_ROUTER_DRAFT)
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert items, "a draft pile that could not be searched must not read as a clean pile"
+    artifact, origin = items[0]
+    assert origin == "draft-pile:could-not-look"
+    assert "NOT SEARCHED BY MEANING" in artifact
+    assert "no model here" in artifact
+
+
+def test_a_flood_is_capped_and_the_cap_is_said(tmp_path: Path):
+    """Beer: twenty-six items would be answered in bulk. Cap, and never cap silently."""
+    _model_or_skip()
+    many = {
+        f"hook_fold_{n:02d}_draft": _ROUTER_DRAFT.replace("Fold", f"Fold {n}") for n in range(12)
+    }
+    pile = _pile(tmp_path, **many)
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    real = [i for i in items if i[1] != "draft-pile:hidden"]
+    hidden = [i for i in items if i[1] == "draft-pile:hidden"]
+    assert len(real) == reach_check.DRAFT_PILE_CAP
+    assert len(hidden) == 1
+    assert str(12 - reach_check.DRAFT_PILE_CAP) in hidden[0][0]
+
+
+def test_each_item_shows_the_title_line_so_it_cannot_be_answered_by_file_name(tmp_path: Path):
+    _model_or_skip()
+    pile = _pile(tmp_path, fold_stop_hooks_draft=_ROUTER_DRAFT)
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert "Fold the stop hooks into the router" in items[0][0]
+
+
+def test_a_draft_written_after_the_first_search_is_found_by_the_next(tmp_path: Path):
+    """The index is refreshed on every ask, so a new draft cannot be invisible to its successor."""
+    _model_or_skip()
+    pile = _pile(tmp_path, poker_banner_draft=_UNRELATED_DRAFT)
+    db = tmp_path / "d.db"
+    assert reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=db) == []
+    (pile / "fold_stop_hooks_draft.md").write_text(_ROUTER_DRAFT, encoding="utf-8")
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=db)
+    assert "fold_stop_hooks_draft.md" in " ".join(a for a, _o in items)
+
+
+def test_open_check_files_draft_hits_as_their_own_items_not_folded_into_a_folder(
+    tmp_path: Path, monkeypatch
+):
+    """The directory collapse would turn eight drafts into one line naming the folder."""
+    _model_or_skip()
+    pile = _pile(
+        tmp_path,
+        fold_stop_hooks_draft=_ROUTER_DRAFT,
+        stall_hold_into_router_draft=_ROUTER_DRAFT_TWO,
+    )
+    monkeypatch.setattr(reach_check, "DRAFTS_DIR", pile)
+    monkeypatch.setattr(reach_check, "DRAFT_DB", tmp_path / "d.db")
+    check = reach_check.open_check(_SYMPTOM)
+    draft_items = [i for i in check.items if i.origin.startswith("draft-pile:")]
+    names = " ".join(i.artifact for i in draft_items)
+    assert "fold_stop_hooks_draft.md" in names
+    assert "stall_hold_into_router_draft.md" in names
+    assert all("matching files" not in i.artifact for i in draft_items)
+    assert all(not i.disposed for i in draft_items)
