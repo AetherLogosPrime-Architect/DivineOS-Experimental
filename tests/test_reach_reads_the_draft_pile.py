@@ -125,6 +125,40 @@ def test_each_item_shows_the_title_line_so_it_cannot_be_answered_by_file_name(tm
     assert "Fold the stop hooks into the router" in items[0][0]
 
 
+def test_a_leading_tag_comment_is_not_taken_for_the_title(tmp_path: Path):
+    """The live run showed items whose 'title' was the opening of an HTML tag comment."""
+    draft = tmp_path / "tagged_draft.md"
+    draft.write_text(
+        "<!-- tags: hooks, timeouts -->\n\n# The real title\n\nBody.\n", encoding="utf-8"
+    )
+    assert reach_check._draft_title(draft) == "The real title"
+    bare = tmp_path / "comment_only_draft.md"
+    bare.write_text("<!-- tags: only -->\n", encoding="utf-8")
+    assert reach_check._draft_title(bare) == "(empty)"
+
+
+def test_the_reach_command_does_not_tell_me_to_index_drafts_in_the_loadout(monkeypatch):
+    """A surfaced draft is a working note; 'divineos loadout refresh' is the wrong advice for it."""
+    import time
+
+    from click.testing import CliRunner
+
+    from divineos.cli import cli
+
+    item = reach_check.ReachItem(
+        "ri-test-1",
+        "reach-test-1",
+        "docs/drafts/some_unindexed_draft_2026-11-30.md  — A title  [2026-11-30] [not-on-main]",
+        "draft-pile:0.61",
+    )
+    check = reach_check.ReachCheck("reach-test-1", "symptom", time.time(), [item])
+    monkeypatch.setattr(reach_check, "open_check", lambda symptom: check)
+    result = CliRunner().invoke(cli, ["reach", "open", "a symptom long enough to be a symptom"])
+    assert result.exit_code == 0, result.output
+    assert "some_unindexed_draft_2026-11-30.md" in result.output
+    assert "LOADOUT GAP" not in result.output
+
+
 def test_a_draft_written_after_the_first_search_is_found_by_the_next(tmp_path: Path):
     """The index is refreshed on every ask, so a new draft cannot be invisible to its successor."""
     _model_or_skip()

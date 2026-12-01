@@ -456,7 +456,8 @@ def _draft_title(path: Path) -> str:
     try:
         for line in path.read_text(encoding="utf-8").splitlines():
             stripped = line.strip().lstrip("#").strip()
-            if stripped:
+            # A leading tag comment (<!-- tags: ... -->) is metadata, not the title.
+            if stripped and not stripped.startswith("<!--"):
                 return stripped[:110]
     except OSError:
         return "(unreadable)"
