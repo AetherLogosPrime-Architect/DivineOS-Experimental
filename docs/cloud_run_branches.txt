@@ -1,0 +1,25 @@
+# The branches that ran on the gifted cloud credits (Dad, 2026-11-27). One name per line, exact.
+#
+# This file is the whole grant of the cloud lane to a branch that is not named cloud/. The board reads it
+# from main and never from a request's own tree, so adding a branch is a pull request that Aletheia reads
+# and Dad confirms, like any other change. Nothing a seat types on its own branch grants anything.
+# The window below is the run's, written once. GitHub's opening day for a branch must fall inside it.
+Declared-by: andrew, 2026-11-27: "Anthropic gifted us $250 in cloud credits so you and Aether ran cloud agents and gave them chores to do so those are the results, the credits are all gone now lol"
+Window: 2026-11-02 to 2026-11-04
+
+claude/elegant-thompson-5a2ozb
+claude/fix-756-2026-11-03
+claude/fix-771-2026-11-03
+claude/fix-773-2026-11-03
+claude/fix2-801-2026-11-04
+claude/fix2-805-2026-11-04
+claude/fix2-808-2026-11-04
+claude/fix2-810-2026-11-04
+claude/fix2-812-2026-11-04
+claude/fix2-813-2026-11-04
+claude/fix2-814-2026-11-04
+claude/fix2-815-2026-11-04
+claude/fix2-816-2026-11-04
+claude/inspiring-hamilton-yhniul
+claude/serene-bardeen-8cnk28
+claude/zealous-fermat-chara9

@@ -364,7 +364,126 @@ def _owner_file(branch: str, owners_dir: Path) -> Path:
     return owners_dir / f"{branch.replace('/', '__')}.txt"
 
 
-def declared_owner(branch: str, owners_dir: Path) -> tuple[str, str]:
+# THE CLOUD LANE ON A BRANCH NOT NAMED `cloud/`, GRANTED BY ONE LIST ON MAIN (2026-12-01).
+#
+# Sixteen stamped repairs sit on `claude/...` branches, the harness's default name for the cloud
+# sessions that ran on the credits Anthropic gifted (2026-11-02 to 2026-11-04). A name may withhold a
+# pass and never grant one, so the lane needs a grant, and the grant has to be a fact Dad and Aletheia
+# have both seen. The first version read a per-branch owner file with his quoted words and a window,
+# checked against a corpus of his recorded words. Aletheia got past it twice (her hold on #883): any
+# twenty characters he ever typed counted as his grant of this lane to this branch, and the window was
+# written by the same hand as the file, so it limited nothing.
+#
+# So the grant is one committed list, read from MAIN and never from a request's own tree, naming each
+# branch exactly, with his quote and the run's window written once at the top. Adding a branch is a
+# pull request that she reads and he confirms. GitHub's opening day for the branch must still fall
+# inside the window, so a later branch that reuses a listed name cannot ride on the run.
+CLOUD_LIST_PATH = "docs/cloud_run_branches.txt"
+_CLOUD_DECLARED_BY = re.compile(
+    r'^Declared-by:\s*andrew,\s*(?P<date>\d{4}-\d{2}-\d{2}):\s*"(?P<quote>.+)"\s*$'
+)
+_CLOUD_WINDOW = re.compile(
+    r"^Window:\s*(?P<start>\d{4}-\d{2}-\d{2})\s+to\s+(?P<end>\d{4}-\d{2}-\d{2})\s*$"
+)
+_MIN_QUOTE_CHARS = 20
+
+
+@dataclass(frozen=True)
+class CloudRunList:
+    """The committed list as read from main: who declared it, the run's window, the exact branch names,
+    and the main commit it was read at (so a stale local main is visible on the board)."""
+
+    branches: frozenset[str]
+    quote: str
+    declared_on: str
+    start: str
+    end: str
+    read_at: str
+
+
+def parse_cloud_run_list(text: str, read_at: str) -> CloudRunList | None:
+    """The list, or None when it has no good header. A list that cannot be read is never an empty
+    grant: None reads as cannot-check, an empty list would read as nothing granted and hide an outage."""
+    declared = window = None
+    branches: set[str] = set()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("Declared-by:"):
+            declared = _CLOUD_DECLARED_BY.match(line)
+            if declared is None or len(declared.group("quote").strip()) < _MIN_QUOTE_CHARS:
+                return None
+        elif line.startswith("Window:"):
+            window = _CLOUD_WINDOW.match(line)
+            if window is None:
+                return None
+        elif " " in line:
+            return None
+        else:
+            branches.add(line)
+    if declared is None or window is None or window.group("start") > window.group("end"):
+        return None
+    return CloudRunList(
+        branches=frozenset(branches),
+        quote=declared.group("quote").strip(),
+        declared_on=declared.group("date"),
+        start=window.group("start"),
+        end=window.group("end"),
+        read_at=read_at,
+    )
+
+
+def cloud_grant(
+    branch: str, listing: CloudRunList | None, opened_on: str | None
+) -> tuple[str | None, str]:
+    """``(basis, reason)``: the printed basis when the list grants the cloud lane to this branch, else
+    ``(None, why not)``. ``opened_on`` is the day GitHub says the request was opened (``YYYY-MM-DD``)."""
+    if branch.startswith(tuple(f"{seat}/" for seat in SEATS)):
+        return (
+            None,
+            f"the owner file names {HELPER_LANE} but this branch name begins with a seat's name; "
+            "a seat prefix names a seat, and no list changes that",
+        )
+    if listing is None:
+        return (
+            None,
+            f"cannot read {CLOUD_LIST_PATH} on main, so the cloud lane cannot be checked for this "
+            "branch; a list that cannot be read never grants",
+        )
+    if branch not in listing.branches:
+        return (
+            None,
+            f"this branch is not on the list in {CLOUD_LIST_PATH} at main; the list is the only "
+            "grant of the cloud lane to a branch not named cloud/, and a name may withhold a pass, "
+            "never grant one",
+        )
+    if opened_on is None:
+        return (
+            None,
+            "cannot check the opening day against GitHub: this branch has no open request on the "
+            "board, and a file's own date is not evidence",
+        )
+    if not listing.start <= opened_on <= listing.end:
+        return (
+            None,
+            f"GitHub says this branch was opened {opened_on}, outside the run's window "
+            f"{listing.start} to {listing.end}; refused for that reason, not for its name",
+        )
+    basis = (
+        f"listed in {CLOUD_LIST_PATH} at main {listing.read_at[:9]}; declared by andrew "
+        f'{listing.declared_on}: "{listing.quote}" (window {listing.start} to {listing.end}; '
+        f"opened per GitHub {opened_on})"
+    )
+    return (basis, "")
+
+
+def declared_owner(
+    branch: str,
+    owners_dir: Path,
+    opened_on: str | None = None,
+    listing: CloudRunList | None = None,
+) -> tuple[str, str]:
     """``(state, seat)`` — who declared themselves owner of this branch.
 
     States: ``declared`` with the seat, ``undeclared``, ``contested`` when the
@@ -372,6 +491,9 @@ def declared_owner(branch: str, owners_dir: Path) -> tuple[str, str]:
     not be put. Contested is NOT a failure and undeclared is NOT contested;
     collapsing any pair of these would rebuild the fault this whole file exists
     to remove.
+
+    ``opened_on`` (GitHub's opening day for this branch) and ``listing`` (the cloud list
+    read from main) matter only for the cloud lane on a branch not named ``cloud/``.
     """
     try:
         if not owners_dir.is_dir():
@@ -395,11 +517,9 @@ def declared_owner(branch: str, owners_dir: Path) -> tuple[str, str]:
     if not named:
         return ("undeclared", "")
     if HELPER_LANE in named and not branch.startswith(HELPER_BRANCH_PREFIX):
-        return (
-            "cannot-read",
-            f"the owner file names {HELPER_LANE} but this branch name does not begin with "
-            f"{HELPER_BRANCH_PREFIX}; a name may withhold a pass, never grant one",
-        )
+        granted, why = cloud_grant(branch, listing, opened_on)
+        if granted is None:
+            return ("cannot-read", why)
     if len(named) > 1:
         return ("contested", ", ".join(named))
     return ("declared", named[0])
@@ -440,7 +560,13 @@ def _reading_declared_by(reviewer: str, branch: str, letters_dir: Path) -> Stati
     )
 
 
-def check_cold_read_station(branch: str, letters_dir: Path, owners_dir: Path) -> StationResult:
+def check_cold_read_station(
+    branch: str,
+    letters_dir: Path,
+    owners_dir: Path,
+    opened_on: str | None = None,
+    listing: CloudRunList | None = None,
+) -> StationResult:
     """Station 4 — a COLD READ of the finished work by a seat outside the making.
 
     WHAT THIS BUYS, and the word that matters is AFTER (Aria, 2026-09-12):
@@ -466,7 +592,7 @@ def check_cold_read_station(branch: str, letters_dir: Path, owners_dir: Path) ->
             "4-cold-read", Status.CANNOT_CHECK, f"letters dir not readable: {letters_dir}"
         )
 
-    state, detail = declared_owner(branch, owners_dir)
+    state, detail = declared_owner(branch, owners_dir, opened_on, listing)
     if state == "cannot-read":
         return StationResult(
             "4-cold-read",
@@ -497,9 +623,20 @@ def check_cold_read_station(branch: str, letters_dir: Path, owners_dir: Path) ->
     if owner == HELPER_LANE:
         # Written by the cloud helper: neither seat wrote it, so either seat's
         # declared reading is a cold one.
+        # On a branch the list granted, the board prints why, so the auditor sees the basis and
+        # can disagree with it.
+        basis = (
+            ""
+            if branch.startswith(HELPER_BRANCH_PREFIX)
+            else cloud_grant(branch, listing, opened_on)[0]
+        )
         for seat in SEATS:
             result = _reading_declared_by(seat, branch, letters_dir)
             if result.status is Status.SATISFIED:
+                if basis:
+                    return StationResult(
+                        result.station, result.status, f"{result.detail} [lane basis: {basis}]"
+                    )
                 return result
         return StationResult(
             "4-cold-read",
@@ -543,12 +680,19 @@ def declared_author(body: str | None) -> str | None:
     return match.group("who").lower() if match else None
 
 
-def author_of(body: str | None, branch: str, owners_dir: Path) -> str | None:
+def author_of(
+    body: str | None,
+    branch: str,
+    owners_dir: Path,
+    opened_on: str | None = None,
+    listing: CloudRunList | None = None,
+) -> str | None:
     """Who wrote a request: its own ``Author:`` line, else the cloud helper's lane.
 
     The body's declaration wins, as before. With none, an owner file that says
-    ``cloud`` -- honoured only on a ``cloud/`` branch (``declared_owner``) --
-    makes the author the cloud helper. Nothing is inferred from a branch name.
+    ``cloud`` -- honoured on a ``cloud/`` branch, or on a branch the committed list on
+    main names (``declared_owner``) -- makes the author the cloud helper. Nothing is
+    inferred from a branch name.
     """
     declared = declared_author(body)
     if declared is not None:
@@ -559,7 +703,7 @@ def author_of(body: str | None, branch: str, owners_dir: Path) -> str | None:
         if declared.lower() == HELPER_LANE and not branch.startswith(f"{HELPER_LANE}/"):
             return None
         return declared
-    state, seat = declared_owner(branch, owners_dir)
+    state, seat = declared_owner(branch, owners_dir, opened_on, listing)
     if state == "declared" and seat == HELPER_LANE:
         return HELPER_LANE
     return None

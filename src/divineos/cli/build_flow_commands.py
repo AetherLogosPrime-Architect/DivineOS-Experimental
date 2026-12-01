@@ -34,6 +34,8 @@ import click
 
 from divineos.core.council_walk import Coverage, coverage_for
 from divineos.core.build_flow import (
+    CLOUD_LIST_PATH,
+    CloudRunList,
     PrFlowStatus,
     StationResult,
     Status,
@@ -52,6 +54,7 @@ from divineos.core.build_flow import (
     check_test_station,
     fingerprint,
     judging_code_provenance,
+    parse_cloud_run_list,
     required_lens_count,
     score_pr_gravity,
     unresolved_supersession_claims,
@@ -246,6 +249,32 @@ def _house_owner() -> str | None:
     return match.group(1) if match else None
 
 
+def _cloud_listing() -> CloudRunList | None:
+    """The committed list of cloud-run branches, read from origin/main and nowhere else.
+
+    Never the checkout's working tree and never a request's own tree: a request that edits the list
+    grants itself nothing until the edit merges, and the merge is read by Aletheia and confirmed by Dad.
+    The main commit it was read at travels with the list so a stale local main is visible on the board.
+    None when main's commit cannot be named, the file is not on main, or the file has no good header:
+    an unreadable list is cannot-check and never an empty grant. Read once per board run."""
+    sha = _git_out(["rev-parse", "origin/main"])
+    text = _git_out(["show", f"origin/main:{CLOUD_LIST_PATH}"])
+    if not sha or text is None:
+        return None
+    return parse_cloud_run_list(text, sha)
+
+
+def _opened_on(pr: dict) -> str | None:
+    """The day (``YYYY-MM-DD``, UTC) GitHub says this request was opened, else None.
+
+    None when the field is missing or is not a date, so a request GitHub did not date has no day to
+    check and reads as cannot-check, never as inside any window."""
+    stamp = pr.get("createdAt")
+    if not isinstance(stamp, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*", stamp):
+        return None
+    return stamp[:10]
+
+
 def pr_is_from_this_house(pr: dict, house_owner: str | None) -> bool:
     """True only for a request from THIS repository, written and headed by the house's own account.
 
@@ -427,7 +456,11 @@ def _open_prs() -> list[dict] | None:
             # body: station 9 reads what the OTHER open requests claim to replace.
             # author, isCrossRepository, headRepositoryOwner: whose a request is, so the board never runs a
             # stranger's code (pr_is_from_this_house).
-            "number,headRefName,headRefOid,isDraft,body,author,isCrossRepository,headRepositoryOwner",
+            # createdAt: GitHub's own opening day, which the cloud lane's window is checked against.
+            (
+                "number,headRefName,headRefOid,isDraft,body,createdAt,"
+                "author,isCrossRepository,headRepositoryOwner"
+            ),
         ]
     )
     if out is None:
@@ -1097,6 +1130,7 @@ def collect(
         return None, "GitHub unreachable — status unknown, NOT clean", ()
     audit, audit_store = _audit_refs()
     house = _house_owner()  # once per board run, not once per request
+    cloud_list = _cloud_listing()  # likewise: one read of main's list per run, not one per request
     # (number, branch, body) for every open request, so station 9 can ask what
     # the OTHERS say about this one. A missing body key reads as None, which the
     # station branches on as unreadable rather than defaulting it to empty --
@@ -1106,6 +1140,7 @@ def collect(
     for pr in prs:
         n = int(pr.get("number", 0))
         branch = pr.get("headRefName", "")
+        opened_on = _opened_on(pr)  # GitHub's day, never a file's own
         paths = _changed_paths(n)
         if paths is None:
             # Knuth, from the walk: an unreachable API is not an empty diff.
@@ -1122,9 +1157,13 @@ def collect(
             anchor, anchor_detail = _anchor_for(branch, deep, n)
             st.stations = [
                 StationResult("2-council", Status.CANNOT_CHECK, "changed files unreadable"),
-                check_cold_read_station(branch, _LETTERS, _OWNERS),
+                check_cold_read_station(branch, _LETTERS, _OWNERS, opened_on, cloud_list),
                 check_scope_station(None, branch),
-                check_aria_station(branch, _LETTERS, author_of(pr.get("body"), branch, _OWNERS)),
+                check_aria_station(
+                    branch,
+                    _LETTERS,
+                    author_of(pr.get("body"), branch, _OWNERS, opened_on, cloud_list),
+                ),
                 check_draft_station(pr.get("isDraft")),
                 check_audit_station(
                     n,
@@ -1163,10 +1202,14 @@ def collect(
                 _other_seat_lenses(paths),
                 coverage=coverage,
             ),
-            check_cold_read_station(branch, _LETTERS, _OWNERS),
+            check_cold_read_station(branch, _LETTERS, _OWNERS, opened_on, cloud_list),
             check_scope_station(paths, branch),
             check_build_station(paths),
-            check_aria_station(branch, _LETTERS, author_of(pr.get("body"), branch, _OWNERS)),
+            check_aria_station(
+                branch,
+                _LETTERS,
+                author_of(pr.get("body"), branch, _OWNERS, opened_on, cloud_list),
+            ),
             check_test_station(
                 paths,
                 *_dark_on_both_trees(

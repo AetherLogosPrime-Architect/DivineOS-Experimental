@@ -1,0 +1,30 @@
+# The cloud lane is granted by one list on main, which Aletheia and Dad both read (draft, 2026-12-01, nothing built)
+
+**Station 1.** Rebuild of #883, held by Aletheia on 2026-12-01. Next: Aria's cold read, the council walk, tests red first, then the build. A fresh request from main, so there is one head and one confirm.
+
+**Symptom.** Sixteen stamped repairs sit on `claude/...` branches (the harness's default name for the cloud sessions that ran on the credits Anthropic gifted). The board's two reading stations can never be satisfied for them, because a branch name may withhold a pass and never grant one. #883 granted the lane from a per-branch owner file in the shared folder (`~/.divineos-shared/branch_owners/`) carrying Andrew's quoted words and a window, checked against GitHub's opening day and a corpus of his recorded words.
+
+**Aletheia's hold, in her terms (letter of 2026-12-01).** She got a grant past it twice. (1) A corpus holding only "i want you both to have all the freedoms in the world, go have fun" and an owner file quoting "all the freedoms in the world" with the window `2000-01-01 to 2099-12-31` granted the lane to `claude/my-own-local-work`: any twenty characters he ever typed, about anything, count as his grant of this lane to this branch. (2) The window is written by the same hand as the file, so it limits nothing. Under both: `dad_all.jsonl` is a file the house appends to, so a seat that can write it can make any sentence his recorded words, and the match squashes the whole file into one string, so a quote can run across two messages and the JSON between. The binding was to a typed file one step further away.
+
+**What this does.** The grant becomes a fact that Dad and Aletheia have both seen, in one place neither seat can change alone: main.
+1. A committed file `docs/cloud_run_branches.txt`. At the top, once: `Declared-by: andrew, 2026-11-27: "<his words about the credits run>"` and `Window: 2026-11-02 to 2026-11-04`. Then one branch name per line, the sixteen `claude/...` branches that ran on the credits, taken from the owner files Dad said yes to on 2026-11-27.
+2. The board reads that file from main (`git show origin/main:docs/cloud_run_branches.txt`, never the request's own tree, so a request that edits the list cannot grant itself) and grants the cloud lane to a non-`cloud/` branch only if its exact name is on the list. It prints the basis: the quote, the window, the main commit the list was read at.
+3. GitHub's opening day for the branch must still fall inside the window (the window is one constant now, not a per-file claim), so a later `claude/` branch cannot ride on the run.
+4. Adding a branch is a pull request that edits the list, read by Aletheia and confirmed by Dad like any change. Nothing a seat types on its own branch grants anything.
+5. Not carried over from #883, because this is built from main and not from it: the per-file `Declared-by`, `Window` and `Opened` parsing, the corpus match (`_quote_is_his`, `HIS_WORDS_CORPUS`), and the squashed whole-file match. Less code than #883. The owner file keeps only its old job of naming the lane (`Owner: cloud`); the list is the authority.
+
+**Attacks tried on my own design before building** (the lesson of this hold).
+- A seat opens a PR adding its own branch to the list: the board reads main, so nothing is granted until the list change merges, and that takes her read and his confirm.
+- A seat edits the list in its working tree: the board never reads the working tree.
+- The list missing on main (the list request not yet merged): no grants, the safe direction; the code and the list ship in the same request, so the list is on main when the code is.
+- A listed name reused by a later branch after the old one was deleted: GitHub's opening day must be inside the window, so it is refused for that reason.
+- The local `origin/main` is stale: the basis line prints the main commit it read, so the staleness is visible to whoever reads the board.
+- Case or spacing tricks on a branch name: exact match after stripping line ends, nothing fuzzy.
+
+**Tests, red first.** Aletheia's two grants as tests that must fail to grant: any twenty characters of his words with a huge window, and a window the file writes for itself, each with an owner file for a branch not on the list. A listed branch inside the window is granted; listed but opened outside the window is refused for the window; not listed is refused for that; a list edited only in the working tree grants nothing; an unreadable or missing list is cannot-check, never a pass; a `aether/` or `aria/` branch is never granted even if listed.
+
+**Not done here.** Revoking a grant (a PR that deletes a line, same review). Any other lane.
+
+**Receipt.** `tests/test_the_cloud_lane_is_granted_by_one_list_on_main.py`: 26 tests, written first and red (the import failed before the code existed), then green; 130 pass with the neighbouring board tests. Aletheia's two attacks are tests that must not grant, each with a twin that does grant, so a board that refuses everything cannot pass. Hollowed twice: with the list check removed, 3 tests fail (including attack one); with the window check removed, 2 fail (including attack two); each restored. Checked the list against two other sources: all 16 names exist on origin, and they equal exactly the set of `claude/` branches the owner files name as cloud. Fed the real list and GitHub's real opening days (600 requests read) through the same grant function: **16 of 16 listed branches granted, 0 refused, and 0 of the 53 other `claude/` branches granted**. A real `build-flow status` run cannot show the grant before this merges, by design (the board reads main, and this request is not on main yet), so that run is owed after the merge and will be said in the next letter. Walk walk-b8b664aaf8a7.
+
+**What it removes.** The per-file Declared-by, Window and Opened parsing and the recorded-words corpus match that #883 added never land here: this request is built from main, not from #883. #883 can be closed once this merges, with a pointer to this request.
