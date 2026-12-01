@@ -22,8 +22,11 @@ not by any check pretending to verify comprehension.
 from __future__ import annotations
 
 import json
+import os
+import re
 import sqlite3
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -104,20 +107,201 @@ def _gh(args: list[str]) -> str | None:
     return p.stdout
 
 
-def _dark_surfaces_or_none() -> list[str] | None:
-    """Modules built to speak that nothing has registered, or None if unreadable.
+_DARK_PROBE = (
+    "import json\n"
+    "import divineos.core.surface_bridge  # registers surfaces\n"
+    "from divineos.core import surface_registry as sr\n"
+    "failed = sr.discover()\n"
+    "print(json.dumps({'dark': sorted(sr.dark_surfaces()), 'failed': failed}))\n"
+)
 
-    Station 5's wiring half. None and [] are kept apart deliberately: an
-    unreadable registry is not a clean bill of health, and reporting it as one
-    is the exact collapse this module was written against.
+# Answers read in this process, clean ones included: within one board run a commit is read once.
+# Never written to disk when clean (see dark_at); None is never remembered.
+_DARK_MEMO: dict[tuple[str, str], list[str]] = {}
+
+
+def dark_at(
+    repo: Path, sha: str, cache_dir: Path, *, from_this_house: bool = False
+) -> list[str] | None:
+    """The dark-surface list of one commit's own tree, read in its own process.
+
+    THIS RUNS THE TREE'S CODE: the probe imports every core module of the commit it unpacks, on this machine,
+    with this machine's environment. So it refuses unless the caller says the commit is this house's own
+    (``from_this_house=True``); anything else, and a caller that forgets to say, is None (could-not-read) before
+    anything is extracted, imported or read from a cache. A public repo takes requests from forks, and a stranger's
+    module would otherwise run here the moment the board looked at it (Aletheia, 2026-11-30, holding #884).
+    What it can see is also limited: ``dark_surfaces()`` scans ``divineos.core`` only, so a dark surface outside
+    ``core/`` is invisible to this station whoever wrote the request.
+
+    Three limits, named so nobody assumes more than is true (Aria's cold read of b21986d48): the probe runs with
+    this process's whole environment, so a token in it is visible to the code it imports, even the house's own,
+    and a minimal environment would be its own small change; "the house's own" means trusted, so a house branch
+    that merged a fork's commits runs them here before anyone has read them, which is a human decision this
+    function cannot make; and ``_house_owner`` is read once per board run, not once per request.
+
+    The board used to read this from whatever checkout it ran in, which is never the
+    pull request's code: comparing a branch with main means evaluating each tree for
+    real. None means could-not-read (unknown commit, a tree whose registry will not load,
+    a timeout, or ANY module that fails to import) and is never collapsed into an empty
+    list, which would read as a clean bill of health.
+
+    Two false-clean holes, both found by Aria's cold read of #884 (2026-11-28). First: the
+    registry skips a module whose import raises, so a newly dark surface that cannot import
+    would read clean; the probe asks discover() for the failures and any failure is
+    could-not-read. Second: a clean answer is never believed from, or written to, a file on
+    disk, because a false clean written once would be final; only dark answers are cached by
+    sha (a wrong dark answer fails loud, a wrong clean one fails silent).
     """
+    if from_this_house is not True:
+        return None  # before the memo, the disk cache, the archive and the probe: nothing of a stranger's runs
+    memo_key = (str(repo), sha)
+    if memo_key in _DARK_MEMO:
+        return _DARK_MEMO[memo_key]
+    cached = cache_dir / f"{sha}.json"
     try:
-        import divineos.core.surface_bridge  # noqa: F401 - import registers surfaces
-        from divineos.core.surface_registry import dark_surfaces
+        if cached.exists():
+            value = json.loads(cached.read_text(encoding="utf-8"))
+            if isinstance(value, list) and value:
+                return value
+    except (OSError, json.JSONDecodeError):
+        pass
+    import io
+    import tarfile
+    import tempfile
 
-        return sorted(dark_surfaces())
-    except _BF_ERRORS:
+    try:
+        archive = subprocess.run(
+            ["git", "-C", str(repo), "archive", "--format=tar", sha, "src"],
+            capture_output=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
         return None
+    if archive.returncode != 0 or not archive.stdout:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+                tar.extractall(tmp, filter="data")
+            env = {**os.environ, "PYTHONPATH": str(Path(tmp) / "src")}
+            probe = subprocess.run(
+                [sys.executable, "-c", _DARK_PROBE],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=300,
+                cwd=tmp,
+                env=env,
+            )
+        except (OSError, subprocess.SubprocessError, tarfile.TarError):
+            return None
+    if probe.returncode != 0:
+        return None
+    try:
+        answer = json.loads(probe.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError):
+        return None
+    if (
+        not isinstance(answer, dict)
+        or answer.get("failed")
+        or not isinstance(answer.get("dark"), list)
+    ):
+        return None
+    dark_names: list[str] = [str(name) for name in answer["dark"]]
+    _DARK_MEMO[memo_key] = dark_names
+    if dark_names:
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cached.write_text(json.dumps(dark_names), encoding="utf-8")
+        except OSError:
+            pass
+    return dark_names
+
+
+_DARK_CACHE = Path.home() / ".divineos" / "cache" / "dark_at"
+
+
+def _git_out(args: list[str]) -> str | None:
+    try:
+        p = subprocess.run(["git", *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def _house_owner() -> str | None:
+    """The account that owns this repository, read from where origin actually points.
+
+    None when it cannot be read, and then nothing counts as the house's own."""
+    url = (_git_out(["remote", "get-url", "origin"]) or "").strip()
+    # Anchored at the start so the HOST must be github.com (a path or a longer host that merely contains the
+    # words never counts), case-insensitive, with an optional scheme, user[:token]@ and :port (Aria's cold read
+    # of b21986d48, 2026-11-30: a port or an upper-case host used to give None, and a path gave a stranger's name).
+    match = re.match(
+        r"^(?:(?:https?|ssh|git)://)?(?:[^@/\s]+@)?github\.com(?::\d+)?[/:]+([^/\s]+)/[^/\s]+?(?:\.git)?/?$",
+        url,
+        re.IGNORECASE,
+    )
+    return match.group(1) if match else None
+
+
+def pr_is_from_this_house(pr: dict, house_owner: str | None) -> bool:
+    """True only for a request from THIS repository, written and headed by the house's own account.
+
+    Exact names, exact types: ``isCrossRepository`` must be the value False (a missing or null field is not
+    False), and the author and the head's owner must both equal the house account. Anything unclear is False, so
+    a stranger's request, a fork's, and a request whose record is incomplete all read as not the house's."""
+    if not house_owner or not isinstance(pr, dict):
+        return False
+    author = pr.get("author")
+    head_owner = pr.get("headRepositoryOwner")
+    return (
+        pr.get("isCrossRepository") is False
+        and isinstance(author, dict)
+        and author.get("login") == house_owner
+        and isinstance(head_owner, dict)
+        and head_owner.get("login") == house_owner
+    )
+
+
+_LOGIN_SHAPE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+
+
+def _not_run_reason(pr: dict, from_house: bool) -> str | None:
+    """Why a request's own code was not run, in words a person can read, or None when it was the house's.
+
+    A stranger's request is meant to be seen and credited, not hidden (Dad, 2026-11-30), so the line names who
+    sent it. GitHub login rules are letters, digits and hyphens, so a login that does not fit that shape is never
+    printed raw: it could carry a line break or a terminal escape into the board."""
+    if from_house:
+        return None
+    author = pr.get("author") if isinstance(pr, dict) else None
+    login = author.get("login") if isinstance(author, dict) else None
+    who = login if isinstance(login, str) and _LOGIN_SHAPE.match(login) else "an unnamed author"
+    return f"not from this house (by {who}), not run; read it by hand"
+
+
+def _dark_on_both_trees(
+    head_sha: str | None, *, head_from_house: bool = False
+) -> tuple[list[str] | None, list[str] | None]:
+    """(dark on the request's head, dark on main), each read from its own tree.
+
+    Either side None is could-not-read. A head the local repo does not have is fetched
+    by sha first; if that fails the answer is None, never an assumed clean. The request's
+    head is only ever probed when it is the house's own (``head_from_house``); main is
+    this house's tree by definition.
+    """
+    repo = Path.cwd()
+    _git_out(["fetch", "-q", "origin", "main"])
+    main_sha = _git_out(["rev-parse", "origin/main"])
+    branch_dark = None
+    if head_sha:
+        if _git_out(["cat-file", "-e", f"{head_sha}^{{commit}}"]) is None:
+            _git_out(["fetch", "-q", "origin", head_sha])
+        branch_dark = dark_at(repo, head_sha, _DARK_CACHE, from_this_house=head_from_house)
+    main_dark = dark_at(repo, main_sha, _DARK_CACHE, from_this_house=True) if main_sha else None
+    return branch_dark, main_dark
 
 
 def _walk_postdates_build(branch: str, coverage: "Coverage | None" = None) -> bool | None:
@@ -233,7 +417,9 @@ def _open_prs() -> list[dict] | None:
             "50",
             "--json",
             # body: station 9 reads what the OTHER open requests claim to replace.
-            "number,headRefName,isDraft,body",
+            # author, isCrossRepository, headRepositoryOwner: whose a request is, so the board never runs a
+            # stranger's code (pr_is_from_this_house).
+            "number,headRefName,headRefOid,isDraft,body,author,isCrossRepository,headRepositoryOwner",
         ]
     )
     if out is None:
@@ -861,6 +1047,7 @@ def collect(
     if prs is None:
         return None, "GitHub unreachable — status unknown, NOT clean", ()
     audit, audit_store = _audit_refs()
+    house = _house_owner()  # once per board run, not once per request
     # (number, branch, body) for every open request, so station 9 can ask what
     # the OTHERS say about this one. A missing body key reads as None, which the
     # station branches on as unreadable rather than defaulting it to empty --
@@ -931,7 +1118,14 @@ def collect(
             check_scope_station(paths, branch),
             check_build_station(paths),
             check_aria_station(branch, _LETTERS, author_of(pr.get("body"), branch, _OWNERS)),
-            check_test_station(paths, _dark_surfaces_or_none()),
+            check_test_station(
+                paths,
+                *_dark_on_both_trees(
+                    pr.get("headRefOid"),
+                    head_from_house=pr_is_from_this_house(pr, house),
+                ),
+                not_run=_not_run_reason(pr, pr_is_from_this_house(pr, house)),
+            ),
             check_more_council_station(
                 branch,
                 coverage.lenses if coverage.state == "covered" else walked,
