@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 
 import click
 
@@ -28,6 +29,7 @@ from divineos.core.landing_homework import (
     render_header,
     round_step,
 )
+from divineos.core.live_line import house_note
 from divineos.core.watchmen.store import get_round, list_findings
 from divineos.core.landing_status import (
     CHANGED,
@@ -37,6 +39,7 @@ from divineos.core.landing_status import (
     NO_ANSWER,
     READY,
     UNKNOWN,
+    Status,
     classify_pile,
     letters_read_line,
     open_prs,
@@ -50,6 +53,36 @@ _NEEDS_HER = (NEVER_TOLD, NO_ANSWER, CHANGED)
 # Not stations a person clears: the draft flag is the state being left, and the
 # merge station only restates whatever else is held.
 _NOT_HELD = ("7-draft", "9-merge")
+
+
+def house_note_for_pr(pr: dict, repo: Path, live: str = "HEAD", base: str = "origin/main") -> str:
+    """Whether this request's changes are already in my own live tree, read at its own pushed head.
+
+    The head sha is the one the board already holds from GitHub, so a stale local branch name cannot describe an
+    old head; a head that is not on this machine reads could-not-look and never carried (walk-4c838201f719).
+    Visible when this command is run; it is not brought to me by itself.
+    """
+    head = str(pr.get("headRefOid") or "")
+    if not head:
+        return "could not look"
+    return house_note(repo, head, live=live, base=base)
+
+
+def house_notes_for_prs(
+    prs: list[dict], repo: Path, live: str = "HEAD", base: str = "origin/main"
+) -> dict[int, str]:
+    """Every request's note, read several at a time: two git calls each took about a minute for eighty
+    requests one after another, which is the 'why is the board slow now' failure the walk named."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        notes = list(pool.map(lambda pr: house_note_for_pr(pr, repo, live=live, base=base), prs))
+    return {int(pr["number"]): note for pr, note in zip(prs, notes, strict=True)}
+
+
+def landing_line(pr: dict, status: Status, note: str) -> str:
+    """One board line: the auditor state exactly as before, then the note about my own tree."""
+    return f"  #{pr['number']:<4} {str(pr.get('headRefName'))[:38]:<38} {status.detail} | {note}"
 
 
 def _held_by_pr() -> dict[int, tuple[str, ...]] | None:
@@ -162,6 +195,13 @@ def register(cli: click.Group) -> None:
         # Says what it looked at, so a count of none is "looked and found none" and a blind board
         # cannot pass for a clean one (walk-29a4e57b49ce, Angelou).
         click.secho(letters_read_line(letters), dim=True)
+        click.secho(
+            "After the bar: in my tree = in the working copy I actually run. 'could not look' means "
+            "that request's commit is not on this machine yet, so it was not checked, not that it is fine. "
+            "A note, not a score.",
+            dim=True,
+        )
+        notes = house_notes_for_prs(prs, Path.cwd())
         for label in _ORDER:
             group = [(pr, s) for pr, s in rows if s.label == label]
             if not group:
@@ -169,9 +209,8 @@ def register(cli: click.Group) -> None:
             # The next step is the same for the whole group, so it is said once.
             click.secho(f"\n{label} -> {group[0][1].next_step}", bold=True)
             for pr, status in group:
-                click.echo(
-                    f"  #{pr['number']:<4} {str(pr.get('headRefName'))[:38]:<38} {status.detail}"
-                )
+                # Computed after the label exists and never fed back into it: the auditor leg is unchanged.
+                click.echo(landing_line(pr, status, notes[int(pr["number"])]))
         if held is None:
             click.secho(
                 "[!] The readiness board could not be read, so nothing can show READY.",

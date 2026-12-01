@@ -115,6 +115,100 @@ def test_a_cherry_picked_patch_shows_as_present_under_another_hash(repo):
     assert v.kind == "ready"
 
 
+def _note(repo, branch, live):
+    return live_line.house_note(repo, branch, live=live, base="main")
+
+
+def test_the_board_note_says_docs_only_for_a_documents_branch(repo):
+    _branch(repo, "plan")
+    _commit(repo, "docs/drafts/a_plan.md", "an idea\n", "a plan")
+    assert _note(repo, "plan", "main") == "docs only, nothing to run"
+
+
+def test_the_board_note_never_says_all_zero_carried_for_an_empty_branch(repo):
+    """A branch with nothing ahead of base must not read as a healthy 'all 0 carried'."""
+    _branch(repo, "empty")
+    assert _note(repo, "empty", "main") == "nothing new on this branch"
+
+
+def test_the_board_note_says_all_carried_for_a_cherry_picked_branch(repo):
+    """Patch identity, not hash: the carried branch reads carried under other hashes."""
+    _carried_feature(repo)
+    assert _note(repo, "feature", "live") == "all 2 changes carried in my tree"
+
+
+def test_the_board_note_reads_the_single_change_case_aloud_correctly(repo):
+    _branch(repo, "feature")
+    _commit(repo, "src/a.py", "x = 1\n", "add a")
+    only = _git(repo, "rev-parse", "HEAD")
+    assert _note(repo, "feature", "main") == "1 of 1 change not in my tree"
+    _git(repo, "switch", "-q", "-c", "live", "main")
+    _commit(repo, "LIVE.md", "own tree\n", "live moves")
+    _git(repo, "cherry-pick", only)
+    assert _note(repo, "feature", "live") == "the 1 change is carried in my tree"
+
+
+def test_a_branch_cut_from_a_newer_main_is_not_charged_with_mains_own_commits(repo):
+    """The measurement itself: my live branch was cut from an older main, the pushed head from a newer
+    one. Main's own new commit is not the branch's work, so only the branch's own commit is counted."""
+    _git(repo, "switch", "-q", "-c", "live", "main")
+    _git(repo, "switch", "-q", "main")
+    _commit(repo, "MAIN_MOVED.md", "main moved\n", "main moves on")
+    _git(repo, "switch", "-q", "-c", "feature", "main")
+    _commit(repo, "src/a.py", "x = 1\n", "add a")
+    assert _note(repo, "feature", "live") == "1 of 1 change not in my tree"
+    assert live_line.patches_missing(repo, "feature", "live", base="main") != []
+    assert len(live_line.patches_missing(repo, "feature", "live", base="main")) == 1
+
+
+def test_every_board_state_has_a_phrase_and_the_set_is_closed():
+    """A sixth state cannot be added without a phrase for it: each known kind renders."""
+    assert set(live_line.HOUSE_KINDS) == {
+        "docs-only",
+        "nothing-new",
+        "all-carried",
+        "not-carried",
+        "could-not-look",
+    }
+    for kind in live_line.HOUSE_KINDS:
+        state = live_line.HouseState(kind, 1, 2)
+        assert live_line.house_note_for(state)
+
+
+def test_the_board_note_counts_what_is_not_carried(repo):
+    _branch(repo, "feature")
+    _commit(repo, "src/a.py", "x = 1\n", "add a")
+    _commit(repo, "tests/test_a.py", "def test_a():\n    assert True\n", "test a")
+    assert _note(repo, "feature", "main") == "2 of 2 changes not in my tree"
+
+
+def test_the_board_note_counts_a_partial_carry(repo):
+    """One change carried, one not: the count names the gap, not just 'missing'."""
+    _branch(repo, "feature")
+    _commit(repo, "src/a.py", "x = 1\n", "add a")
+    first = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, "src/b.py", "y = 2\n", "add b")
+    _git(repo, "switch", "-q", "-c", "live", "main")
+    _commit(repo, "LIVE.md", "own tree\n", "live moves")
+    _git(repo, "cherry-pick", first)
+    assert _note(repo, "feature", "live") == "1 of 2 changes not in my tree"
+
+
+def test_the_board_note_says_could_not_look_for_a_ref_git_cannot_read(repo):
+    """Never 'carried' for a ref that does not exist: could not look is not a pass.
+    This is also the case of a pushed head whose commit is not on this machine."""
+    assert _note(repo, "no-such-branch", "main") == "could not look"
+    assert _note(repo, "0123456789abcdef0123456789abcdef01234567", "main") == "could not look"
+
+
+def test_the_board_state_carries_the_counts_so_the_door_never_parses_words(repo):
+    """The push door (piece three) reuses the same numbers; the note only renders them."""
+    _branch(repo, "feature")
+    _commit(repo, "src/a.py", "x = 1\n", "add a")
+    state = live_line.house_state(repo, "feature", live="main", base="main")
+    assert (state.kind, state.not_carried, state.total) == ("not-carried", 1, 1)
+
+
 def test_code_with_no_test_in_the_diff_is_refused_in_plain_words(repo):
     _branch(repo, "feature")
     _commit(repo, "src/a.py", "x = 1\n", "add a")

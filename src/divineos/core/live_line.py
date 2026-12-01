@@ -58,9 +58,69 @@ def changed_files(repo: Path, branch: str, base: str) -> list[str]:
     return [line for line in out.splitlines() if line.strip()]
 
 
-def patches_missing(repo: Path, branch: str, live: str) -> list[str]:
-    out = _git(repo, "cherry", live, branch)
+def patches_missing(repo: Path, branch: str, live: str, base: str = "origin/main") -> list[str]:
+    # The limit keeps main's own commits out of the count: a head cut from a newer main than my live branch would
+    # otherwise be charged with work that is not its own (found by the council walk, 2026-12-01).
+    out = _git(repo, "cherry", live, branch, base)
     return [line[2:].strip() for line in out.splitlines() if line.startswith("+")]
+
+
+#: The closed set of board states. A new state needs a phrase in house_note_for and a test.
+HOUSE_KINDS = ("docs-only", "nothing-new", "all-carried", "not-carried", "could-not-look")
+
+
+@dataclass(frozen=True)
+class HouseState:
+    """The cheap part of the check, for a board: how many of a branch's changes are in my live tree.
+
+    "Carried" means one concrete thing: every commit of the branch after ``base`` shows with a minus in
+    ``git cherry <live> <branch> <base>``, that is, its patch is already in my live branch (a cherry-pick counts).
+    It does not mean the change ran or is plugged in: no test is run and the dark-surface list is not read.
+    The count is commits, not size, and "docs only" is a fact about file types. This is me reading my own tree
+    (self-audit); it is not evidence to offer the auditor, who reads from origin. The push door reuses the kind
+    and the counts and never parses the note's wording.
+    """
+
+    kind: str
+    not_carried: int = 0
+    total: int = 0
+    missing: tuple[str, ...] = ()
+
+
+def house_state(repo: Path, ref: str, live: str = "HEAD", base: str = "origin/main") -> HouseState:
+    """Read git for one branch or commit; anything git cannot read is could-not-look, never carried."""
+    try:
+        files = changed_files(repo, ref, base)
+        if not files:
+            return HouseState("nothing-new")
+        if all(is_document(f) for f in files):
+            return HouseState("docs-only")
+        lines = [ln for ln in _git(repo, "cherry", live, ref, base).splitlines() if ln.strip()]
+    except (subprocess.CalledProcessError, OSError):
+        return HouseState("could-not-look")
+    missing = tuple(ln[2:].strip() for ln in lines if ln.startswith("+"))
+    kind = "not-carried" if missing else "all-carried"
+    return HouseState(kind, len(missing), len(lines), missing)
+
+
+def house_note_for(state: HouseState) -> str:
+    """One plain phrase for the board. Information only: no total, no score."""
+    if state.kind == "docs-only":
+        return "docs only, nothing to run"
+    if state.kind == "nothing-new":
+        return "nothing new on this branch"
+    if state.kind == "could-not-look":
+        return "could not look"
+    noun = "change" if state.total == 1 else "changes"
+    if state.kind == "all-carried":
+        if state.total == 1:
+            return "the 1 change is carried in my tree"
+        return f"all {state.total} {noun} carried in my tree"
+    return f"{state.not_carried} of {state.total} {noun} not in my tree"
+
+
+def house_note(repo: Path, ref: str, live: str = "HEAD", base: str = "origin/main") -> str:
+    return house_note_for(house_state(repo, ref, live, base))
 
 
 def assess(
@@ -75,7 +135,7 @@ def assess(
         files = changed_files(repo, branch, base)
         if not files or all(is_document(f) for f in files):
             return Verdict("exempt", files=files)
-        missing = patches_missing(repo, branch, live)
+        missing = patches_missing(repo, branch, live, base)
     except (subprocess.CalledProcessError, OSError) as err:
         detail = getattr(err, "stderr", "") or str(err)
         return Verdict("could-not-check", [f"git could not read the branch ({detail.strip()})."])
