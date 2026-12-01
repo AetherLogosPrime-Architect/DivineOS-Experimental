@@ -13,6 +13,7 @@ import click
 from divineos.core.andrew_correction_tracker import (
     auto_integrate_from_commit,
     confirm_hold,
+    confirm_hold_by_words,
     confirm_phrase,
     defer,
     integrate,
@@ -23,6 +24,18 @@ from divineos.core.andrew_correction_tracker import (
     propose_hold,
     unhold,
 )
+
+
+_WHY_NOT = {
+    "not-proposed": "it is not a proposed row (propose it first, or it is not OPEN).",
+    "too-short": "the quote is under 20 characters; a bare yes could be about anything.",
+    "meaning-missing": "say what he meant in your own words (20+ characters) with --meaning.",
+    "words-not-his": "those words are not inside any message he typed (a paste, a letter or "
+    "my own text does not count).",
+    "before-proposal": "those words were typed before the row was proposed; they cannot be reused.",
+    "could-not-look": "his messages could not be read at all, which is not the same as his words "
+    "being absent.",
+}
 
 
 def register(cli: click.Group) -> None:
@@ -255,14 +268,38 @@ def register(cli: click.Group) -> None:
 
     @andrew_group.command("confirm-hold")
     @click.argument("correction_id", type=int)
-    def confirm_hold_cmd(correction_id: int) -> None:
-        """Move a proposed row to HELD only if he typed the line "hold <number>"."""
+    @click.option(
+        "--his-words",
+        default=None,
+        help="A quote of what he typed (20+ characters), found inside a message he really typed.",
+    )
+    @click.option(
+        "--meaning",
+        default="",
+        help="What he meant, in the seat's own words (20+ characters), kept beside his quote.",
+    )
+    def confirm_hold_cmd(correction_id: int, his_words: str | None, meaning: str) -> None:
+        """Move a proposed row to HELD on his word.
+
+        His plain words are enough: pass them with --his-words and say what he meant with
+        --meaning; the code checks only that the words are his and came after the proposal.
+        The exact typed line "hold <number>" still works with no options.
+        """
+        if his_words is not None:
+            result = confirm_hold_by_words(correction_id, his_words, meaning)
+            if result.held:
+                click.secho(f"[*] #{correction_id} is held on his word.")
+                click.secho(f"    {result.receipt}", fg="bright_black")
+                return
+            click.secho(f"Refused: #{correction_id}: {_WHY_NOT[result.reason]}", fg="red", err=True)
+            raise click.exceptions.Exit(1)
         if confirm_hold(correction_id):
             click.secho(f"[*] #{correction_id} is held on his word.")
             return
         click.secho(
             f"Refused: #{correction_id} is not a proposed row, or no message he typed "
-            f"has the line '{confirm_phrase(correction_id)}' on its own.",
+            f"has the line '{confirm_phrase(correction_id)}' on its own. His plain words work too: "
+            "--his-words '<his quote>' --meaning '<what he meant>'.",
             fg="red",
             err=True,
         )

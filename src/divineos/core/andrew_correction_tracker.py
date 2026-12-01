@@ -28,6 +28,7 @@ __guardrail_required__ = True
 import re
 import sqlite3
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from divineos.core.paths import divineos_home
@@ -251,6 +252,9 @@ def _conn() -> sqlite3.Connection:
         ("read_count", "INTEGER DEFAULT 0"),
         ("held_reason", "TEXT"),
         ("held_confirmed_by", "TEXT"),
+        # When the proposal was made, so his plain words can be required to come AFTER it
+        # (an old unrelated yes must not be reusable). NULL on rows proposed before this column.
+        ("held_proposed_at", "REAL"),
     ):
         try:
             conn.execute(f"ALTER TABLE andrew_corrections ADD COLUMN {column} {decl}")
@@ -927,13 +931,154 @@ def propose_hold(correction_id: int, why: str) -> bool:
         if row is None or _is_detector_row(row[0], row[1]):
             return False
         cur = conn.execute(
-            "UPDATE andrew_corrections SET held_reason = ? WHERE id = ? AND status = 'OPEN'",
-            (why.strip(), correction_id),
+            "UPDATE andrew_corrections SET held_reason = ?, held_proposed_at = ? "
+            "WHERE id = ? AND status = 'OPEN'",
+            (why.strip(), time.time(), correction_id),
         )
         conn.commit()
         return cur.rowcount > 0
     finally:
         conn.close()
+
+
+@dataclass(frozen=True)
+class HoldResult:
+    """The answer to a plain-words confirm, with the reason when it is no.
+
+    Three different no's must not collapse into one: his words are not there, the ordering was
+    wrong, and I could not read his messages at all. The last must never read as the first.
+    """
+
+    held: bool
+    reason: str  # held | not-proposed | too-short | meaning-missing | words-not-his |
+    #              before-proposal | could-not-look
+    receipt: str = ""
+
+
+_MIN_QUOTE_CHARS = 20  # a bare "yes" must not match anything
+_MIN_MEANING_CHARS = 20  # the seat's reading is required, in words, beside his
+_RECEIPT_MESSAGE_CHARS = 600  # the whole message he typed rides beside the quote
+
+
+def _epoch(stamp: str) -> float | None:
+    from datetime import datetime
+
+    if not stamp:
+        return None  # both-empty: a missing and an unreadable stamp both mean no usable time, and the caller skips the order check and says so in the receipt
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None  # both-empty: a missing and an unreadable stamp both mean no usable time, and the caller skips the order check and says so in the receipt
+
+
+def _his_heard(transcripts: list[Path]):
+    """What he typed, with its time, and whether any transcript could be read at all."""
+    import json
+
+    from divineos.core.his_message import heard_in
+
+    records: list[dict] = []
+    readable = 0
+    for path in transcripts:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        readable += 1
+        for line in lines:
+            try:
+                records.append(json.loads(line))
+            except ValueError:
+                continue
+    return list(heard_in(records)), readable
+
+
+def confirm_hold_by_words(
+    correction_id: int,
+    his_words: str,
+    meaning: str,
+    transcripts: list[Path] | None = None,
+) -> HoldResult:
+    """HELD when his own quoted words are provably his; what they MEAN is the seat's reading.
+
+    The code checks one thing and never a meaning: the quote sits inside a message he really
+    typed (through the house's one reader of him, with any pasted block cut out), is long enough
+    that a bare yes cannot match anything, and, where both times are known, came after the
+    proposal. His whole message and my reading are kept beside the quote so a stretch is visible.
+    The words ARE his even when his sentence was a no, so that attack is not closed here, only
+    made readable and reversible (unhold).
+    """
+    from divineos.core.his_message import typed_part
+
+    quote = " ".join((his_words or "").split())
+    if len(quote) < _MIN_QUOTE_CHARS:
+        return HoldResult(False, "too-short")
+    reading = " ".join((meaning or "").split())
+    if len(reading) < _MIN_MEANING_CHARS:
+        return HoldResult(False, "meaning-missing")
+    conn = _conn()
+    try:
+        row = conn.execute(
+            "SELECT held_proposed_at FROM andrew_corrections "
+            "WHERE id = ? AND status = 'OPEN' AND held_reason IS NOT NULL",
+            (correction_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return HoldResult(False, "not-proposed")
+    proposed_at = row[0]
+
+    paths = _default_transcripts() if transcripts is None else transcripts
+    heard, readable = _his_heard(paths)
+    if paths and readable == 0:
+        return HoldResult(False, "could-not-look")
+
+    wanted = _squash(quote)
+    saw_before = False
+    chosen = None
+    order_checked = False
+    for h in heard:
+        text = typed_part(h.text)
+        if wanted not in _squash(text):
+            continue
+        when = _epoch(h.when)
+        if proposed_at is not None and when is not None:
+            if when < proposed_at:
+                saw_before = True
+                continue
+            order_checked = True
+        chosen = (h, text)
+        break
+    if chosen is None:
+        return HoldResult(False, "before-proposal" if saw_before else "words-not-his")
+
+    h, text = chosen
+    key = (h.when or "") + "|" + text[:40]
+    conn = _conn()
+    try:
+        others = conn.execute(
+            "SELECT COUNT(*) FROM andrew_corrections "
+            "WHERE status = 'HELD' AND id != ? AND held_confirmed_by LIKE ?",
+            (correction_id, f"%[msg {key}]%"),
+        ).fetchone()[0]
+        receipt = (
+            f"his words: '{quote}' | in his message: '{text[:_RECEIPT_MESSAGE_CHARS]}' | "
+            f"my reading: {reading} | order after proposal: "
+            f"{'checked' if order_checked else 'not checked, a time was missing'} | "
+            f"this message has already confirmed {others} other row(s) [msg {key}]"
+        )
+        cur = conn.execute(
+            "UPDATE andrew_corrections SET status = 'HELD', held_confirmed_by = ? "
+            "WHERE id = ? AND status = 'OPEN' AND held_reason IS NOT NULL",
+            (receipt, correction_id),
+        )
+        conn.commit()
+        if not cur.rowcount:
+            return HoldResult(False, "not-proposed")
+    finally:
+        conn.close()
+    return HoldResult(True, "held", receipt)
 
 
 def confirm_hold(correction_id: int, transcripts: list[Path] | None = None) -> bool:
@@ -1338,9 +1483,7 @@ def briefing_block() -> str:
             for row in rows:
                 line = f"  - #{row['id']} {row['text'][:70].replace(chr(10), ' ')}"
                 if title.startswith("PROPOSED"):
-                    line += (
-                        f"  [to shelve it, he types on its own line: {confirm_phrase(row['id'])}]"
-                    )
+                    line += "  [to shelve it, he says so in chat in his own words]"
                 lines.append(line)
     return "\n".join(lines)
 
@@ -1351,6 +1494,8 @@ __all__ = [
     "defer",
     "file_correction",
     "confirm_hold",
+    "confirm_hold_by_words",
+    "HoldResult",
     "integrate",
     "integration_rate",
     "list_held",

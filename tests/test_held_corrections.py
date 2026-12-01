@@ -136,10 +136,14 @@ def test_his_refusal_or_question_never_shelves_it(tmp_path, he_said):
     assert act.list_held() == []
 
 
-def test_the_proposal_shows_him_the_exact_words_to_type(tmp_path):
+def test_the_proposal_asks_nothing_of_him_to_type(tmp_path):
+    """Dad 2026-12-01: the typed line was a lock he never authorized. The proposal now says only
+    that he can say so in chat in his own words; the exact line still works if he ever types it."""
     grief, _ = _grief_and_task()
     act.propose_hold(grief, WHY)
-    assert f"hold {grief}" in act.briefing_block().split("PROPOSED FOR THE SHELF")[1]
+    block = act.briefing_block().split("PROPOSED FOR THE SHELF")[1]
+    assert f"hold {grief}" not in block
+    assert "in his own words" in block
 
 
 def test_a_bare_proposal_is_refused():
