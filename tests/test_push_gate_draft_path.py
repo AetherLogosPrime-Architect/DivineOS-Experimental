@@ -69,6 +69,9 @@ def _clean_env(fake_bin: Path, out: str, rc: int) -> dict[str, str]:
     env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
     env["FAKE_GH_OUT"] = out
     env["FAKE_GH_RC"] = str(rc)
+    # These tests are about which stage runs the suite; the carried-in-my-tree door (step 0c) has its own tests and
+    # would stop every toy code push first. The counted escape, as the neighbouring switches do for their stages.
+    env["DIVINEOS_LIVE_LINE_BYPASS"] = "toy push testing a later stage; the door has its own tests"
     return env
 
 

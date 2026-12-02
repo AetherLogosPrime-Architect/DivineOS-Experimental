@@ -131,6 +131,10 @@ def _push(
     env["DIVINEOS_SKIP_LOAD_CHECK"] = "1"  # these are two-line toy tests, not a memory question
     env["DIVINEOS_PUSH_GATE_NO_PARALLEL"] = "1"
     env["DIVINEOS_ALLOW_EMPTY_PUSH"] = "1"
+    # The carried-in-my-tree door (step 0c) has its own tests and would stop every toy code push before the stage
+    # under test: the counted escape, with its telemetry sent to a throwaway home so no real record is written.
+    env["DIVINEOS_LIVE_LINE_BYPASS"] = "toy push testing a later stage; the door has its own tests"
+    env["DIVINEOS_HOME"] = str(repo.parent / "throwaway_divineos_home")
     return subprocess.run(
         [_BASH, str(repo / "scripts" / "check_push_readiness.sh")],
         input=stdin,

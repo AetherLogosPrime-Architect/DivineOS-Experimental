@@ -130,6 +130,8 @@ def test_persists_full_log_to_stable_path_on_failure(
             **os.environ,
             "HOME": str(isolated_home),
             "DIVINEOS_SUBSTRATE_BRANCH": "1",
+            # The carried-in-my-tree door (step 0c) has its own tests; this one is about the failure surface.
+            "DIVINEOS_LIVE_LINE_BYPASS": "failure-surface test; the door has its own tests",
         },
     )
 
@@ -170,6 +172,7 @@ def test_deny_message_names_the_persisted_log_path(isolated_home, fake_pytest_fa
             **os.environ,
             "HOME": str(isolated_home),
             "DIVINEOS_SUBSTRATE_BRANCH": "1",
+            "DIVINEOS_LIVE_LINE_BYPASS": "failure-surface test; the door has its own tests",
         },
     )
     log_path = isolated_home / ".divineos" / "last_pre_push_pytest.log"
@@ -255,6 +258,7 @@ def test_failed_lines_are_grepped_and_surfaced_in_stderr(isolated_home, fake_pyt
             **os.environ,
             "HOME": str(isolated_home),
             "DIVINEOS_SUBSTRATE_BRANCH": "1",
+            "DIVINEOS_LIVE_LINE_BYPASS": "failure-surface test; the door has its own tests",
         },
     )
     log_path = isolated_home / ".divineos" / "last_pre_push_pytest.log"

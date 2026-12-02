@@ -179,8 +179,12 @@ def test_a_second_work_copy_uses_the_primary_trees_venv(tmp_path):
 
 
 def test_without_a_venv_the_test_interpreter_is_the_running_one(tmp_path):
+    import subprocess
     import sys
 
+    # Its own repository, so the primary tree git finds is this folder (no venv) and not whatever repository the
+    # temporary folder happens to sit inside: the push gate's suite runs this in a checkout that does have one.
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
     assert ll.test_python(tmp_path) == sys.executable
 
 
