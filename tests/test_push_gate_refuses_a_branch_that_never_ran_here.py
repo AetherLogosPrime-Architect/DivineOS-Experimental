@@ -106,7 +106,8 @@ def stand_in() -> str:
     what the real `divineos` did from a second work copy ("sealed venv not populated")."""
     python = Path(sys.executable).as_posix()
     return (
-        "() { if [[ ! -f \"$PWD/.sealed\" ]]; then echo 'divineos: sealed venv not populated' >&2; return 2; fi; "
+        '() { echo "[stand-in] GIT_DIR=${GIT_DIR-unset}" >&2; '
+        "if [[ ! -f \"$PWD/.sealed\" ]]; then echo 'divineos: sealed venv not populated' >&2; return 2; fi; "
         f'"{python}" -c "from divineos.cli import cli; cli()" "$@"; }}'
     )
 
@@ -176,6 +177,25 @@ def test_a_push_from_a_second_work_copy_runs_the_check_in_the_primary_tree(
     assert "sealed venv not populated" not in _said(result), _said(result)[-2500:]
     assert result.returncode == 26, _said(result)[-2500:]
     assert _REFUSAL in _said(result)
+
+
+def test_git_environment_from_the_push_never_reaches_the_check(repo, stand_in):
+    """Found pushing for real 2026-12-01: git exports GIT_DIR and friends into a pre-push hook, the check ran the
+    diff's tests with them still set, and a test building a throwaway repository aimed its git commands at the REAL
+    repository and tripped the config tripwire. The check starts with git's per-invocation variables removed, the
+    same ones the suite below already scrubs."""
+    sha = _code_branch_not_carried(repo)
+    result = _push(
+        repo,
+        stand_in,
+        f"refs/heads/work {sha} refs/heads/work {_ZERO}\n",
+        GIT_DIR=str(repo / ".git"),
+        GIT_WORK_TREE=str(repo),
+        GIT_INDEX_FILE=str(repo / ".git" / "index"),
+    )
+    said = _said(result)
+    assert "[stand-in] GIT_DIR=unset" in said, said[-2500:]
+    assert "[stand-in] GIT_DIR=" + str(repo / ".git") not in said
 
 
 def test_the_refusal_says_which_tree_it_used_as_live(repo, stand_in):

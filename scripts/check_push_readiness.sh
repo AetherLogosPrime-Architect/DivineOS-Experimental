@@ -296,7 +296,11 @@ PYEOF
         # the carried files are. The check speaks for the primary tree's version of those files, and it ends before
         # the long suite starts, so it never overlaps the config-tripwire hazard named in the refusal.
         for _rev in "${LL_REFS[@]}"; do
-            LL_OUT="$(cd "$LL_TREE" && divineos live-line check "$_rev" --base origin/main --live "$LL_HEAD" 2>&1)"
+            # git exports GIT_DIR and friends into a pre-push hook; left set, the diff's tests built throwaway
+            # repositories whose git commands landed on the REAL repository (the config tripwire caught it, 2026-12-01).
+            # Removed inside this subshell only, the same variables the suite below scrubs. `unset`, not `env -u`,
+            # so it also works when divineos is a shell function (as in the tests).
+            LL_OUT="$(cd "$LL_TREE" && unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_NAMESPACE GIT_QUARANTINE_PATH && divineos live-line check "$_rev" --base origin/main --live "$LL_HEAD" 2>&1)"
             LL_RC=$?
             while IFS= read -r _line; do
                 echo "[push-readiness]   $_line"
