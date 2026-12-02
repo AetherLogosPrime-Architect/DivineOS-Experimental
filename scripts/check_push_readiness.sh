@@ -286,11 +286,17 @@ record_bypass(
     reason=os.environ.get("DIVINEOS_LIVE_LINE_BYPASS", ""),
 )
 PYEOF
-    elif [[ -z "$LL_HEAD" ]]; then
-        echo "[push-readiness] Carried in my tree: COULD NOT CHECK — no HEAD in the primary working tree. This is not a pass." >&2
+    elif [[ -z "$LL_HEAD" || ! -d "$LL_TREE" ]]; then
+        echo "[push-readiness] Carried in my tree: COULD NOT CHECK — the primary working tree is unreadable. This is not a pass." >&2
     else
+        # RUN IT IN THE PRIMARY TREE, whatever directory the push came from. "Primary" means the first entry of
+        # `git worktree list`, the one that holds the .git directory. A second work copy has no sealed venv, so the
+        # command run from there died with exit 2 and every push from a second copy read as could-not-check (found
+        # pushing for real, 2026-12-01). The pushed sha is in the shared object store, and the diff's tests run where
+        # the carried files are. The check speaks for the primary tree's version of those files, and it ends before
+        # the long suite starts, so it never overlaps the config-tripwire hazard named in the refusal.
         for _rev in "${LL_REFS[@]}"; do
-            LL_OUT="$(divineos live-line check "$_rev" --base origin/main --live "$LL_HEAD" 2>&1)"
+            LL_OUT="$(cd "$LL_TREE" && divineos live-line check "$_rev" --base origin/main --live "$LL_HEAD" 2>&1)"
             LL_RC=$?
             while IFS= read -r _line; do
                 echo "[push-readiness]   $_line"
