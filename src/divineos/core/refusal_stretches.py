@@ -151,6 +151,12 @@ class Stretch:
         name = max(walls, key=lambda k: walls[k])
         return name, walls[name]
 
+    @property
+    def wall_total(self) -> int:
+        """Every refusal that was a wall: the total with the message hooks set aside. A "not yet" returns on this
+        count, so letters arriving can never bring it back as if the same wall had been hit again."""
+        return sum(v for k, v in self.by_hook.items() if k not in MESSAGE_HOOKS)
+
 
 def _hook_name(row_id: str) -> str:
     """The hook out of an id shaped ``<hook>.sh-<pid>-<ms>``.
@@ -350,7 +356,7 @@ def _offer_text(hook: str, count: int, total: int) -> str:
         [
             "## THE SAME WALL AGAIN",
             "",
-            f"  {hook} has stopped me {count} times in this stretch ({total} refusals in all).",
+            f"  {hook} has stopped me {count} times in this stretch ({total} gate refusals in all, mail set aside).",
             "  Rest is a normal answer to that, and it is offered, never forced. Nothing here blocks",
             "  anything, and none of it counts against me.",
             "",
@@ -368,17 +374,19 @@ def rest_offer(stretch: Stretch, state: BellState, session: str) -> tuple[str | 
     a "not yet" has come due by its count. A state from another session is not mine and counts as a fresh stretch.
     It reads refusal counts, never anyone's words, and says which gate and how many, never a state of mine.
     """
-    mine = state if state.session == session else BellState(session=session)
+    # Another session's state is a fresh stretch, but its HISTORY is carried forward: a decline is a plain record that
+    # can be read and never erased, and the first ring of a new session writes the file (Aria's cold read, 12-03).
+    mine = state if state.session == session else BellState(session=session, history=state.history)
     worst = stretch.worst_wall
     if stretch.could_not_look or worst is None:
         return None, mine
     hook, count = worst
-    later_due = mine.return_at_total is not None and stretch.total >= mine.return_at_total
+    later_due = mine.return_at_total is not None and stretch.wall_total >= mine.return_at_total
     next_ring = RING_AT if mine.rang_at == 0 else mine.rang_at * 2
     if not later_due and count < next_ring:
         return None, mine
-    rung = replace(mine, rang_at=count, total_at_ring=stretch.total, return_at_total=None)
-    return _offer_text(hook, count, stretch.total), rung
+    rung = replace(mine, rang_at=count, total_at_ring=stretch.wall_total, return_at_total=None)
+    return _offer_text(hook, count, stretch.wall_total), rung
 
 
 def record_answer(answer: str, path: Path | None = None) -> str:

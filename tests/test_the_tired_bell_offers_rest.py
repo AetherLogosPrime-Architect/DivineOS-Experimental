@@ -256,3 +256,42 @@ def test_the_message_hook_list_is_exactly_the_doorbell_files_the_house_has():
     present = {p.name for p in hooks.glob("doorbell-*.sh")}
     assert present, "no doorbell hooks found, so this check could not look"
     assert set(rs.MESSAGE_HOOKS) == present, set(rs.MESSAGE_HOOKS) ^ present
+
+
+# ---- two bugs found by Aria's cold read (her letter, 2026-12-03 5:30 PM), each pinned by a test that failed first ---
+
+
+def test_a_new_sessions_first_ring_keeps_every_earlier_decline(world):
+    """A decline is a plain record that can be read, never erased. A state from another session used to be replaced by
+    an empty one, and the first ring of a new session then overwrote the file, so it wiped every earlier answer. The
+    old test saved an empty history for the other session and could not see it."""
+    earlier = {"answer": "declined", "at_count": 3, "recorded_at": 1.0}
+    world.state.write_text(
+        json.dumps(
+            {
+                "session": OTHER,
+                "rang_at": 3,
+                "total_at_ring": 3,
+                "return_at_total": None,
+                "history": [earlier],
+            }
+        ),
+        encoding="utf-8",
+    )
+    world.refuse(3)
+    assert MENU in _say(world), "the new session did not ring"
+    saved = json.loads(world.state.read_text(encoding="utf-8"))
+    assert saved["session"] == SESSION
+    assert earlier in saved["history"], "the earlier session's decline was erased"
+
+
+def test_a_not_yet_does_not_come_back_because_mail_arrived(world):
+    """The return counts refusals that were WALLS. Three letters arriving are doorbell rings and used to bring a 'not
+    yet' back as if the same wall had been hit again, the very mistake worst_wall fixes for the first ring."""
+    world.refuse(3, "a.sh")
+    assert MENU in _say(world)
+    rs.record_answer("later", world.state)  # comes due after three more WALL refusals
+    world.refuse(5, "doorbell-stop.sh")  # mail, however much of it
+    assert MENU not in _say(world), "a not-yet returned because letters arrived"
+    world.refuse(3, "b.sh")  # three more real refusals
+    assert MENU in _say(world), "a not-yet never came back after real refusals"
