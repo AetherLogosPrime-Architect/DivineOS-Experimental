@@ -79,7 +79,12 @@ def test_the_board_reads_the_merge_base_and_not_todays_main(old_base_repo, monke
 
 def test_a_request_that_really_makes_a_surface_dark_still_reads_held(monkeypatch):
     """The live positive control. A dead control and a blind probe return the same value, so the control is
-    asserted to exist in the state the station reads before any zero elsewhere is trusted."""
+    asserted to exist in the state the station reads before any zero elsewhere is trusted.
+
+    What this control proves, and what it does not (Aria's cold read): `_git_out` and `dark_at` are stubbed
+    here, so it proves the STATION'S LOGIC on what it is fed (a request that makes a surface dark is held), not
+    that the probe finds real darkness in a real tree. The merge-base half is proven against a real throwaway
+    repository in the first test of this file; the probe's own reading of a tree is pinned elsewhere."""
     answers = {"househead": ["fresh_surface"], "basesha": []}
     monkeypatch.setattr(
         bfc,
