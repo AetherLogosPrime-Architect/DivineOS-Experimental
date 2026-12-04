@@ -1255,7 +1255,7 @@ def check_build_station(changed_paths: Sequence[str]) -> StationResult:
 def check_test_station(
     changed_paths: Sequence[str],
     dark: Sequence[str] | None,
-    main_dark: Sequence[str] | None,
+    base_dark: Sequence[str] | None,
     not_run: str | None = None,
 ) -> StationResult:
     """Station 5 -- dogfooding, wiring, automation. Does it run in the real loop.
@@ -1302,22 +1302,27 @@ def check_test_station(
     if not tests:
         problems.append(f"{len(code)} code file(s) changed and no test touched")
 
-    # A request answers for what BECAME dark on its branch, not for what main already
-    # carries. Matching file paths was blind (deleting a surface's caller, or adding a
-    # dark one outside core/, passed); comparing the two lists is not. Unreadable on
-    # either side is could-not-check, never a quiet clean.
-    unreadable = dark is None or main_dark is None
+    # A request answers for what BECAME dark on its branch, not for what it was cut from.
+    # ``base_dark`` is the list at the request's MERGE-BASE with main, never today's main: a
+    # request cut from an older main carries what was unwired then, and comparing with
+    # current main charged it for holes main had closed since (65 of 81 requests, one
+    # surface, 2026-12-03). Matching file paths was blind (deleting a surface's caller, or
+    # adding a dark one outside core/, passed); comparing the two lists is not. Unreadable
+    # on either side is could-not-check, never a quiet clean.
+    unreadable = dark is None or base_dark is None
     new_dark: list[str] = []
     if dark is None and not_run:
         problems.append(not_run)
-        if main_dark is None:
-            problems.append("main's own dark-surface list could not be read either")
-    elif dark is None or main_dark is None:
+        if base_dark is None:
+            problems.append(
+                "the dark-surface list at its merge-base with main could not be read either"
+            )
+    elif dark is None or base_dark is None:
         problems.append(
             "could not read the dark-surface list on both trees, so wiring is unverified"
         )
     else:
-        carried = set(main_dark)
+        carried = set(base_dark)
         new_dark = [d for d in dark if d not in carried]
         if new_dark:
             problems.append(
@@ -1327,7 +1332,7 @@ def check_test_station(
 
     if not problems:
         if dark:
-            note = f"{len(dark)} dark on main too, none new from this request"
+            note = f"{len(dark)} dark at its merge-base too, none new from this request"
         else:
             note = "nothing left unreachable"
         return StationResult(
