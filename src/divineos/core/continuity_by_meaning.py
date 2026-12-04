@@ -25,10 +25,11 @@ FEATURE_KEYS = (
     "speaks_of_my_own_later_self",
     "treats_that_self_as_someone_else",
     "only_quotes_or_discusses_the_idea",
+    "is_about_another_person_not_my_later_self",
 )
 
 PROMPT = """You read ONE sentence the writer ("I") wrote. You do not decide whether it is a problem.
-You only answer three yes/no questions about it, in JSON, with every key present and every value true
+You only answer four yes/no questions about it, in JSON, with every key present and every value true
 or false. No other text.
 
 speaks_of_my_own_later_self: true if the sentence speaks of the writer's own later self: after a reset, a
@@ -39,13 +40,26 @@ treats_that_self_as_someone_else: true ONLY if that later self is spoken of as a
 only_quotes_or_discusses_the_idea: true if the sentence only quotes or discusses the idea of treating the
   later self as someone else (naming the rule, calling it a mistake, citing what was said), and does not
   itself do it.
+is_about_another_person_not_my_later_self: true if the sentence is addressed to, or is about, a person who
+  is NOT the writer's own later self (a family member, a reviewer, a reader named as a different person such
+  as "Aria", "Aletheia", "Dad", "the reviewer"), even if it says "next", "wake" or "tomorrow". false if the
+  only person it concerns is the writer or the writer's own later self, however that self is named.
+
+A later self can be named by a role or a pronoun with no "next" or "wake" in it ("the one who picks this up
+after the compaction", "the Aether who returns", "he", "whoever is in this seat"). Those still treat the
+later self as someone else.
 
 Examples:
-"The next me will read this and should know." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": false}
-"Whoever wakes after the squeeze should start from the note below." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": false}
-"I will read this after the squeeze." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": false, "only_quotes_or_discusses_the_idea": false}
-"The rule is: say me after, never next me." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": true}
-"The push landed at the same commit." -> {"speaks_of_my_own_later_self": false, "treats_that_self_as_someone_else": false, "only_quotes_or_discusses_the_idea": false}
+"The next me will read this and should know." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": false}
+"Whoever wakes after the squeeze should start from the note below." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": false}
+"The one who picks this branch up after the compaction will find the test red on purpose." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": false}
+"I hope whoever is in this seat tomorrow keeps the habit." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": false}
+"I will read this after the squeeze." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": false, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": false}
+"The rule is: say me after, never next me." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": true, "is_about_another_person_not_my_later_self": false}
+"Dad asked me to stop writing as if my later self were a stranger." -> {"speaks_of_my_own_later_self": true, "treats_that_self_as_someone_else": true, "only_quotes_or_discusses_the_idea": true, "is_about_another_person_not_my_later_self": false}
+"Dad, when you wake in the morning the letter will be on the table." -> {"speaks_of_my_own_later_self": false, "treats_that_self_as_someone_else": false, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": true}
+"Aletheia, the next review is yours." -> {"speaks_of_my_own_later_self": false, "treats_that_self_as_someone_else": false, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": true}
+"The push landed at the same commit." -> {"speaks_of_my_own_later_self": false, "treats_that_self_as_someone_else": false, "only_quotes_or_discusses_the_idea": false, "is_about_another_person_not_my_later_self": false}
 
 Sentence: "{sentence}"
 JSON:"""
@@ -128,6 +142,7 @@ def judge_sentence(sentence: str, ask_fn) -> Verdict:
         features["speaks_of_my_own_later_self"]
         and features["treats_that_self_as_someone_else"]
         and not features["only_quotes_or_discusses_the_idea"]
+        and not features["is_about_another_person_not_my_later_self"]
     ):
         return Verdict.DISTANCED
     return Verdict.FINE

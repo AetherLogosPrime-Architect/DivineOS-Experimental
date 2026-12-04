@@ -25,12 +25,13 @@ from divineos.core.continuity_by_meaning import (
 )
 
 
-def _answer(later: bool, someone_else: bool, mention: bool) -> str:
+def _answer(later: bool, someone_else: bool, mention: bool, other_person: bool = False) -> str:
     return json.dumps(
         {
             "speaks_of_my_own_later_self": later,
             "treats_that_self_as_someone_else": someone_else,
             "only_quotes_or_discusses_the_idea": mention,
+            "is_about_another_person_not_my_later_self": other_person,
         }
     )
 
@@ -59,6 +60,27 @@ def test_quoting_or_discussing_the_idea_is_fine_even_when_both_other_answers_are
     ask = lambda prompt: _answer(True, True, True)  # noqa: E731
     sentence = "The rule is: say me after, never next me."
     assert judge_sentence(sentence, ask) is Verdict.FINE
+
+
+def test_a_sentence_addressed_to_or_about_another_person_is_fine_even_when_it_says_next_or_wake():
+    # The first held-out run flagged "when you wake next" (to Aria) and "the next review is yours"
+    # (to Aletheia): a later self was never the subject, so the fourth answer rescues them.
+    ask = lambda prompt: _answer(True, True, False, other_person=True)  # noqa: E731
+    assert (
+        judge_sentence("Aria, when you wake next, the letter is in the folder.", ask)
+        is Verdict.FINE
+    )
+
+
+def test_the_fourth_answer_missing_is_could_not_look_never_filled_in():
+    three_only = json.dumps(
+        {
+            "speaks_of_my_own_later_self": True,
+            "treats_that_self_as_someone_else": True,
+            "only_quotes_or_discusses_the_idea": False,
+        }
+    )
+    assert judge_sentence("anything", lambda prompt: three_only) is Verdict.COULD_NOT_LOOK
 
 
 def test_a_sentence_about_nothing_of_the_kind_is_fine():

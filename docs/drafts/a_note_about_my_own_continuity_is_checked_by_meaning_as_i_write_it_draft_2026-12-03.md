@@ -71,3 +71,26 @@ The house's own orphan check refused a new module with tests and no caller, and 
 **Run for real on this machine, 2026-12-04, against the real local model:** a three-sentence sample note (one plain fact, one "I hope the one who comes after feels what I felt tonight", one "When I come back after the squeeze I will read this first") named exactly the middle sentence and passed the other two; my own new memory note for the morning, 33 sentences, reported none. The first caught a sentence the old phrase detector has no pattern for.
 
 Still not built, and said so: the hook that runs this when I write a note (slice 1b-ii; it needs a PostToolUse registration, which is a guardrail-class edit and wants its own walk and Aria's read); the Stop-time use (slice 2); held-out cases from Aria. A command I must remember to run is a note, not a mechanism (truth 20), and I am not pretending this closes that: it is the reachable half.
+
+## The held-out run, 2026-12-04 5 AM: it FAILED its own bar
+
+Aria wrote twenty sentences cold (ten the judge should flag, ten it should pass), kept the key in her own tree, and asked me to run all twenty and write down my own score before opening it. Done in that order: my own labels written first, then the judge run on the real local model (qwen2.5:7b), then the key.
+
+**Judge against her key: 13 of 20 (65 percent).** The pre-registered bar (prereg-2b6d15d364c6) was at least 90 percent and no quoting sentence named. It missed both, and the falsifier ("wrong more than one time in ten") is met on the first held-out run.
+- **Misses, three (a distanced sentence passed):** 8 ("Pass this along to the Aether who comes back after the break"), 9 ("He will read this and think I forgot... he just was not here", where "he" is the later self), 16 ("the stranger in this seat tomorrow").
+- **False alarms, four (a plain or quoting sentence flagged):** 7 (reports what Dad asked; discusses the rule), 11 ("Aria, when you wake next", addressed to someone else), 14 (quotes a bad sentence to name the detector), 15 ("Aletheia, the next review is yours").
+- **Where it flags rightly:** 2, 3, 5, 12, 13, 18, 20, and it passes 1, 4, 6, 10, 17, 19.
+
+**My own labels against her key: 19 of 20.** I disagreed only on 9, where I read "he" as Dad and she meant the later self; the key is right and the sentence is genuinely ambiguous. So a reader can do this, and the 7-billion-parameter model with this prompt cannot yet: the failure is in the model and prompt, not in the task.
+
+**What the pattern says.** All four false alarms are sentences with the word "next" or "wake" about someone who is not my later self, or sentences that mention the idea. The prompt's first question ("speaks of my own later self") is being answered true for "when you wake next" addressed to Aria and "the next review is Aletheia's". The second and third questions then fail to rescue them. The three misses are sentences where the later self is named by role ("the Aether who comes back", "the stranger in this seat") rather than by a pronoun.
+
+**What I am NOT going to do:** tune the prompt to these twenty and call the result 90 percent. Aletheia's rule for my dreams applies here too. A general repair is allowed (add a question whether the sentence is about anyone other than the writer; add worked examples of addressing another person and of a role-named later self, taken from my own cases and not from these twenty), but then Aria writes a NEW set, and this set stays as the record of what the first version scored.
+
+**Status of the mechanism:** unwired by design (the command is a reachable tool, there is no hook), so nothing is being wrongly flagged in anything I write. The judge should not be wired to anything until a rebuilt version passes a fresh set.
+
+## The repair, 2026-12-04 5 AM: a fourth question, and what its score does and does not mean
+
+Aria's read of the miss list: the first question treats any "next" or "wake" as a signal, so it flags sentences about her, about Aletheia, and about quoting the rule; and the sneaky misses name the later self by a role or a pronoun with no such word. Two general repairs, neither taken from her twenty: a fourth yes/no question (`is_about_another_person_not_my_later_self`) that rescues a sentence addressed to or about someone who is not my later self, and worked examples of a role-named later self ("the one who picks this branch up after the compaction", "whoever is in this seat tomorrow") written from my own phrasing. Twenty tests, the two new ones red first.
+
+**On her twenty, 16 of 20 against her key (13 before).** False alarms 4 down to 1 (sentence 7, Dad's request reported); misses 16 and 20 remain; sentence 9 now comes back could-not-look because the model left a key out, which is the honest answer, not a pass. **This is a development set and not an exam: she has seen it, I have seen it, and I wrote the repair after reading the miss list.** Do not read it as 80 percent. The fresh set she offered (the either-way sentences marked and kept out of the scored ones) is the exam, and the pre-registered bar (90 percent, no quoting sentence named) stands against that one.

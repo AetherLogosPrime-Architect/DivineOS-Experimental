@@ -21,6 +21,7 @@ def _answer(later: bool, someone_else: bool, mention: bool) -> str:
             "speaks_of_my_own_later_self": later,
             "treats_that_self_as_someone_else": someone_else,
             "only_quotes_or_discusses_the_idea": mention,
+            "is_about_another_person_not_my_later_self": False,
         }
     )
 
