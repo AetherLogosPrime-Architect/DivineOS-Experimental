@@ -550,7 +550,23 @@ def _commit_work_in_progress(repo_root: Path, paths: list[str], reason: str) -> 
         )
         return True
     except subprocess.CalledProcessError as e:
-        logger.warning("auto_commit: work-in-progress commit failed: %s", e.stderr)
+        # A refused commit must not leave its own `git add` behind: the next
+        # checkpoint reads a staged index as the occupant mid-commit and
+        # refuses, so one refusal would become every refusal. Unstage exactly
+        # the paths this call staged and nothing the occupant staged
+        # themselves. File contents on disk are never touched.
+        try:
+            _git_paths_on_stdin(repo_root, ["reset", "-q"], paths)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            logger.warning(
+                "auto_commit: could not unstage %d path(s) after a refused commit",
+                len(paths),
+            )
+        logger.warning(
+            "auto_commit: work-in-progress commit refused (%d path(s) unstaged): %s",
+            len(paths),
+            (e.stderr or "").strip(),
+        )
         return False
 
 
