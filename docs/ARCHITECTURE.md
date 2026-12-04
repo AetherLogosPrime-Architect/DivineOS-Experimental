@@ -94,6 +94,7 @@ src/divineos/
     expect_commands.py         expect predict/close/list/summary — CLI surface for core/expectation_tracking (closes wiring-gap, substrate-knowledge e9bc98b6)
     exploration_commands.py    exploration related / list-territories — territory-tagged surfacing of prior council walks (claim 02f0dcc0)
     findings_commands.py       findings ledger CLI — add, verify, close, supersede, list, show, export.
+    continuity_check_commands.py  `divineos continuity-check FILE` — names each sentence that speaks of my own later self as someone else, judged by meaning in code (Dad 2026-12-03, "there is no next you"); first caller of core/continuity_by_meaning.py
     actor_registry_commands.py  actor-registry init/add/list/show/check — Phase 1 of actor-authenticity (exploration/45). Registry CLI + advisory capability lookups; no signing yet.
     andrew_state_commands.py    andrew-state log/verify/reject/correct/unverified/for-decision-walk — CLI for the mutual-catch observation channel (per docs/andrew_state_design.md).
     council_required_commands.py  council log/show/recent/check/emergency-skip — CLI for the council-required enforcement gate.
@@ -790,6 +791,7 @@ src/divineos/
     hold_log.py                A record of each time the room hold and the follow-through hold stopped a reply or let one pass.
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
+    continuity_by_meaning.py   Does a passage speak of my own later self as someone else? Judged by meaning, decided in code.
 
   analysis/
     _session_types.py          Session analysis type definitions

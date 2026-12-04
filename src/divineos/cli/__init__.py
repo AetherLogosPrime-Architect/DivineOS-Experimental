@@ -365,6 +365,7 @@ from divineos.cli import (  # noqa: E402
     exploration_commands,
     findings_commands,
     rest_commands,
+    continuity_check_commands,
     hud_commands,
     insight_commands,
     journal_commands,
@@ -506,6 +507,7 @@ expect_commands.register(cli)
 exploration_commands.register(cli)
 findings_commands.register(cli)
 rest_commands.register(cli)
+continuity_check_commands.register(cli)
 knowledge_health_commands.register(cli)
 selfmodel_commands.register(cli)
 obligation_commands.register(cli)
