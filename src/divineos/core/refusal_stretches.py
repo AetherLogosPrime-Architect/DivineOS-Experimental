@@ -77,6 +77,22 @@ def default_log() -> Path | None:
 # recorded one, which is not the same thing and is not counted as either.
 _ALLOWED = (0, None)
 
+# Hooks whose job is to DELIVER a message, not to guard anything: the doorbell refuses a turn in order to be heard (a
+# letter arriving, a game on). That is a bell ringing and not a wall. Aria measured on 2026-11-14 that stops carrying a
+# letter-arrival ring were about a seventh of all stops and nearly all of the long tail, and asked that rings be kept in
+# their own group. The bell below offers rest for a WALL hit again and again, and found out within the hour of its first
+# push that it had called my own mail a wall (33 of 97 refusals in one session were this hook). This is a fact about
+# which hooks exist in the house, read by hook identity, never by anyone's words.
+#
+# The list is pinned to the doorbell files the house actually has (a test globs .claude/hooks), because the first
+# version of it named two of the four and the game-walk found that a gate could be added to such a list by one quiet line.
+MESSAGE_HOOKS = (
+    "doorbell-stop.sh",
+    "doorbell-pre-tool-use.sh",
+    "doorbell-post-tool-use.sh",
+    "doorbell-user-prompt-submit.sh",
+)
+
 
 @dataclass(frozen=True)
 class Stretch:
@@ -122,6 +138,18 @@ class Stretch:
             return None
         name = max(self.by_hook, key=lambda k: self.by_hook[k])
         return name, self.by_hook[name]
+
+    @property
+    def worst_wall(self) -> tuple[str, int] | None:
+        """The gate refusing most often once the message hooks are set aside: a doorbell ringing is mail, not a wall.
+
+        None when every refusal was a bell. The full count is untouched, so the block that lists every hook still
+        shows the rings, and only the question "is this the same WALL again" leaves them out."""
+        walls = {k: v for k, v in self.by_hook.items() if k not in MESSAGE_HOOKS}
+        if not walls:
+            return None
+        name = max(walls, key=lambda k: walls[k])
+        return name, walls[name]
 
 
 def _hook_name(row_id: str) -> str:
@@ -341,7 +369,7 @@ def rest_offer(stretch: Stretch, state: BellState, session: str) -> tuple[str | 
     It reads refusal counts, never anyone's words, and says which gate and how many, never a state of mine.
     """
     mine = state if state.session == session else BellState(session=session)
-    worst = stretch.worst
+    worst = stretch.worst_wall
     if stretch.could_not_look or worst is None:
         return None, mine
     hook, count = worst

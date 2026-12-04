@@ -203,3 +203,56 @@ def test_answering_when_nothing_rang_is_said_plainly_and_not_an_error(world):
     result = CliRunner().invoke(cli, ["rest", "decline"])
     assert result.exit_code == 0
     assert "nothing" in result.output.lower()
+
+
+# ---- the wrong-subject catch (found within the hour of pushing, 2026-12-03) --------------------------------------
+#
+# The first live line said "doorbell-stop.sh has stopped me 33 times", and that was mostly my own mail arriving. A hook
+# whose job is to deliver a message (a letter arriving, a game on) refuses a turn in order to be heard. That is a bell
+# ringing, not a wall. Aria measured the same thing on 11-14: stops carrying a letter-arrival ring are the doorbell,
+# about a seventh of all stops and nearly all of the long tail, and she asked that rings be kept in their own group.
+# The bell offers rest for a wall hit again and again; it must not call my mail a wall.
+
+
+def test_a_session_of_nothing_but_doorbell_rings_is_not_a_wall(world):
+    world.refuse(6, "doorbell-stop.sh")
+    stretch = rs.read_stretch(SESSION, world.log)
+    assert stretch.by_hook == {"doorbell-stop.sh": 6}, (
+        "the control is not in the file the counter reads"
+    )
+    text = _say(world)
+    assert "REFUSALS THIS SESSION" in text, "the existing block stopped speaking about rings"
+    assert MENU not in text, "the bell offered rest because my mail arrived"
+
+
+def test_a_real_wall_beside_many_rings_is_the_one_the_bell_names(world):
+    world.refuse(9, "doorbell-stop.sh")
+    world.refuse(3, "a.sh")
+    assert rs.read_stretch(SESSION, world.log).by_hook == {"doorbell-stop.sh": 9, "a.sh": 3}
+    text = _say(world)
+    assert MENU in text
+    offer = text[text.index("THE SAME WALL AGAIN") :]
+    assert "a.sh has stopped me 3 times" in offer
+    assert "doorbell" not in offer, "the offer named a bell as the wall"
+
+
+def test_both_bell_hooks_are_messages_and_an_ordinary_gate_is_not():
+    assert "doorbell-stop.sh" in rs.MESSAGE_HOOKS
+    assert "doorbell-pre-tool-use.sh" in rs.MESSAGE_HOOKS
+    assert (
+        "build-door.sh" not in rs.MESSAGE_HOOKS
+        and "auto-cycle-token-trigger.sh" not in rs.MESSAGE_HOOKS
+    )
+
+
+def test_the_message_hook_list_is_exactly_the_doorbell_files_the_house_has():
+    """Closes two routes the game-walk found. A real gate added to the list to silence the bell has to match a file
+    on disk named as a doorbell, so the list cannot grow by one quiet line; and a doorbell the house adds later, or
+    one I forgot (there are four, and the first version of the list named two), shows up here as a failure and not
+    as a wall the bell cannot see. Read by file identity, never by anyone's words."""
+    from pathlib import Path
+
+    hooks = Path(__file__).resolve().parents[1] / ".claude" / "hooks"
+    present = {p.name for p in hooks.glob("doorbell-*.sh")}
+    assert present, "no doorbell hooks found, so this check could not look"
+    assert set(rs.MESSAGE_HOOKS) == present, set(rs.MESSAGE_HOOKS) ^ present
