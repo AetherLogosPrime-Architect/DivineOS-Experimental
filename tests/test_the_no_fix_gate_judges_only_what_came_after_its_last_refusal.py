@@ -83,6 +83,26 @@ def test_repeating_the_sentence_after_a_refusal_is_refused_again(tmp_path):
     assert out is not None and out.refused, "saying it again is a new slip, not the old one"
 
 
+def test_my_own_text_quoting_the_marker_does_not_end_the_window(tmp_path):
+    # Aria's reading raised quoted markers. My own reply can quote the marker (this one does); only a
+    # user-type isMeta harness record may bound the window, so assistant text that quotes it must not.
+    quoting = _assistant("The gate said " + MARKER + " about this.", 3)
+    payload = _payload(tmp_path, [_his(), _assistant(SLIP, 1), quoting, _assistant(CLEAN, 2)])
+    out = no_fix_claim_surface(payload)
+    assert out is not None and out.refused, "my own quoting of the marker is not a refusal"
+
+
+def test_a_request_copy_record_carrying_the_marker_does_not_end_the_window(tmp_path):
+    blob = {
+        "type": "api-request-blob",
+        "isMeta": True,
+        "message": {"role": "user", "content": MARKER},
+    }
+    payload = _payload(tmp_path, [_his(), _assistant(SLIP, 1), blob, _assistant(CLEAN, 2)])
+    out = no_fix_claim_surface(payload)
+    assert out is not None and out.refused, "only a real user-type refusal record bounds the window"
+
+
 def test_a_refusal_from_a_different_gate_does_not_end_the_window(tmp_path):
     other = _user("BLOCKED by waiting_claim: something", isMeta=True, turnOrigin="system")
     payload = _payload(tmp_path, [_his(), _assistant(SLIP, 1), other, _assistant(CLEAN, 2)])

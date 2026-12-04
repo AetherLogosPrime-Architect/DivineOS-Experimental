@@ -993,8 +993,13 @@ def _last_assistant_blocks(payload: dict, since_refusal: str | None = None) -> l
                     break
                 if since_refusal:
                     msg = rec.get("message")
+                    # Real refusals are stamped type "user" with isMeta true (18 of 18 on the
+                    # 2026-12-04 transcript). Requiring both keeps a quoted marker in an echo of my
+                    # own reply, or in a copy of a request, from moving the bound (Aria's reading).
                     if (
-                        isinstance(msg, dict)
+                        rec.get("type") == "user"
+                        and rec.get("isMeta")
+                        and isinstance(msg, dict)
                         and msg.get("role") == "user"
                         and since_refusal in _text_of_content(msg.get("content"))
                     ):
