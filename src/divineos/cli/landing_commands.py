@@ -35,8 +35,10 @@ from divineos.core.landing_status import (
     HELD,
     NEVER_TOLD,
     NO_ANSWER,
+    NOT_CLEARED_BY_A_PERSON,
     READY,
     UNKNOWN,
+    blockers_before_her,
     classify_pile,
     letters_read_line,
     open_prs,
@@ -49,7 +51,7 @@ _ORDER = (READY, CONFIRMED, HELD, CHANGED, NO_ANSWER, NEVER_TOLD, UNKNOWN)
 _NEEDS_HER = (NEVER_TOLD, NO_ANSWER, CHANGED)
 # Not stations a person clears: the draft flag is the state being left, and the
 # merge station only restates whatever else is held.
-_NOT_HELD = ("7-draft", "9-merge")
+_NOT_HELD = NOT_CLEARED_BY_A_PERSON
 
 
 def _held_by_pr() -> dict[int, tuple[str, ...]] | None:
@@ -179,11 +181,23 @@ def register(cli: click.Group) -> None:
             )
 
         if show_request:
-            waiting = [
-                (int(pr["number"]), str(pr.get("title") or ""), str(pr.get("headRefOid") or ""))
-                for pr, status in rows
-                if status.label in _NEEDS_HER and pr.get("headRefOid")
-            ]
+            # She is the last stop (Dad, 2026-12-03): a fix reaches her only when nothing before
+            # her station is unproven. A fix the board does not list, or a board that could not
+            # be read, is held back too: could not look is not a pass.
+            waiting: list[tuple[int, str, str]] = []
+            held_back: list[tuple[int, tuple[str, ...]]] = []
+            for pr, status in rows:
+                if status.label not in _NEEDS_HER or not pr.get("headRefOid"):
+                    continue
+                number = int(pr["number"])
+                if held is None or number not in held:
+                    held_back.append((number, ("board",)))
+                    continue
+                before = blockers_before_her([(s, "") for s in held[number]]) or ()
+                if before:
+                    held_back.append((number, before))
+                    continue
+                waiting.append((number, str(pr.get("title") or ""), str(pr.get("headRefOid"))))
             from divineos.core.sibling_audit_rounds import this_seat
 
             # A letter to her signed by the wrong seat is worse than no letter (she answers
@@ -198,7 +212,23 @@ def register(cli: click.Group) -> None:
                 raise SystemExit(2)
             text = render_request(waiting, signed_by=(seat or "").title())
             click.echo("")
-            click.echo(text or "(nothing needs her confirm right now)")
+            if text:
+                click.echo(text)
+            elif held_back:
+                click.echo(
+                    "(nothing needs her confirm right now: every fix waiting on her is held back "
+                    "by an earlier station)"
+                )
+            else:
+                click.echo("(nothing needs her confirm right now)")
+            if held_back:
+                click.secho(
+                    "\nheld back from her, because she is the last stop and these stations come "
+                    "before hers:",
+                    bold=True,
+                )
+                for number, stations in held_back:
+                    click.echo(f"  #{number:<4} {', '.join(stations)}")
 
     @landing_cmd.command("homework")
     @click.argument("pr", type=int)
@@ -251,6 +281,26 @@ def register(cli: click.Group) -> None:
             facts = _pr_facts(pr)
             branch, head = str(facts["headRefName"]), str(facts["headRefOid"])
             title = str(facts.get("title") or "")
+            # She is the last stop (Dad, 2026-12-03): nothing is filed with her while a station
+            # before hers is unproven, and a board that cannot be read is not a pass.
+            unproven = _held_stations(pr)
+            before = blockers_before_her(unproven)
+            if before is None:
+                raise ClerkRefused(
+                    "the readiness board could not be read, so the stations before hers are "
+                    "unknown. That is not 'nothing missing'."
+                )
+            if before:
+                shown = "; ".join(
+                    f"{station}: {detail}"
+                    for station, detail in unproven or []
+                    if station in before
+                )
+                raise ClerkRefused(
+                    f"she is the last stop and these stations before hers are unproven: {shown}. "
+                    "Clear them first (divineos landing homework "
+                    f"{pr}), then file."
+                )
             if round_id is None and andrew_said is not None:
                 raise ClerkRefused(
                     "his words wait for the second step: file her confirm first, then give "

@@ -51,6 +51,29 @@ _HOLD_PR = re.compile(r"#(\d+)\s+at\s+([0-9a-fA-F]{7,40})")
 _FILE_DATE = re.compile(r"-(\d{4})-(\d{2})-(\d{2})-")
 _MIN_SHA = 7
 
+# Her station, and the two that no person clears (7-draft is the state being left, 9-merge only
+# restates what else is held). Everything else is a station that comes before she is asked.
+HER_STATION = "8-audit"
+NOT_CLEARED_BY_A_PERSON = ("7-draft", "9-merge")
+
+
+def blockers_before_her(unproven: Iterable[tuple[str, str]] | None) -> tuple[str, ...] | None:
+    """The stations still unproven that come before hers, or None when the board was not read.
+
+    Dad, 2026-12-03: she is the last step, not a middle one, so a fix reaches her only once
+    everything before her is done. ``unproven`` is every station the board does not hold as
+    satisfied, with its detail, so a station the board could not check arrives here as held and
+    blocks: could not look is not a pass. None means the whole board was unreadable, which the
+    caller must treat as a refusal, never as an empty list.
+    """
+    if unproven is None:
+        return None
+    return tuple(
+        station
+        for station, _detail in unproven
+        if station != HER_STATION and station not in NOT_CLEARED_BY_A_PERSON
+    )
+
 
 @dataclass(frozen=True)
 class Status:

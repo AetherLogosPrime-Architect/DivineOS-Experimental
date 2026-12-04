@@ -20,7 +20,8 @@ _PR = {"number": 901, "headRefName": "aria/x", "headRefOid": _HEAD, "title": "A 
 
 def _run(monkeypatch, seat):
     monkeypatch.setattr(landing_commands, "open_prs", lambda: [dict(_PR)])
-    monkeypatch.setattr(landing_commands, "_held_by_pr", lambda: {901: ("2-council",)})
+    # Only her own station is held, so nothing stands before her and the letter is written.
+    monkeypatch.setattr(landing_commands, "_held_by_pr", lambda: {901: ("8-audit",)})
     monkeypatch.setattr(landing_commands, "read_letters", lambda: {})
     monkeypatch.setattr(sibling_audit_rounds, "this_seat", lambda: seat)
     group = click.Group()
