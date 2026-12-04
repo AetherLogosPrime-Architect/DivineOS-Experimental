@@ -72,7 +72,11 @@ def _held_by_pr() -> dict[int, tuple[str, ...]] | None:
 
 
 def _held_stations(pr: int) -> list[tuple[str, str]] | None:
-    """(station, detail) for every unproven station of one request, or None."""
+    """(station, detail) for every unproven station of one request.
+
+    None means the whole board could not be read. A readable board that does not list this request
+    refuses in its own words, because "unreadable" and "not listed" are different problems.
+    """
     from divineos.cli.build_flow_commands import collect
     from divineos.core.build_flow import Status as FlowStatus
 
@@ -81,7 +85,10 @@ def _held_stations(pr: int) -> list[tuple[str, str]] | None:
         return None
     mine = next((s for s in statuses if s.number == pr), None)
     if mine is None:
-        return None
+        raise ClerkRefused(
+            f"request #{pr} is not on the readiness board, so its stations are unknown. "
+            "That is not 'nothing missing'."
+        )
     return [(r.station, r.detail) for r in mine.stations if r.status is not FlowStatus.SATISFIED]
 
 
@@ -185,17 +192,21 @@ def register(cli: click.Group) -> None:
             # her station is unproven. A fix the board does not list, or a board that could not
             # be read, is held back too: could not look is not a pass.
             waiting: list[tuple[int, str, str]] = []
-            held_back: list[tuple[int, tuple[str, ...]]] = []
+            held_back: list[tuple[int, str]] = []
             for pr, status in rows:
                 if status.label not in _NEEDS_HER or not pr.get("headRefOid"):
                     continue
                 number = int(pr["number"])
-                if held is None or number not in held:
-                    held_back.append((number, ("board",)))
+                if held is None:
+                    # One line below says so once; a placeholder per request would read as a station.
+                    held_back.append((number, ""))
+                    continue
+                if number not in held:
+                    held_back.append((number, "not on the board"))
                     continue
                 before = blockers_before_her([(s, "") for s in held[number]]) or ()
                 if before:
-                    held_back.append((number, before))
+                    held_back.append((number, ", ".join(before)))
                     continue
                 waiting.append((number, str(pr.get("title") or ""), str(pr.get("headRefOid"))))
             from divineos.core.sibling_audit_rounds import this_seat
@@ -223,12 +234,18 @@ def register(cli: click.Group) -> None:
                 click.echo("(nothing needs her confirm right now)")
             if held_back:
                 click.secho(
-                    "\nheld back from her, because she is the last stop and these stations come "
+                    "\nheld back from her, because she is the last stop and nothing may stand "
                     "before hers:",
                     bold=True,
                 )
-                for number, stations in held_back:
-                    click.echo(f"  #{number:<4} {', '.join(stations)}")
+                if held is None:
+                    click.echo(
+                        "  the readiness board could not be read, so none of these can be sent. "
+                        "That is not 'nothing waiting'."
+                    )
+                for number, why in held_back:
+                    if why:
+                        click.echo(f"  #{number:<4} {why}")
 
     @landing_cmd.command("homework")
     @click.argument("pr", type=int)

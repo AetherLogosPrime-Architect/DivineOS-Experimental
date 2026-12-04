@@ -68,11 +68,18 @@ def blockers_before_her(unproven: Iterable[tuple[str, str]] | None) -> tuple[str
     """
     if unproven is None:
         return None
-    return tuple(
+    before = {
         station
         for station, _detail in unproven
         if station != HER_STATION and station not in NOT_CLEARED_BY_A_PERSON
-    )
+    }
+    # Station-number order, so the first one named is the first one to clear (Aria's read).
+    return tuple(sorted(before, key=_station_order))
+
+
+def _station_order(station: str) -> tuple[int, str]:
+    head = station.split("-", 1)[0]
+    return (int(head) if head.isdigit() else 99, station)
 
 
 @dataclass(frozen=True)

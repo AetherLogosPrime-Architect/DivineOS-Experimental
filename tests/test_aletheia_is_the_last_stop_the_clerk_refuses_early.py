@@ -163,3 +163,37 @@ def test_positive_control_filing_gets_past_the_station_check_when_only_hers_is_h
     # which proves the station check was passed and the door is not simply always shut.
     assert "no letter of hers names the live head" in out.output
     assert "before hers" not in out.output
+
+
+# --- Aria's cold read, 2026-12-03 evening -----------------------------------------------------
+
+
+def test_the_stations_come_back_in_the_order_to_clear_them():
+    held = [("6-more-council", ""), ("2-council", ""), ("5-test", ""), ("4-aria", "")]
+    assert blockers_before_her(held) == ("2-council", "4-aria", "5-test", "6-more-council")
+
+
+def test_an_unreadable_board_is_said_once_and_never_printed_as_a_station(monkeypatch):
+    out = _request(monkeypatch, None, [_pr(901), _pr(902)])
+    assert "#901  board" not in out.output
+    assert "#902  board" not in out.output
+    assert "could not be read" in out.output
+
+
+def test_a_request_the_board_does_not_list_says_not_on_the_board(monkeypatch):
+    out = _request(monkeypatch, {902: ("8-audit",)}, [_pr(901), _pr(902)])
+    held_section = out.output.split("held back from her", 1)[1]
+    assert "#901" in held_section
+    assert "not on the board" in held_section
+
+
+def test_filing_says_not_on_the_board_when_the_board_is_readable_without_it(monkeypatch):
+    from divineos.cli import build_flow_commands
+
+    monkeypatch.setattr(build_flow_commands, "collect", lambda: ([], "", []))
+    try:
+        landing_commands._held_stations(901)
+    except landing_commands.ClerkRefused as exc:
+        assert "not on the readiness board" in str(exc)
+    else:
+        raise AssertionError("a request the board does not list must refuse in its own words")
