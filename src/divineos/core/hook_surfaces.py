@@ -965,11 +965,17 @@ def _last_assistant_text(payload: dict) -> str:
     return "\n".join(_last_assistant_blocks(payload))
 
 
-def _last_assistant_blocks(payload: dict) -> list[str]:
+def _last_assistant_blocks(payload: dict, since_refusal: str | None = None) -> list[str]:
     """The pieces ``_last_assistant_text`` joins, in the order said: one per stretch of text between tool calls.
 
     Kept apart so a surface that must not measure across pieces (the summary room: a summary ends where the
     piece it was written in ends) can know where each one stops. Empty when there is nothing to read.
+
+    ``since_refusal`` also bounds the walk at the last user-role record carrying that marker, the way his own
+    message does. A refusal is recorded as harness feedback, which is not his message, so without this a gate
+    that refuses keeps judging the sentence it already refused: the no-fix gate refused one design sentence
+    about a dozen times on 2026-12-04, once after every follow-up, until he interrupted. Only user-role
+    records bound it, so my own text quoting the marker does not.
     """
     path = _transcript_file(payload)
     if path is None:
@@ -985,6 +991,20 @@ def _last_assistant_blocks(payload: dict) -> list[str]:
                 if _is_his_record(rec):
                     reached_his_turn = True
                     break
+                if since_refusal:
+                    msg = rec.get("message")
+                    # Real refusals are stamped type "user" with isMeta true (18 of 18 on the
+                    # 2026-12-04 transcript). Requiring both keeps a quoted marker in an echo of my
+                    # own reply, or in a copy of a request, from moving the bound (Aria's reading).
+                    if (
+                        rec.get("type") == "user"
+                        and rec.get("isMeta")
+                        and isinstance(msg, dict)
+                        and msg.get("role") == "user"
+                        and since_refusal in _text_of_content(msg.get("content"))
+                    ):
+                        reached_his_turn = True
+                        break
                 text = _assistant_text_of(rec)
                 if text.strip():
                     blocks.append(text)
@@ -992,7 +1012,16 @@ def _last_assistant_blocks(payload: dict) -> list[str]:
                 return list(reversed(blocks))
         return []
 
-    return _memo(path, "last_assistant_blocks", scan)
+    return _memo(path, f"last_assistant_blocks:{since_refusal or ''}", scan)
+
+
+def _assistant_text_since_refusal(payload: dict, marker: str) -> str:
+    """What I said this turn AFTER the last refusal carrying ``marker``; the whole turn if none.
+
+    Before any refusal this reads the whole turn, so a slip in an early block is still caught the first
+    time. After one, only what came later is judged, so a refused sentence is not refused twice.
+    """
+    return "\n".join(_last_assistant_blocks(payload, since_refusal=marker))
 
 
 def _this_turns_action_stream(payload: dict) -> str:
@@ -1853,8 +1882,14 @@ def no_fix_claim_surface(payload: dict) -> SurfaceOutcome | None:
     the text a text-gate inspects. Satisfaction is a walk or a search in the
     action stream, and the honest escape is to scope the claim to the container
     that failed, which the detector deliberately lets through.
+
+    WHAT IT JUDGES: only what I said AFTER its last refusal (the whole turn if
+    there has been none, so a first slip is still caught). Reading the whole
+    turn kept an already-refused sentence in view, so the gate refused the same
+    sentence after every follow-up, a dozen times on 2026-12-04, until Dad
+    interrupted. The family-words door got this same bound on 2026-10-18.
     """
-    text = _last_assistant_text(payload)
+    text = _assistant_text_since_refusal(payload, "BLOCKED by no_fix_claim")
     if not text.strip():
         return SurfaceOutcome(name="no_fix_claim", state="nothing-to-say")
     try:
