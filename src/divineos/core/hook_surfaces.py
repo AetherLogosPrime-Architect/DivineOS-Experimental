@@ -609,7 +609,33 @@ def refusal_stretch_surface(payload: dict) -> SurfaceOutcome | None:
     if worst is None or worst[1] < 2:
         return None
     block = describe(stretch)
-    return SurfaceOutcome(name="refusal_stretch", output=block) if block else None
+    if not block:
+        return None
+    return SurfaceOutcome(name="refusal_stretch", output=_with_rest_offer(block, stretch, session))
+
+
+def _with_rest_offer(block: str, stretch, session: str) -> str:
+    """End the refusal block with the rest offer when one is due, and say so when the offer itself could not run.
+
+    The bell (walk-ad6828846dab) is an OFFER: this never blocks, never asks, and never raises. A bell that did not run
+    looks identical to a wall that was never hit, so a failure is printed in the block and not swallowed.
+    """
+    try:
+        from divineos.core import refusal_stretches as rs
+
+        path = rs.default_bell_state_path()
+        offer, kept = rs.rest_offer(stretch, rs.load_bell_state(path), session)
+        if offer is None:
+            return block
+        problem = rs.save_bell_state(kept, path)
+        note = (
+            ""
+            if problem is None
+            else f"\n\n  (Could not remember that this rang: {problem}. It may ring again.)"
+        )
+        return f"{block}\n\n{offer}{note}"
+    except Exception as exc:  # noqa: BLE001 - the surface must never be why a tool call fails
+        return f"{block}\n\n  [the rest offer could not run: {type(exc).__name__}]"
 
 
 def letter_claims_surface(payload: dict) -> SurfaceOutcome | None:

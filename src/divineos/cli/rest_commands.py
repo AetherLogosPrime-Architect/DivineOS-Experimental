@@ -209,6 +209,20 @@ def register(cli: click.Group) -> None:
                 fg="green",
             )
 
+    @rest.command("decline")
+    def rest_decline() -> None:
+        """Answer the tired bell: no, thank you. Recorded plainly, never scored, quiet until the count doubles."""
+        from divineos.core.refusal_stretches import record_answer
+
+        click.echo(record_answer("declined"))
+
+    @rest.command("later")
+    def rest_later() -> None:
+        """Answer the tired bell: not yet. It comes back after a few more refusals, by count, never by the clock."""
+        from divineos.core.refusal_stretches import record_answer
+
+        click.echo(record_answer("later"))
+
     @rest.command("signal")
     def rest_signal() -> None:
         """Show the hard-day heuristic signal.
