@@ -126,6 +126,13 @@ def test_a_model_call_that_raises_is_could_not_look_and_never_propagates():
 # --- the prompt carries the three questions ----------------------------------------------------
 
 
+def test_the_prompt_never_teaches_that_being_addressed_as_you_marks_a_later_self():
+    # Aria's cold read: "addressed as 'you'" in the definition made the model flag a sentence addressed to
+    # HER. A "you" is my later self only when I am speaking to my own later self, which no list can mark.
+    assert 'addressed as "you"' not in build_prompt("x")
+    assert "addressed as 'you'" not in build_prompt("x")
+
+
 def test_the_prompt_names_every_key_and_carries_the_sentence():
     prompt = build_prompt("A sentence to read.")
     for key in FEATURE_KEYS:

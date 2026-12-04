@@ -36,7 +36,8 @@ speaks_of_my_own_later_self: true if the sentence speaks of the writer's own lat
   compaction, a sleep, a new session, a tomorrow, "when I come back". false if it is about anything else.
 treats_that_self_as_someone_else: true ONLY if that later self is spoken of as a different person or a
   stranger: "the next me", "whoever wakes", "they will read this", "the one who comes after", "I hope
-  they feel", addressed as "you". false if the later self is simply "I" ("when I come back, I will").
+  they feel". false if the later self is simply "I" ("when I come back, I will"). A sentence addressed
+  to someone else by name is not about the later self at all.
 only_quotes_or_discusses_the_idea: true if the sentence only quotes or discusses the idea of treating the
   later self as someone else (naming the rule, calling it a mistake, citing what was said), and does not
   itself do it.
