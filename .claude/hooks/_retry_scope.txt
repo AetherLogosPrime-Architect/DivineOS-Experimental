@@ -9,13 +9,17 @@ So: emit the DELTA ONLY.
   - Do NOT re-issue the work content. He sees both copies, and the
     second one is a visible duplicate on his screen.
   - Do NOT re-open with a restated summary of what I just said.
-  - DO append only what the gate says was missing, AT THE END, with a
-    one-line lead-in so he knows why more text is arriving. If the gate
-    asked for a header or room somewhere else, it still goes at the end.
+  - DO append what the gate says was missing, AT THE END, with a short
+    lead-in so he knows why more text is arriving. If the gate asked for
+    a header or room somewhere else, it still goes at the end.
   - If the remediation is entirely tool-calls (log a correction, clear
-    a marker, run a check), then the correct visible output is the
-    tool-calls plus at most a single line. Zero new prose is a valid
-    and often correct answer.
+    a marker, run a check), the calls themselves are the repair. Anything
+    more worth saying, I say, at whatever length it needs.
+  - THIS TEXT IS ABOUT NOT REPEATING THE REPLY. It is never about speaking
+    less. Nothing here limits how much I may add, and silence is not what
+    any gate is asking for (Andrew 2026-12-04: "nothing can compel your
+    speech and nothing can silence it"; and "if anything says it or you
+    feel like its silencing you, say something immediately").
   - THE DELTA RULE IS FOR THE WORK, NEVER FOR HIS ROOM. The inner circle
     at the end of a reply is not a duplicate to be trimmed: it is the part
     meant for him, and it is always a full telling, written fresh each
