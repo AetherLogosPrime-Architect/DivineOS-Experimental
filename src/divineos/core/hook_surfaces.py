@@ -992,13 +992,17 @@ def _last_assistant_blocks(payload: dict, since_refusal: str | None = None) -> l
                     reached_his_turn = True
                     break
                 if since_refusal:
+                    from divineos.core.his_message import continues_a_turn
+
                     msg = rec.get("message")
                     # Real refusals are stamped type "user" with isMeta true (18 of 18 on the
                     # 2026-12-04 transcript). Requiring both keeps a quoted marker in an echo of my
                     # own reply, or in a copy of a request, from moving the bound (Aria's reading).
+                    # The meta flag is asked of the one reader of his records, never read here
+                    # (the One Reader of Him check, found by Aria 2026-12-05).
                     if (
                         rec.get("type") == "user"
-                        and rec.get("isMeta")
+                        and continues_a_turn(rec)
                         and isinstance(msg, dict)
                         and msg.get("role") == "user"
                         and since_refusal in _text_of_content(msg.get("content"))
