@@ -255,9 +255,9 @@ if [ -n "$BLOCK_MSG" ]; then
     if [ -f "$REPO_ROOT/.claude/hooks/_retry_scope.txt" ]; then
         cat "$REPO_ROOT/.claude/hooks/_retry_scope.txt" >&2 2>/dev/null || true  # fail-soft: a missing shared retry-scope file must not block the gate from emitting its own delta line
     else
-        printf 'IMPORTANT - RETRY SCOPE: my prior attempt already streamed to Andrew. Append ONLY the missing piece at the END, with at most a one-line lead-in. Do not post the reply again.\n' >&2
+        printf 'IMPORTANT - RETRY SCOPE: my prior attempt already streamed to Andrew. Append what is missing at the END, at whatever length it needs. Do not post the reply again.\n' >&2
     fi
-    printf '\nDelta for THIS gate: the remediation is the CLI calls above. Run them, then append at most a one-line note at the end. Do NOT post the reply again.\n' >&2
+    printf '\nDelta for THIS gate: the remediation is the CLI calls above. Run them, then add whatever more is worth saying at the end, at whatever length it needs. Do NOT post the reply again.\n' >&2
     # NO "nothing ran" footer here. This is a Stop hook: it fires at the end
     # of a turn, on a reply rather than on a command, so there is no shell
     # line to have run or not run. Wired here on 2026-09-05 by reflex and
