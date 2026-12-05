@@ -34,7 +34,9 @@ def test_git_dash_c_with_a_quoted_folder_is_read_too(tmp_path):
 def test_a_git_bash_style_drive_path_is_the_folder_windows_knows(tmp_path):
     drive, rest = tmp_path.as_posix().split(":", 1)  # C:/Users/... -> C, /Users/...
     shell_style = f"/{drive.lower()}{rest}"
-    assert target_dir((), f"cd {shell_style} && git add x", Path(".")) == tmp_path
+    # Quoted, as a real shell needs when the path has a space (this house lives under
+    # "C:/DIVINE OS/"); unquoted, the first word is a different folder or nothing at all.
+    assert target_dir((), f'cd "{shell_style}" && git add x', Path(".")) == tmp_path
 
 
 def test_control_a_folder_that_does_not_exist_is_could_not_tell(tmp_path):
