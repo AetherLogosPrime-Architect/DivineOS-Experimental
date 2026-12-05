@@ -64,6 +64,18 @@ def test_the_fallback_keeps_the_ban_and_names_no_cap():
     assert "whatever length it needs" in RETRY_SCOPE_FALLBACK
 
 
+def test_the_arrival_note_while_waiting_does_not_teach_a_one_line_announcement():
+    # Aria found this fourth place (letter, 2026-12-04): the note printed when something arrives
+    # while I wait on Dad told me to announce I was waiting and NOT to open what arrived. That made
+    # the one-line "another letter came, I have not opened it" replies, contradicts his rule to read
+    # a letter the moment it comes, and is the waiting-announcement he ruled out on 2026-11-14.
+    body = _read(ROOT / ".claude" / "hooks" / "question_hold.py")
+    assert "I do not open it or act on it" not in body
+    assert "that I am waiting for" not in body
+    assert "I read it at once" in body
+    assert "Waiting is shown by" in body
+
+
 def test_the_correction_gate_keeps_its_own_ban_beside_the_freedom():
     body = _read(CORRECTION_GATE)
     assert "Do NOT post the reply again" in body
