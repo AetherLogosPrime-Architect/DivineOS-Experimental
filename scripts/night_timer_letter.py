@@ -141,7 +141,8 @@ there already"). What this asks of you, {seat}: finish what is in hand and start
    it"), in the letters folder, named `the-night-letter-to-andrew-{day}.md`. You add to it and never
    rewrite it, and there is one way in: write your section's words in a file of their own, then run
    `divineos night-letter add --from-file <that file>`, never with the Write or Edit tool on the
-   letter itself (the house refuses those). The command makes the letter and its title if it is not
+   letter itself (the house refuses those), and never with a shell redirect onto it either (the
+   house cannot see that one, and it can replace the other seat's part just the same). The command makes the letter and its title if it is not
    there yet, puts your words under `## From {seat}` at the end, and cannot change the other seat's
    part; it prints the sections now in the letter so you can see theirs is still there. The date is
    the one on the clock when you write; the night runs midnight to six, so every slot names the same

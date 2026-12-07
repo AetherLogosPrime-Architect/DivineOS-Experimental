@@ -84,6 +84,9 @@ def register(cli: click.Group) -> None:
                 err=True,
             )
             sys.exit(2)
+        except night_letter.CannotHardLink as exc:
+            click.secho(f"{exc}\nNothing was added.", fg="red", err=True)
+            sys.exit(2)
         except night_letter.NoSuchLetter as exc:
             click.secho(f"{exc}. Nothing was added.", fg="red", err=True)
             sys.exit(2)

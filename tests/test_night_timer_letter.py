@@ -84,6 +84,8 @@ def test_the_note_asks_for_the_night_letter_and_the_morning_picture_before_he_wa
         assert "divineos night-letter add --from-file" in flat, seat
         assert "create it; then ADD" not in flat, seat
         assert "never with the Write or Edit tool" in flat, seat
+        # Aria's cold read: the guard cannot see a shell redirect, so the note has to say it.
+        assert "never with a shell redirect onto it either" in flat, seat
         # Two wake-ups can land in the half hour; the second must find the first one's work done.
         assert "already in today's night" in text, seat
         assert "NOT a report" in text and "questions" in text, seat

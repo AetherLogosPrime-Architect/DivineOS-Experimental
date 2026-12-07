@@ -85,6 +85,19 @@ def test_a_section_starts_on_its_own_line_when_the_last_writer_left_no_newline(t
     assert "no newline here\n\n## From aether\n" in second.path.read_text(encoding="utf-8")
 
 
+def test_a_folder_that_cannot_hard_link_says_so_and_creates_nothing(tmp_path, monkeypatch):
+    # Aria's cold read: a link failure that is not "already exists" must name its cause at
+    # five in the morning, and there is no fallback, since any other create can replace.
+    def refuse(src, dst):
+        raise OSError("links are not supported here")
+
+    monkeypatch.setattr(nl.os, "link", refuse)
+    with pytest.raises(nl.CannotHardLink, match="cannot hard-link"):
+        _add(tmp_path, "aether", "Mine.")
+    assert not (tmp_path / nl.letter_name(DAY)).exists()
+    assert not list(tmp_path.glob(".*.new")), "the scratch file was left behind"
+
+
 def test_another_day_may_be_added_to_but_never_created(tmp_path):
     other = date(2026, 12, 6)
     with pytest.raises(nl.NoSuchLetter):

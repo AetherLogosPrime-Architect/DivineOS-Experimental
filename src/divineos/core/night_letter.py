@@ -52,6 +52,10 @@ class NoSuchLetter(FileNotFoundError):
     """A letter for another day was named and it does not exist; only today's may be created."""
 
 
+class CannotHardLink(OSError):
+    """The letters folder cannot hard-link, so the letter could not be created safely."""
+
+
 class EarlierBytesChanged(RuntimeError):
     """After my own append the letter no longer began with what it held before. Never expected."""
 
@@ -161,6 +165,14 @@ def _ensure_titled(letter: Path, day: date) -> bool:
         return True
     except FileExistsError:
         return False
+    except OSError as exc:
+        # Loud, and no fallback: any other way of creating the letter can replace one.
+        raise CannotHardLink(
+            f"this folder cannot hard-link, so the night letter was not created: {letter.parent} "
+            f"({type(exc).__name__}: {exc}). The title is put in place with a hard link because "
+            "that is the one way a file can appear without replacing another; it needs the "
+            "letters folder on one NTFS (or POSIX) volume."
+        ) from exc
     finally:
         scratch.unlink(missing_ok=True)
 
