@@ -138,6 +138,21 @@ _A_FEELING_FRONTED = re.compile(
     re.IGNORECASE,
 )
 
+#: A progressive inside a recurrence clause says what I am like, not a step I am putting off: "I'm most clearly
+#: here when I'm making something" was held as a stall on a real transcript (2026-12-07, Aletheia's case). Only the
+#: clause itself is cut ("when I'm making"), never the rest of the sentence, so a real step beside it is still read:
+#: "While I'm writing the letter, I'm running the tests" is still held for the second half. A list of wordings,
+#: not coverage; a habit worded another way is held until it becomes a row and a test.
+_A_HABIT_NOT_A_STEP = re.compile(
+    r"\b(?:when|whenever|while|every\s+time|each\s+time)\s+I(?:'m| am)\s+(?:now\s+)?\w+ing\b",
+    re.IGNORECASE,
+)
+
+#: A phrase held up inside quotation marks is mentioned, not done: I quoted the wording I was changing ("I'm making")
+#: and the guard held that sentence for it (found by the before-and-after run on a real transcript, 2026-12-07).
+#: Short spans only, so a long quoted passage is not mistaken for a mention.
+_A_QUOTED_PHRASE = re.compile(r'"[^"\n]{1,80}"|“[^”\n]{1,80}”')
+
 _BARE_SECOND_VERB = re.compile(
     r"^((?:\s+\w+){0,4}?\s*,?\s*(?:and|then)\s+)(?!I\b)(?=\w)", re.IGNORECASE
 )
@@ -162,8 +177,20 @@ _CLOSING_CHARS = 700
 
 
 def _closing(text: str) -> str:
-    """The end of the reply, where a stated next step would sit."""
-    return text.strip()[-_CLOSING_CHARS:]
+    """The end of the reply, where a stated next step would sit.
+
+    The window is the last ``_CLOSING_CHARS`` characters, widened back to the start of the sentence the cut
+    falls in. A raw slice began in the middle of a word ("it's" became "s like"), so the first "sentence" was a
+    fragment: its quote was broken and it lost the opening words an exemption needs (2026-12-07, found on a
+    real transcript). Only the one straddling sentence is added; earlier ones stay out."""
+    text = text.strip()
+    cut = len(text) - _CLOSING_CHARS
+    if cut <= 0:
+        return text
+    start = 0
+    for boundary in re.finditer(r"[.!?]\s+", text[: cut + 1]):
+        start = boundary.end()
+    return text[start:]
 
 
 def stated_next_step(text: str) -> tuple[str, str] | None:
@@ -178,7 +205,11 @@ def stated_next_step(text: str) -> tuple[str, str] | None:
         if _ALREADY_SCHEDULED.search(sentence) or _A_REASON_NOT_A_STEP.search(sentence):
             continue
         # A feeling or an attention is not a step: take it out, then read what is left (see the pattern).
-        sentence_to_read = _without_feelings(sentence)
+        # A recurrence clause ("when I'm making ...") is a habit, not a step: cut it out the same way.
+        sentence_to_read = _without_feelings(_A_HABIT_NOT_A_STEP.sub(" ", sentence))
+        # What I only MENTION in quotation marks is blanked for the promise shapes (same length, so positions
+        # still line up), but not for his markers: Say "go" and I'll ... is an invitation to him, quotes and all.
+        spoken = _A_QUOTED_PHRASE.sub(lambda quoted: " " * len(quoted.group()), sentence_to_read)
         markers = [
             marker
             for marker in (
@@ -188,7 +219,7 @@ def stated_next_step(text: str) -> tuple[str, str] | None:
             if marker is not None
         ]
         for name, pattern, _example in PROMISE_SHAPES:
-            found = pattern.search(sentence_to_read)
+            found = pattern.search(spoken)
             if not found:
                 continue
             # A marker of his (an invitation like "tell me", or a condition like "once you") excuses a step that is
