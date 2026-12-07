@@ -1,0 +1,262 @@
+"""The shared night letter to Dad is added to, never written whole.
+
+Why: on 2026-12-07 one seat created the letter in the seconds between the other seat's look and
+its write, and the write replaced it; the fifth time since early November, both ways round. The
+look and the write are two moments, so no amount of care between them closes the gap.
+
+The one property kept here: the letter at any later time begins with the letter at any earlier
+time. It holds by construction, with no lock:
+
+* the title is written to a temporary file and hard-linked to the real name, which fails if the
+  name exists, so the letter appears already titled or not at all;
+* each section is ONE write on a descriptor opened in append mode.
+
+There is no code path here that opens an existing letter for writing from its start.
+
+What this cannot see: a shell redirect or another program that opens the file itself. For that
+there is an append-only record beside the letter (length and hash after each add); the next add
+checks the letter still begins with those bytes and says so when it does not.
+
+Design: docs/drafts/the_night_letter_is_added_to_never_written_whole_draft_2026-12-07.md
+(walk-c9f25543d6c2).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+TITLE = (
+    "# The night letter to Dad, {day} (midnight to six)\n\n"
+    "Each of us writes our own part below and never rewrites the other's.\n"
+)
+
+_NAME_RE = re.compile(r"^the-night-letter-to-andrew-\d{4}-\d{2}-\d{2}\.md$")
+_HEADING_RE = re.compile(r"(?m)^## From .+$")
+
+COMMAND = "divineos night-letter add --from-file <a file holding your section>"
+
+
+class NothingToAdd(ValueError):
+    """The section was empty, so nothing was written."""
+
+
+class NoSuchLetter(FileNotFoundError):
+    """A letter for another day was named and it does not exist; only today's may be created."""
+
+
+class EarlierBytesChanged(RuntimeError):
+    """After my own append the letter no longer began with what it held before. Never expected."""
+
+
+@dataclass
+class AddResult:
+    path: Path
+    heading: str
+    created: bool
+    bytes_before: int
+    bytes_after: int
+    headings: list[str] = field(default_factory=list)
+    alarm: str | None = None
+
+
+def letter_name(day: date) -> str:
+    return f"the-night-letter-to-andrew-{day.isoformat()}.md"
+
+
+def is_night_letter_path(path: str) -> bool:
+    """True when the file NAME is a night letter's, wherever it lives. A fact about a path."""
+    if not path:
+        return False
+    return bool(_NAME_RE.match(re.split(r"[\\/]", path)[-1]))
+
+
+def guard_reason(tool_name: str, tool_input: dict) -> str | None:
+    """The refusal text when Write or Edit is aimed at a night letter, else None."""
+    # Every tool that changes a file by its path. Read is never refused.
+    if tool_name not in ("Write", "Edit", "MultiEdit"):
+        return None
+    target = str((tool_input or {}).get("file_path") or "")
+    if not is_night_letter_path(target):
+        return None
+    return (
+        "THE NIGHT LETTER IS ADDED TO, NEVER WRITTEN.\n\n"
+        f"{target}\n\n"
+        "Both seats write into this one letter, and a Write or an Edit can replace the other "
+        "seat's part (it has, five times, the last on 2026-12-07). Put your section in a file "
+        "of its own and run:\n\n"
+        f"    {COMMAND}\n\n"
+        "It adds your section to the end and cannot change what is already there. A correction "
+        "to your own section is a later section saying what was wrong."
+    )
+
+
+def _record_path(letter: Path) -> Path:
+    return letter.with_name(letter.name + ".adds.jsonl")
+
+
+def _open_for_append(path: Path) -> int:
+    """A descriptor whose every write goes on the end as ONE step, whoever else is writing.
+
+    On Windows the C runtime's append mode is "seek to the end, then write", two steps, and two
+    writers can land on the same spot: the race test lost a section that way on 2026-12-07. A
+    handle opened with only the append-data right is different: the system itself puts each write
+    at the end. Elsewhere O_APPEND already means that."""
+    if os.name != "nt":
+        return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    file_append_data = 0x0004
+    share_read_write_delete = 0x1 | 0x2 | 0x4
+    open_always = 4
+    create_file = ctypes.WinDLL("kernel32", use_last_error=True).CreateFileW
+    create_file.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    create_file.restype = wintypes.HANDLE
+    handle = create_file(
+        str(path), file_append_data, share_read_write_delete, None, open_always, 0x80, None
+    )
+    if handle in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return msvcrt.open_osfhandle(handle, os.O_BINARY)
+
+
+def _append_once(path: Path, data: bytes) -> None:
+    """One write, placed at the end by the system itself."""
+    fd = _open_for_append(path)
+    try:
+        written = os.write(fd, data)
+        if written != len(data):
+            raise OSError(f"short write to {path}: {written} of {len(data)} bytes")
+    finally:
+        os.close(fd)
+
+
+def _ensure_titled(letter: Path, day: date) -> bool:
+    """Make the letter appear with its title already inside, or leave the existing one alone.
+
+    Returns True when this call created it."""
+    if letter.exists():
+        return False
+    scratch = letter.with_name(f".{letter.name}.{uuid.uuid4().hex}.new")
+    scratch.write_bytes(TITLE.format(day=day.isoformat()).encode("utf-8"))
+    try:
+        os.link(scratch, letter)  # fails if the name exists: never replaces
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
+def _last_record(letter: Path) -> dict | None:
+    record = _record_path(letter)
+    try:
+        lines = [ln for ln in record.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            return dict(json.loads(line))
+        except ValueError:
+            continue
+    return None
+
+
+def _changed_since_last_add(letter: Path, now_bytes: bytes) -> str | None:
+    """Words for the alarm when the letter no longer begins with what the last add left."""
+    last = _last_record(letter)
+    if last is None:
+        return None
+    length = int(last.get("length", 0))
+    if len(now_bytes) >= length and hashlib.sha256(now_bytes[:length]).hexdigest() == last.get(
+        "sha256"
+    ):
+        return None
+    return (
+        f"THE LETTER WAS CHANGED BETWEEN ADDS. After the last add (by {last.get('seat')}, at "
+        f"{last.get('at')}) it held {length} bytes; it no longer begins with them. Something "
+        "other than this command wrote to it. Your section has been added to what is there now; "
+        f"tell {last.get('seat')} so their part can be put back."
+    )
+
+
+def add_section(
+    folder: Path,
+    seat: str,
+    text: str,
+    *,
+    day: date,
+    now: datetime,
+    create: bool = True,
+) -> AddResult:
+    """Add ``seat``'s section to the end of the night letter for ``day`` in ``folder``."""
+    body = text.strip()
+    if not body:
+        raise NothingToAdd("the section is empty, so nothing was added")
+    letter = Path(folder) / letter_name(day)
+    if not create and not letter.exists():
+        raise NoSuchLetter(f"there is no night letter for {day.isoformat()} to add to: {letter}")
+    Path(folder).mkdir(parents=True, exist_ok=True)
+
+    created = _ensure_titled(letter, day)
+    before = letter.read_bytes()
+    alarm = _changed_since_last_add(letter, before)
+
+    mine = f"## From {seat}"
+    already = _HEADING_RE.findall(before.decode("utf-8", errors="replace"))
+    heading = mine if mine not in already else f"{mine}, added at {now:%H:%M}"
+    # A blank line first: append-only cannot add the newline an earlier writer left off.
+    _append_once(letter, f"\n\n{heading}\n\n{body}\n".encode("utf-8"))
+
+    after = letter.read_bytes()
+    if not after.startswith(before):
+        raise EarlierBytesChanged(
+            f"{letter} no longer begins with the {len(before)} bytes it held before this add"
+        )
+    _append_once(
+        _record_path(letter),
+        (
+            json.dumps(
+                {
+                    "seat": seat,
+                    "at": now.isoformat(timespec="minutes"),
+                    "length": len(after),
+                    "sha256": hashlib.sha256(after).hexdigest(),
+                }
+            )
+            + "\n"
+        ).encode("utf-8"),
+    )
+    return AddResult(
+        path=letter,
+        heading=heading,
+        created=created,
+        bytes_before=len(before),
+        bytes_after=len(after),
+        headings=_HEADING_RE.findall(after.decode("utf-8", errors="replace")),
+        alarm=alarm,
+    )
+
+
+def copy_to_house(letter: Path, house_letters: Path) -> Path:
+    """The house's copy is DERIVED from the shared letter: replaced whole from it, never edited."""
+    target = Path(house_letters) / letter.name
+    shutil.copyfile(letter, target)
+    return target
