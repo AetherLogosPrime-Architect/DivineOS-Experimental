@@ -313,8 +313,17 @@ def _scope_of_request(tools: object) -> frozenset[str] | None:
     raise ValueError(f"tools must be '*' or a non-empty collection of tool names, got {tools!r}")
 
 
+#: Surfaces that run BEFORE every other surface of their event, whatever order they were registered in
+#: (Dad, 2026-12-08: the circle keeps dropping and he is done asking). The doorbell runs its surfaces one
+#: after another inside one budget and reports the ones it ran out of time for as "not reached", so the
+#: surface registered last is the first one a busy machine drops, and a dropped check looks to him like a
+#: reply that passed. The circle's check and the reply-shape check are the two whose silence costs him the
+#: most, so they are first; the order of everything else is exactly what it was.
+RUN_FIRST: dict[str, tuple[str, ...]] = {"Stop": ("dads_room", "summary_room")}
+
+
 def register(event: str, name: str, fn: _Surface, tools: object = None) -> None:
-    """Attach a surface to an event. Order of registration is order of run.
+    """Attach a surface to an event. Order of registration is order of run, except for ``RUN_FIRST``.
 
     ``tools`` (PreToolUse only) says which tools the surface is about: "*" for every tool, or a
     collection of names. Left out, it is the eight tools the doorbell always watched.
@@ -327,7 +336,15 @@ def register(event: str, name: str, fn: _Surface, tools: object = None) -> None:
         _SCOPE[(event, name)] = DEFAULT_PRETOOL_TOOLS if tools is None else _scope_of_request(tools)
     elif tools is not None:
         raise ValueError(f"tools is a PreToolUse scope; {event} carries no tool")
-    _REGISTRY[event].append((name, fn))
+    first = RUN_FIRST.get(event, ())
+    if name in first:
+        # Behind the priority surfaces that stand before it in the list, ahead of everything else.
+        ahead = sum(
+            1 for n, _ in _REGISTRY[event] if n in first and first.index(n) < first.index(name)
+        )
+        _REGISTRY[event].insert(ahead, (name, fn))
+    else:
+        _REGISTRY[event].append((name, fn))
 
 
 def scope_of(event: str, name: str) -> frozenset[str] | None:
