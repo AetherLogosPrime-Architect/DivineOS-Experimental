@@ -1,0 +1,65 @@
+"""A state file is either the old content or the new content, never a half of the new one.
+
+2026-12-08, from the cold read of #905 (Aether's time budget): a surface that runs past its budget is
+left behind in a thread, and if the process ends while it is mid-write the file is cut off. Two files
+that a surface writes with a plain write_text read a cut-off file in the WRONG direction:
+
+* degraded_detectors: a bad file reads as {}, which is "no detector is broken". A cut-off write erased
+  the record that something was broken and the next check reported health.
+* must_read: the content file is written only `if not path.exists()`, so a half-written one exists, is
+  never rewritten, and the must-read points at truncated text from then on.
+
+The audit of 2026-05-03 (core/atomic_io.py) named this exact shape and fixed seven marker files; these
+two were not among them.
+
+THE CONTROL (written after a first version of these tests passed against the unfixed code, which proved
+it could not see the fault): the process dying mid-write is injected into EACH writer's OWN write step.
+A plain Path.write_text writes half its text and dies; the atomic writer dies at the sync that precedes
+the swap. Each is the same event, in the place that implementation writes. The unfixed code leaves a
+half file in the target; the fixed code leaves the target as it was.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from divineos.core import atomic_io, degraded_detectors, must_read
+
+
+def _the_process_dies_mid_write(monkeypatch) -> None:
+    real_write_text = __import__("pathlib").Path.write_text
+
+    def half_then_die(self, data, *args, **kwargs):
+        real_write_text(self, data[: len(data) // 2], *args, **kwargs)
+        raise OSError("the process ended in the middle of the write")
+
+    def die_before_the_swap(fd):
+        raise OSError("the process ended before the new content became the file")
+
+    monkeypatch.setattr("pathlib.Path.write_text", half_then_die)
+    monkeypatch.setattr(atomic_io.os, "fsync", die_before_the_swap)
+
+
+def test_a_cut_off_save_leaves_the_earlier_degraded_record_readable(tmp_path, monkeypatch):
+    monkeypatch.setenv("DIVINEOS_HOME", str(tmp_path))
+    degraded_detectors.report_degraded("the_old_detector", "it is broken", "restore it")
+    assert [d.detector for d in degraded_detectors.list_degraded()] == ["the_old_detector"]
+
+    with monkeypatch.context() as cut:
+        _the_process_dies_mid_write(cut)
+        degraded_detectors.report_degraded("a_new_detector", "also broken", "restore that too")
+
+    names = [d.detector for d in degraded_detectors.list_degraded()]
+    assert "the_old_detector" in names, (
+        "a cut-off save must not erase the record of a broken detector"
+    )
+
+
+def test_a_cut_off_must_read_content_file_is_not_left_behind_to_be_trusted(tmp_path, monkeypatch):
+    _the_process_dies_mid_write(monkeypatch)
+    with pytest.raises(OSError):
+        must_read.require_read("a-key", "the whole text he must read", "because", home=tmp_path)
+    leftovers = [p for p in tmp_path.rglob("*.md")]
+    assert leftovers == [], (
+        "a content file that was never finished must not exist to block its own rewrite"
+    )
