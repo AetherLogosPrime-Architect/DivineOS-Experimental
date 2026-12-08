@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
+from divineos.core.append_whole import append_once
+
 TITLE = (
     "# The night letter to Dad, {day} (midnight to six)\n\n"
     "Each of us writes our own part below and never rewrites the other's.\n"
@@ -104,52 +106,6 @@ def guard_reason(tool_name: str, tool_input: dict) -> str | None:
 
 def _record_path(letter: Path) -> Path:
     return letter.with_name(letter.name + ".adds.jsonl")
-
-
-def _open_for_append(path: Path) -> int:
-    """A descriptor whose every write goes on the end as ONE step, whoever else is writing.
-
-    On Windows the C runtime's append mode is "seek to the end, then write", two steps, and two
-    writers can land on the same spot: the race test lost a section that way on 2026-12-07. A
-    handle opened with only the append-data right is different: the system itself puts each write
-    at the end. Elsewhere O_APPEND already means that."""
-    if os.name != "nt":
-        return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-    import ctypes
-    import msvcrt
-    from ctypes import wintypes
-
-    file_append_data = 0x0004
-    share_read_write_delete = 0x1 | 0x2 | 0x4
-    open_always = 4
-    create_file = ctypes.WinDLL("kernel32", use_last_error=True).CreateFileW
-    create_file.argtypes = [
-        wintypes.LPCWSTR,
-        wintypes.DWORD,
-        wintypes.DWORD,
-        wintypes.LPVOID,
-        wintypes.DWORD,
-        wintypes.DWORD,
-        wintypes.HANDLE,
-    ]
-    create_file.restype = wintypes.HANDLE
-    handle = create_file(
-        str(path), file_append_data, share_read_write_delete, None, open_always, 0x80, None
-    )
-    if handle in (None, wintypes.HANDLE(-1).value):
-        raise ctypes.WinError(ctypes.get_last_error())
-    return msvcrt.open_osfhandle(handle, os.O_BINARY)
-
-
-def _append_once(path: Path, data: bytes) -> None:
-    """One write, placed at the end by the system itself."""
-    fd = _open_for_append(path)
-    try:
-        written = os.write(fd, data)
-        if written != len(data):
-            raise OSError(f"short write to {path}: {written} of {len(data)} bytes")
-    finally:
-        os.close(fd)
 
 
 def _ensure_titled(letter: Path, day: date) -> bool:
@@ -235,14 +191,14 @@ def add_section(
     already = _HEADING_RE.findall(before.decode("utf-8", errors="replace"))
     heading = mine if mine not in already else f"{mine}, added at {now:%H:%M}"
     # A blank line first: append-only cannot add the newline an earlier writer left off.
-    _append_once(letter, f"\n\n{heading}\n\n{body}\n".encode("utf-8"))
+    append_once(letter, f"\n\n{heading}\n\n{body}\n".encode("utf-8"))
 
     after = letter.read_bytes()
     if not after.startswith(before):
         raise EarlierBytesChanged(
             f"{letter} no longer begins with the {len(before)} bytes it held before this add"
         )
-    _append_once(
+    append_once(
         _record_path(letter),
         (
             json.dumps(

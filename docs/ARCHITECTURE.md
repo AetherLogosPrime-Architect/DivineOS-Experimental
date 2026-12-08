@@ -794,6 +794,7 @@ src/divineos/
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
     night_letter.py            The shared night letter to Dad is added to, never written whole.
+    append_whole.py            Add bytes to the end of a file as ONE step, whoever else is writing to it.
 
   analysis/
     _session_types.py          Session analysis type definitions
