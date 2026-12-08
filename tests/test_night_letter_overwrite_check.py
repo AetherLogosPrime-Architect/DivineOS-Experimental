@@ -29,12 +29,29 @@ class TestTheJudgment:
         target.write_text("## From aether\n", encoding="utf-8")
         assert check.should_refuse("Write", str(target))
 
-    def test_refusal_names_both_ways_in(self, tmp_path: Path) -> None:
+    def test_refusal_names_the_one_way_in_and_not_the_shell_append(self, tmp_path: Path) -> None:
         target = tmp_path / "the-night-letter-to-andrew-2026-11-03.md"
         target.write_text("x", encoding="utf-8")
         msg = check.refusal_message(str(target))
-        assert "Edit" in msg and "## From" in msg
-        assert "cat >>" in msg and "<<'EOF'" in msg
+        assert "divineos night-letter add --from-file" in msg and "## From" in msg
+        assert "cat >>" not in msg
+
+    @pytest.mark.parametrize(
+        "spelling",
+        [
+            "the-night-letter-to-andrew-2026-11-03.md.",
+            "the-night-letter-to-andrew-2026-11-03.md ",
+            "the-night-letter-to-andrew-2026-11-03.md::$DATA",
+            "the-night-letter-to-andrew-2026-11-03.MD. .",
+        ],
+    )
+    def test_every_spelling_windows_opens_as_the_letter_is_refused(self, spelling: str) -> None:
+        assert check.should_refuse("Write", "C:/letters/" + spelling, exists=lambda _p: True)
+
+    def test_an_unrelated_name_with_a_trailing_dot_stays_allowed(self) -> None:
+        assert not check.should_refuse(
+            "Write", "C:/letters/some-other-letter.md.", exists=lambda _p: True
+        )
 
     def test_any_other_file_is_untouched(self, tmp_path: Path) -> None:
         other = tmp_path / "some-other-letter.md"
@@ -83,7 +100,7 @@ class TestTheSurface:
         target = tmp_path / "the-night-letter-to-andrew-2026-11-03.md"
         target.write_text("x", encoding="utf-8")
         out = night_letter_overwrite_surface(_write(str(target)))
-        assert out is not None and out.refused and "Edit" in out.reason
+        assert out is not None and out.refused and "night-letter add" in out.reason
 
     def test_creation_says_nothing(self, tmp_path: Path) -> None:
         target = tmp_path / "the-night-letter-to-andrew-2026-11-04.md"

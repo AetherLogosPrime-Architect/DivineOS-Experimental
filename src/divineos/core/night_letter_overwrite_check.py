@@ -31,8 +31,15 @@ def _basename(path: str) -> str:
     return path.replace("\\", "/").rsplit("/", 1)[-1]
 
 
+def _as_windows_opens_it(name: str) -> str:
+    # Windows opens `name.md.`, `name.md ` and `name.md::$DATA` as the file
+    # `name.md`. Drop the stream suffix first, then the trailing dots and
+    # spaces, so each spelling is judged as the file it reaches.
+    return name.split("::", 1)[0].rstrip(". ")
+
+
 def is_night_letter(path: str) -> bool:
-    return bool(_NIGHT_LETTER.match(_basename(path)))
+    return bool(_NIGHT_LETTER.match(_as_windows_opens_it(_basename(path))))
 
 
 def _exists(path: str) -> bool:
@@ -51,13 +58,10 @@ def refusal_message(file_path: str) -> str:
         f"SHARED FILE -- {name} already exists, and Write would replace all of it.\n\n"
         "Aether and Aria both write into this one letter, each under their own\n"
         "'## From <seat>' heading. Write throws away the other seat's section.\n\n"
-        "Two ways in are open:\n"
-        "  1. Edit: append under your own '## From <seat>' heading (anchor on the\n"
-        "     last line of the file, or your own existing section, and add yours).\n"
-        "  2. Shell append, which can only add:\n"
-        "       cat >> <that file> <<'EOF'\n"
-        "       ## From <seat>\n"
-        "       ...your words...\n"
-        "       EOF\n\n"
+        "The one way in: write your section's words in a file of their own,\n"
+        "then run\n"
+        "  divineos night-letter add --from-file <that file>\n"
+        "It adds your section under '## From <seat>' at the end and cannot\n"
+        "change the other seat's part.\n\n"
         "Creating a night letter that does not exist yet is still a plain Write."
     )
