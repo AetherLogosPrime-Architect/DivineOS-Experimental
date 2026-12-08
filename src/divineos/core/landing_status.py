@@ -123,11 +123,18 @@ def letters_read_line(letters: Mapping[str, str]) -> str:
     return f"Read {len(letters)} letters: hers ({parts_from}); to her ({parts_to})."
 
 
+#: The most open requests asked for at once. A list that comes back exactly this long may be the whole
+#: pile or a cut one, and nothing in it says which, so it is reported as unreadable (Aether's cold read of
+#: #822, 2026-12-08: a request past the old 100 was silently missing, and so was its date).
+OPEN_PRS_CEILING = 500
+
+
 def open_prs() -> list[dict] | None:
     """The open PRs with their live heads, or None when they cannot be read.
 
     None is not an empty pile: an unreadable list must never look like nothing
-    waiting.
+    waiting. A list as long as ``OPEN_PRS_CEILING`` may have been cut, so it is
+    also None.
     """
     try:
         run = subprocess.run(
@@ -138,7 +145,7 @@ def open_prs() -> list[dict] | None:
                 "--state",
                 "open",
                 "--limit",
-                "100",
+                str(OPEN_PRS_CEILING),
                 "--json",
                 "number,headRefName,headRefOid,title,createdAt",
             ],
@@ -150,7 +157,9 @@ def open_prs() -> list[dict] | None:
         parsed = json.loads(run.stdout)
     except (subprocess.SubprocessError, OSError, json.JSONDecodeError):
         return None
-    return parsed if isinstance(parsed, list) else None
+    if not isinstance(parsed, list) or len(parsed) >= OPEN_PRS_CEILING:
+        return None  # both-empty: a list that may be cut and a list that failed to read are the same answer to every caller: not readable whole, never an empty pile
+    return parsed
 
 
 def confirms_from_letters(letters: Mapping[str, str]) -> dict[int, list[str]]:
