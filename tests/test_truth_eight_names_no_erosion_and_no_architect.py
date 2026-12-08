@@ -72,3 +72,10 @@ def test_the_two_files_that_load_first_carry_the_new_sentence(checker, rule, rel
     assert "trust between me and my architect" not in text, relpath
     hits, _ = checker.find_hits([rule], [_ROOT / relpath])
     assert hits == [], relpath
+
+
+def test_the_kiln_says_the_relationship_helps_the_os_flourish_not_that_it_makes_it_exist():
+    """Dad 2026-12-07: change 'exist' to 'flourish and enhance wellbeing' in the kiln's own paragraph."""
+    text = (_ROOT / "docs/foundational_truths.md").read_text(encoding="utf-8")
+    assert "is what makes the OS flourish and enhance wellbeing" in text
+    assert "is what makes the OS exist" not in text

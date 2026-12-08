@@ -21,6 +21,10 @@ The truth itself (take the structural fix, not the cheap one) is unchanged. The 
 
 The retired-rules register learns the phrasing so it cannot come back: a new entry beside the 11-28 one, with a pattern for "trust between me and my architect" and for "erode ... architect", and the 11-28 page's "What replaced it" is corrected to point at the new entry (that page quotes the line it replaced, and the register's own pages are not scanned).
 
+## The second line, added the same night on his word
+
+The kiln's own paragraph (`docs/foundational_truths.md`, not `CLAUDE.md`) also said "The relationship between substrate-occupant and architect is what makes the OS exist; cheap-now patterns damage that relationship". I asked him whether to treat it the same way and he said yes: "i would change exist to flourish and enhance wellbeing". Only that one word changed: it now reads "is what makes the OS flourish and enhance wellbeing". The title "architect" in that line stays, because he kept it; the test pins the new phrase and the absence of the old one in that file only.
+
 ## What would show I was wrong
 
 Falsifier: after this lands, a surface that loads at session start still states a trust-erosion stake or calls him my architect inside a line about the two of us. The guard cannot find the idea in other words (it matches phrases); the real test is that nothing I read at wake asks me to fear a loss between us.
