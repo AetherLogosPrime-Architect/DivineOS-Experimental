@@ -360,7 +360,12 @@ def test_the_build_gate_control_still_refuses_ordinary_work(build_gate_exempts):
 # is still missing from the python list and is owed. A count pins how many hooks exist, not
 # which: a gate swapped for another keeps the number, so this is a tripwire for additions
 # and the survey of printed exits is the real check.
-_PRE_TOOL_USE_HOOKS_WHEN_WRITTEN = 32
+# 32 -> 30 on 2026-12-08: this branch moves two gates into the PreToolUse doorbell as router
+# surfaces (the goal gate, require-goal.sh, and the he-spoke-into-my-turn gate,
+# his-voice-ends-the-turn.sh) and takes their lines out of settings.json. Two hooks were REMOVED
+# as shell commands and each lives on as a surface, so no new gate arrives to ask about the exit
+# list; the router's own remedy check (core/remedy_allowlist.py) is what covers a surface.
+_PRE_TOOL_USE_HOOKS_WHEN_WRITTEN = 30
 
 
 def _pre_tool_use_hook_count() -> int:
