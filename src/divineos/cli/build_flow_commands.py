@@ -304,7 +304,9 @@ def _dark_on_both_trees(
     return branch_dark, main_dark
 
 
-def _walk_postdates_build(branch: str, coverage: "Coverage | None" = None) -> bool | None:
+def _walk_postdates_build(
+    branch: str, coverage: "Coverage | None" = None, head: str | None = None
+) -> bool | None:
     """Did the walk that covers this branch land after its most recent commit?
 
     Station 6. A walk that predates the last build reviewed a shape that has
@@ -314,8 +316,18 @@ def _walk_postdates_build(branch: str, coverage: "Coverage | None" = None) -> bo
     answer. Asking "any lens event anywhere in the ledger" read a branch whose
     covering walk closed an hour after its last commit as stale (Aria, #619).
     Without a covering walk the old reading stands, unchanged.
+
+    ``head`` is the request's exact head commit as GitHub reports it. The board always
+    passes it, and it is what is read: a bare branch name only resolves when someone made a
+    local copy of that branch, which on 2026-12-04 I did on #862 purely so this station would
+    stop refusing (a trap, and a stale copy would have read the wrong time). A head the local
+    repo lacks is fetched by id first; if that fails the answer is None (could not look), never
+    an empty read taken as "no commits".
     """
-    out = _run_git(["log", "-1", "--format=%ct", f"origin/main..{branch}"])
+    ref = head or branch
+    if head and _run_git(["cat-file", "-e", f"{head}^{{commit}}"]) is None:
+        _run_git(["fetch", "-q", "origin", head])
+    out = _run_git(["log", "-1", "--format=%ct", f"origin/main..{ref}"])
     if out is None or not out.strip():
         return None  # both-empty: git could not run, ran and said nothing, or
         # said something unparseable -- all three mean the same to the caller,
@@ -336,7 +348,7 @@ def _walk_postdates_build(branch: str, coverage: "Coverage | None" = None) -> bo
             # (Aria, 621). None stays None: an unreadable ref is could-not-check, never fresh.
             from divineos.core.council_required import push_choke
 
-            current = push_choke.diff_identity(Path.cwd(), head=branch)
+            current = push_choke.diff_identity(Path.cwd(), head=ref)
             return None if current is None else coverage.bound_diff == current
         # None stays None: a covering walk with no readable close time is
         # could-not-check, never fresh.
@@ -1179,7 +1191,7 @@ def collect(
                 branch,
                 coverage.lenses if coverage.state == "covered" else walked,
                 need,
-                _walk_postdates_build(branch, coverage),
+                _walk_postdates_build(branch, coverage, head=pr.get("headRefOid")),
             ),
             check_draft_station(pr.get("isDraft")),
             check_audit_station(
