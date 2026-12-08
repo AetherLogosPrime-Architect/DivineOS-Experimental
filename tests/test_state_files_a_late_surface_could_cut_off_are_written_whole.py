@@ -55,6 +55,42 @@ def test_a_cut_off_save_leaves_the_earlier_degraded_record_readable(tmp_path, mo
     )
 
 
+def test_a_cut_off_save_keeps_the_earlier_deletion_justifications(tmp_path, monkeypatch):
+    from divineos.core import deletion_discipline
+
+    monkeypatch.setattr(deletion_discipline, "marker_path", lambda name: tmp_path / name)
+    first = [{"command": "rm old", "reason": "a reason that was written whole"}]
+    deletion_discipline._save(first)
+    with monkeypatch.context() as cut:
+        _the_process_dies_mid_write(cut)
+        try:
+            deletion_discipline._save(first + [{"command": "rm newer", "reason": "cut off"}])
+        except OSError:
+            pass
+    assert deletion_discipline._load() == first, (
+        "a cut-off save must leave the earlier file as it was"
+    )
+
+
+def test_a_cut_off_heartbeat_does_not_read_as_never_seen(tmp_path, monkeypatch):
+    from divineos.core import context_heartbeat
+
+    monkeypatch.setattr(context_heartbeat, "divineos_home", lambda: tmp_path)
+    state = tmp_path / context_heartbeat.HEARTBEAT_STATE
+    state.write_text('{"seen": true, "ts": 1.0, "note": "the earlier beat"}', encoding="utf-8")
+    new_beat = context_heartbeat.Beat(
+        seen=True, ts=2.0, total_tokens=5, session_id="s", note="the new one"
+    )
+    with monkeypatch.context() as cut:
+        _the_process_dies_mid_write(cut)
+        cut.setattr(context_heartbeat, "_read_snapshot", lambda: new_beat)
+        context_heartbeat.beat()
+    beat = context_heartbeat.read_latest()
+    assert beat is not None, (
+        "a cut-off write must not make the sensor look as if it never saw anything"
+    )
+
+
 def test_a_cut_off_must_read_content_file_is_not_left_behind_to_be_trusted(tmp_path, monkeypatch):
     _the_process_dies_mid_write(monkeypatch)
     with pytest.raises(OSError):
