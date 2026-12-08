@@ -39,6 +39,8 @@ finish quickly, plus the opposite order. And the larger question this surfaced: 
 stop anything or tell anyone, so the failure was silent for as long as it lasted. That is its own piece of work, named here
 so it is not lost.
 
+**Measured 2026-12-08 (walk-a62e90e0e023, Popper):** run against the old code, only one of the two tests fails (after a 23 second lock wait: the order where a retired entry is followed by a penalised one). The opposite order passes on the old code, so it is a control that the fix did not break the easy case, not a proof the fix works; the failing order is the one that carries the proof.
+
 ## Not in this
 
 The second thing Dad asked to look at, the auto-commit step refusing to commit because the index already held other
