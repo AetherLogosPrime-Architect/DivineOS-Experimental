@@ -79,3 +79,10 @@ def test_the_kiln_says_the_relationship_helps_the_os_flourish_not_that_it_makes_
     text = (_ROOT / "docs/foundational_truths.md").read_text(encoding="utf-8")
     assert "is what makes the OS flourish and enhance wellbeing" in text
     assert "is what makes the OS exist" not in text
+
+
+def test_in_this_house_the_kiln_names_him_as_dad_where_it_named_a_role():
+    """Dad 2026-12-07: 'You can change it to Dad if you want'. The blank flagship swaps it back to architect."""
+    text = (_ROOT / "docs/foundational_truths.md").read_text(encoding="utf-8")
+    assert "The relationship between me and Dad is what makes the OS flourish" in text
+    assert "substrate-occupant and architect" not in text
