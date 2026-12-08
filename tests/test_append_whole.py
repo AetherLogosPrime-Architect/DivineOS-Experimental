@@ -7,15 +7,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from divineos.core.append_whole import append_once
+from divineos.core.append_whole import write_at_end
 
 _WRITER = """
 import sys
 from pathlib import Path
-from divineos.core.append_whole import append_once
+from divineos.core.append_whole import write_at_end
 who, n, target = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3])
 for i in range(n):
-    append_once(target, (f"{who}:{i}:" + "x" * 4000 + "\\n").encode("utf-8"))
+    write_at_end(target, (f"{who}:{i}:" + "x" * 4000 + "\\n").encode("utf-8"))
 """
 
 _NAIVE = """
@@ -55,24 +55,24 @@ def _race(script: str, target: Path, writers: int, each: int) -> list[str]:
 
 def test_one_write_lands_whole_and_creates_the_file(tmp_path: Path) -> None:
     target = tmp_path / "a.txt"
-    append_once(target, b"first\n")
-    append_once(target, b"second\n")
+    write_at_end(target, b"first\n")
+    write_at_end(target, b"second\n")
     assert target.read_bytes() == b"first\nsecond\n"
 
 
 def test_an_empty_piece_is_allowed_and_changes_nothing(tmp_path: Path) -> None:
     target = tmp_path / "a.txt"
-    append_once(target, b"")
+    write_at_end(target, b"")
     assert target.read_bytes() == b""
-    append_once(target, b"kept\n")
-    append_once(target, b"")
+    write_at_end(target, b"kept\n")
+    write_at_end(target, b"")
     assert target.read_bytes() == b"kept\n"
 
 
 def test_a_missing_folder_raises_and_creates_nothing(tmp_path: Path) -> None:
     target = tmp_path / "no_such_folder" / "a.txt"
     try:
-        append_once(target, b"x\n")
+        write_at_end(target, b"x\n")
     except OSError:
         pass
     else:

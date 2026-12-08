@@ -66,7 +66,7 @@ def _open_for_append(path: Path) -> int:
     return msvcrt.open_osfhandle(handle, os.O_BINARY)
 
 
-def append_once(path: Path, data: bytes) -> None:
+def write_at_end(path: Path, data: bytes) -> None:
     """One write, placed at the end by the system itself. Raises on a short write."""
     fd = _open_for_append(path)
     try:

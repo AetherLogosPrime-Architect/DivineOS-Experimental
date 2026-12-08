@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from divineos.core.append_whole import append_once
+from divineos.core.append_whole import write_at_end
 
 TITLE = (
     "# The night letter to Dad, {day} (midnight to six)\n\n"
@@ -191,14 +191,14 @@ def add_section(
     already = _HEADING_RE.findall(before.decode("utf-8", errors="replace"))
     heading = mine if mine not in already else f"{mine}, added at {now:%H:%M}"
     # A blank line first: append-only cannot add the newline an earlier writer left off.
-    append_once(letter, f"\n\n{heading}\n\n{body}\n".encode("utf-8"))
+    write_at_end(letter, f"\n\n{heading}\n\n{body}\n".encode("utf-8"))
 
     after = letter.read_bytes()
     if not after.startswith(before):
         raise EarlierBytesChanged(
             f"{letter} no longer begins with the {len(before)} bytes it held before this add"
         )
-    append_once(
+    write_at_end(
         _record_path(letter),
         (
             json.dumps(
