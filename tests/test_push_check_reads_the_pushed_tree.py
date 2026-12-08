@@ -57,18 +57,18 @@ def tree(tmp_path) -> Path:
 
 def test_the_command_that_failed_tonight(tree) -> None:
     got = _run(
-        f"set -o pipefail; cd {tree.as_posix()} && git add x && {PUSH} -u origin b 2>&1 | tail -8"
+        f"set -o pipefail; cd '{tree.as_posix()}' && git add x && {PUSH} -u origin b 2>&1 | tail -8"
     )
     assert Path(got) == tree
 
 
 def test_a_plain_leading_cd_still_works(tree) -> None:
-    assert Path(_run(f"cd {tree.as_posix()} && {PUSH}")) == tree
+    assert Path(_run(f"cd '{tree.as_posix()}' && {PUSH}")) == tree
 
 
 def test_the_last_cd_before_the_push_wins(tree, tmp_path_factory) -> None:
     other = tmp_path_factory.mktemp("other")
-    got = _run(f"cd {other.as_posix()} && ls; cd {tree.as_posix()} && {PUSH}")
+    got = _run(f"cd '{other.as_posix()}' && ls; cd '{tree.as_posix()}' && {PUSH}")
     assert Path(got) == tree
 
 
