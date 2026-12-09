@@ -356,12 +356,57 @@ def _is_reexported_through_parent_init(module_path: Path) -> bool:
     return False
 
 
+def _imports_module(text: str, needle: str, *, is_python: bool) -> bool:
+    """True when ``text`` has an import STATEMENT of ``divineos.<needle>``.
+
+    The hook scan used to look for the dotted text ``divineos.core.x``, which a
+    hook that says ``from divineos.core import x`` never contains, so a module a
+    Stop hook really runs was called unplugged (2026-12-09, found with
+    ``his_room_meaning``; walk-1396f75a19a8). A statement is what counts: a
+    comment or a string that names a module does not wire it.
+
+    Python is parsed, which ignores comments and strings by construction. Text
+    that does not parse (a shell hook carrying python inline, or a file with a
+    syntax error) falls back to a line-anchored match, so an unparseable file is
+    read, not skipped. Whether the file is itself registered to run is a
+    different question and is not answered here.
+    """
+    parent, _, leaf = needle.rpartition(".")
+    full = f"divineos.{needle}"
+    parent_full = f"divineos.{parent}" if parent else "divineos"
+    if is_python:
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError):
+            tree = None
+        if tree is not None:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    if node.module == full:
+                        return True
+                    if node.module == parent_full and any(a.name == leaf for a in node.names):
+                        return True
+                elif isinstance(node, ast.Import) and any(a.name == full for a in node.names):
+                    return True
+            return False
+    from_pat = re.compile(
+        rf"^\s*from\s+{re.escape(parent_full)}\s+import\s+(?:\(\s*)?[^#\n]*\b{re.escape(leaf)}\b",
+        re.MULTILINE,
+    )
+    full_pat = re.compile(
+        rf"^\s*(?:from\s+{re.escape(full)}\s+import\b|import\s+{re.escape(full)}\b)", re.MULTILINE
+    )
+    return bool(from_pat.search(text) or full_pat.search(text))
+
+
 def _has_caller_in_shell(needle: str) -> bool:
     """Return True if anything outside the package invokes ``divineos.<needle>``.
 
     Searches every root in ``_INVOCATION_ROOTS`` and both shell and python
     files, because ``python -m divineos.x`` is written in .sh under
     .claude/hooks and scripts/, in .py under scripts/, and in the git hooks.
+    A hook that imports the module with ``from divineos.<package> import x``
+    counts too (``_imports_module``).
     """
     pat = re.compile(rf"\bdivineos\.{re.escape(needle)}\b")
     for root in _INVOCATION_ROOTS:
@@ -374,7 +419,9 @@ def _has_caller_in_shell(needle: str) -> bool:
                 text = p.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            if pat.search(text):
+            # Unchanged: the dotted text anywhere still counts (python -m divineos.x, a subprocess
+            # string). The import-statement form is added beside it and only ever widens it.
+            if pat.search(text) or _imports_module(text, needle, is_python=p.suffix == ".py"):
                 return True
     return False
 
