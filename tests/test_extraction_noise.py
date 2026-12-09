@@ -29,12 +29,12 @@ class TestHookComplaintIsNotKnowledge:
     def test_real_knowledge_that_only_mentions_a_hook_still_passes(self):
         """The machine's openers count only at the start of the text: a sentence that mentions a hook's feedback
         in the middle is his or mine, and other filters judge it on its own terms."""
-        keep = (
-            "A gate that sends hook feedback without a reason is mine to fix by adding the reason."
-        )
         from divineos.core.harness_envelopes import nothing_of_his
 
+        keep = "I will add a reason to any hook feedback that arrives without one"
         assert not nothing_of_his(keep)
+        # The claim in the docstring, on the real function (Aria's note on #849): not only the helper.
+        assert not _is_extraction_noise(keep, "PRINCIPLE")
 
 
 class TestConversationalDeliberation:
