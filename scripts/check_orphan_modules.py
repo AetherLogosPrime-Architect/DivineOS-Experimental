@@ -389,14 +389,23 @@ def _imports_module(text: str, needle: str, *, is_python: bool) -> bool:
                 elif isinstance(node, ast.Import) and any(a.name == full for a in node.names):
                     return True
             return False
+    # Not anchored to the line start: a shell hook often carries `python -c "from divineos.core import x"` on one
+    # line (Aether's seat caught this in its own from-import handling, 2026-12-09, which this replaces so there is
+    # one version on both seats). Comment lines are skipped. A shell line that only ECHOES such a statement would
+    # match, a known residual a parse cannot remove from shell text.
+    boundary = r"(?<![\w.])"
     from_pat = re.compile(
-        rf"^\s*from\s+{re.escape(parent_full)}\s+import\s+(?:\(\s*)?[^#\n]*\b{re.escape(leaf)}\b",
-        re.MULTILINE,
+        rf"{boundary}from\s+{re.escape(parent_full)}\s+import\s+(?:\(\s*)?[^#\n]*\b{re.escape(leaf)}\b"
     )
     full_pat = re.compile(
-        rf"^\s*(?:from\s+{re.escape(full)}\s+import\b|import\s+{re.escape(full)}\b)", re.MULTILINE
+        rf"{boundary}(?:from\s+{re.escape(full)}\s+import\b|import\s+{re.escape(full)}\b)"
     )
-    return bool(from_pat.search(text) or full_pat.search(text))
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        if from_pat.search(line) or full_pat.search(line):
+            return True
+    return False
 
 
 def _has_caller_in_shell(needle: str) -> bool:

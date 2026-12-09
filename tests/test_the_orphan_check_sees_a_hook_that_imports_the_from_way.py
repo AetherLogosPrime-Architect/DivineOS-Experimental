@@ -71,6 +71,26 @@ def test_a_shell_hook_with_python_inline_is_read_by_the_anchored_line():
     assert m._imports_module(mention, "core.his_room_meaning", is_python=False) is False
 
 
+def test_an_inline_python_dash_c_import_on_one_shell_line_counts():
+    """Aether's seat caught this in its own handling (2026-12-09): the fallback was anchored to the line start."""
+    sh = '#!/bin/bash\npython -c "from divineos.core import his_room_meaning; print(1)"\n'
+    assert m._imports_module(sh, "core.his_room_meaning", is_python=False) is True
+
+
+def test_an_inline_import_of_a_longer_name_or_another_package_does_not_count():
+    longer = 'python -c "from divineos.core import his_room_meaning_extra"\n'
+    other = 'python -c "from divineos.other import his_room_meaning"\n'
+    dotted = 'python -c "import xdivineos.core.his_room_meaning"\n'
+    for text in (longer, other, dotted):
+        assert m._imports_module(text, "core.his_room_meaning", is_python=False) is False
+
+
+def test_an_echo_of_the_statement_matches_a_named_residual_not_a_claim():
+    """Shell text cannot show an import is run rather than quoted; this is the limit and it is named."""
+    echo = 'echo "from divineos.core import his_room_meaning"\n'
+    assert m._imports_module(echo, "core.his_room_meaning", is_python=False) is True
+
+
 def test_the_hook_scan_finds_a_from_import_in_a_hook_file(tmp_path, monkeypatch):
     (tmp_path / "hook.py").write_text(
         "from divineos.core import his_room_meaning\n", encoding="utf-8"
