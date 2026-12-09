@@ -18,7 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-MARK = Path(os.environ.get("REFLECTION_ROOM_MARK", Path.home() / ".divineos" / "reflection_room_broke.txt"))
+MARK = Path(
+    os.environ.get("REFLECTION_ROOM_MARK", Path.home() / ".divineos" / "reflection_room_broke.txt")
+)
 
 
 def main() -> int:
@@ -39,7 +41,14 @@ def main() -> int:
     if not room.taken_up(reply, stumbles):
         # All named but endings short: nothing is "open", so tell the whole list.
         still = room.still_open(reply, stumbles) or stumbles
-        print(json.dumps({"decision": "block", "reason": room.hold_reason(still)}))
+        print(
+            json.dumps(
+                {
+                    "decision": "block",
+                    "reason": room.hold_reason(still, excused=room.excused_test_runs(records)),
+                }
+            )
+        )
     return 0
 
 
