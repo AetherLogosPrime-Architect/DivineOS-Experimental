@@ -47,6 +47,7 @@ def _standing(uuid, **kwargs):
         "how he wants to be spoken to, kept as a standing instruction in memory",
         "aria",
         addressed_to="aria",
+        holds_line="how he wants to be spoken to" if "integrated_at" in kwargs else None,
         **kwargs,
     )
 
@@ -148,6 +149,8 @@ def test_the_real_sort_command_takes_the_flag_and_prints_where_it_was_stored(hom
             "how he wants to be spoken to, kept as a standing instruction",
             "--integrated-at",
             str(home_file),
+            "--holds-line",
+            "how he wants to be spoken to",
         ],
     )
     assert result.exit_code == 0, result.output

@@ -158,6 +158,14 @@ def _conn() -> sqlite3.Connection:
             path        TEXT NOT NULL,
             at          REAL NOT NULL
         );
+        -- The exact whole line, in that file, that carries the instruction, recorded at sort time beside the
+        -- path. Its own table for the same reason as standing_homes: no ALTER on a store both seats opened.
+        -- A standing sort made before this has no row here and says so; it is never shown as holding.
+        CREATE TABLE IF NOT EXISTS standing_lines (
+            uuid        TEXT PRIMARY KEY,
+            line        TEXT NOT NULL,
+            at          REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS could_not_file (
             id          INTEGER PRIMARY KEY,
             ref         TEXT NOT NULL,
@@ -471,6 +479,74 @@ def _require_open_row(request_id: int) -> None:
         )
 
 
+_MIN_LINE = 12
+
+
+def _lines_of(path: Path) -> list[str] | None:
+    """The stripped lines of a file, or None when it cannot be read: a fact, not a guess."""
+    try:
+        return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _checked_line(kind: str, holds_line: str | None, home: str | None) -> str | None:
+    """The whole line a standing sort names as the one that holds the instruction, or None for other kinds.
+
+    Aether's cold read of the first standing-home piece (2026-12-09): any readable file passed, so one path
+    pasted every time passed every standing sort. The line must be a WHOLE line of that file (matched after
+    trimming, never a substring, never a similarity score), long enough to stand for an instruction, and is
+    refused before anything is written. A presence check and nothing more: a reader still judges whether the
+    line answers his words, and this says so rather than pretending to judge it.
+    """
+    if kind != STANDING:
+        if holds_line is not None:
+            raise HisAsksRefused(
+                "holds_line belongs to a standing sort only; it cannot dress up another kind"
+            )
+        return None
+    line = (holds_line or "").strip()
+    if not line:
+        raise HisAsksRefused(
+            "a standing sort must also name the line that holds the instruction: pass --holds-line "
+            '"<the exact line in that file>". One path pasted every time is a shelf with a label; '
+            "the line is what makes each sort name a real place."
+        )
+    if len(line) < _MIN_LINE:
+        raise HisAsksRefused(
+            f"a line of fewer than {_MIN_LINE} characters cannot stand for an instruction: any file "
+            "has one. Name the whole line that carries it."
+        )
+    lines = _lines_of(Path(home or ""))
+    if lines is None:
+        raise HisAsksRefused(f"{home} could not be read, so the line cannot be checked in it")
+    if line not in lines:
+        raise HisAsksRefused(
+            "that line is not a whole line of the file. The check is for the exact line (surrounding "
+            "space aside), not part of one and not a likeness: copy the line itself."
+        )
+    return line
+
+
+def standing_holds(sort_id: str) -> tuple[str, bool | None] | None:
+    """The line a standing sort named, and whether it is still in the file NOW.
+
+    Three answers, never two: True (the line is there), False (the file reads and the line is gone), None
+    (the file could not be read, which is not the same as the line being gone). None for the whole call when
+    the sort recorded no line (a sort made before the line was required): it is never shown as holding.
+    """
+    conn = _conn()
+    try:
+        line = conn.execute("SELECT line FROM standing_lines WHERE uuid = ?", (sort_id,)).fetchone()
+        home = conn.execute("SELECT path FROM standing_homes WHERE uuid = ?", (sort_id,)).fetchone()
+    finally:
+        conn.close()
+    if line is None:
+        return None
+    lines = _lines_of(Path(str(home[0]))) if home is not None else None
+    return (str(line[0]), None if lines is None else str(line[0]) in lines)
+
+
 def standing_home(sort_id: str) -> tuple[str, bool] | None:
     """Where a standing sort says it was built in, and whether that file exists NOW.
 
@@ -500,6 +576,7 @@ def sort(
     preceded_by: str | None = None,
     integrated_at: str | None = None,
     continues: int | None = None,
+    holds_line: str | None = None,
 ) -> int:
     """Say what a message of his is, and who he said it to. Returns the id.
 
@@ -577,6 +654,7 @@ def sort(
         # After the already-sorted checks, so a second sort of the same message is still refused for
         # that reason first; before anything is written, so a refusal here writes nothing.
         home = _checked_home(kind, integrated_at)
+        line = _checked_line(kind, holds_line, home)
         if kind == GO_AHEAD:
             _require_open_row(int(continues or 0))
         candidate = _candidate_of(conn, sort_id)
@@ -609,6 +687,11 @@ def sort(
             conn.execute(
                 "INSERT OR REPLACE INTO standing_homes (uuid, path, at) VALUES (?, ?, ?)",
                 (sort_id, home, time.time()),
+            )
+        if line is not None:
+            conn.execute(
+                "INSERT OR REPLACE INTO standing_lines (uuid, line, at) VALUES (?, ?, ?)",
+                (sort_id, line, time.time()),
             )
         if kind == GO_AHEAD:
             # His words go on the row they continue, in the same commit as the sort. Nothing is opened and
