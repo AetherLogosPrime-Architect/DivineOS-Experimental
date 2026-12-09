@@ -319,7 +319,41 @@ def _scope_of_request(tools: object) -> frozenset[str] | None:
 #: surface registered last is the first one a busy machine drops, and a dropped check looks to him like a
 #: reply that passed. The circle's check and the reply-shape check are the two whose silence costs him the
 #: most, so they are first; the order of everything else is exactly what it was.
-RUN_FIRST: dict[str, tuple[str, ...]] = {"Stop": ("dads_room", "summary_room")}
+RUN_FIRST: dict[str, tuple[str, ...]] = {
+    "Stop": ("dads_room", "summary_room"),
+    # Before a tool call: his-voice first, then the gates whose silence cannot be taken back. A call that
+    # goes through unchecked is the one failure the doorbell cannot undo (Aletheia, 2026-12-08, on #905).
+    "PreToolUse": (
+        "his_voice_ends_the_turn",
+        "pr_merge_gate",
+        "pr_merge_freshness",
+        "pr_create_gate",
+    ),
+}
+
+#: The gates where "could not check this in time" is a REFUSAL, not a pass. For most surfaces a late or broken
+#: check is reported by name and the call goes ahead, which costs a missed catch and nothing more. These
+#: three guard a merge or a pull request being opened: once it has happened it cannot be taken back, and
+#: "I could not check this merge, run it again" costs one retry. A merge that went through unchecked costs
+#: main. The list is short and named here, in code the reviewers read, so the guard does not set its own list.
+DENY_IF_NOT_REACHED: dict[str, frozenset[str]] = {
+    "PreToolUse": frozenset({"pr_merge_gate", "pr_merge_freshness", "pr_create_gate"}),
+}
+
+
+def _could_not_check(event: str, name: str, why: str) -> SurfaceOutcome:
+    """What a surface that could not run becomes: a refusal if it guards something irreversible, else a report."""
+    if name in DENY_IF_NOT_REACHED.get(event, frozenset()):
+        return SurfaceOutcome(
+            name=name,
+            refused=True,
+            state="spoke",
+            reason=(
+                f"{name} could not check this call ({why}), and it guards something that cannot be taken "
+                "back, so the call was held rather than passed. Nothing was run. Run the same command again."
+            ),
+        )
+    return SurfaceOutcome(name=name, error=why, state="could-not-run")
 
 
 def register(event: str, name: str, fn: _Surface, tools: object = None) -> None:
@@ -485,34 +519,34 @@ def dispatch(
                 continue  # not this surface's tool: it was never asked, so it cannot refuse
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            result.errored.append(
-                SurfaceOutcome(
-                    name=name,
-                    error=(
-                        f"not run: the {event} doorbell was out of time ({total:g} s) before it "
-                        "reached this surface"
-                    ),
-                    state="could-not-run",
-                )
+            cannot = _could_not_check(
+                event,
+                name,
+                f"not run: the {event} doorbell was out of time ({total:g} s) before it reached this surface",
             )
+            (result.refusals if cannot.refused else result.errored).append(cannot)
             continue
         how, value = _run_within(fn, payload, min(per_surface, remaining))
         if how == "late":
-            result.errored.append(
-                SurfaceOutcome(
-                    name=name,
-                    error=f"exceeded its time budget ({min(per_surface, remaining):g} s) and was left behind",
-                    state="could-not-run",
-                )
+            cannot = _could_not_check(
+                event,
+                name,
+                f"exceeded its time budget ({min(per_surface, remaining):g} s) and was left behind",
             )
+            (result.refusals if cannot.refused else result.errored).append(cannot)
             continue
         if how == "raised":
-            result.errored.append(
-                SurfaceOutcome(
-                    name=name,
-                    error=f"{type(value).__name__}: {value}",
+            if name in DENY_IF_NOT_REACHED.get(event, frozenset()):
+                result.refusals.append(
+                    _could_not_check(event, name, f"{type(value).__name__}: {value}")
                 )
-            )
+            else:
+                result.errored.append(
+                    SurfaceOutcome(
+                        name=name,
+                        error=f"{type(value).__name__}: {value}",
+                    )
+                )
             continue
         outcome = value
         if outcome is None:
