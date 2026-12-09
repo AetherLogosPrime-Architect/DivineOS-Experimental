@@ -333,6 +333,22 @@ def main() -> int:
             prompt.strip() or "(his words did not reach this hook; read them in the conversation)"
         )
         _keep_his_words(prompt)
+        # One tiny event per message of HIS, so a review that says "the next 10 of his messages" can count that
+        # and not USER_INPUT, which is every prompt that reaches a hook, machine notices included (walk-4343713f3889,
+        # 2026-12-09: a review tripped after fewer than five real messages). The time and the length only: his
+        # words stay in the corpus the house already keeps. Its own guard, said on stderr: it must never cost him
+        # his table.
+        # Only when the house's reader says HIM. A prompt it cannot place is shown as his above (the table must
+        # never stamp "not Dad" on something he may have typed) but is not COUNTED as his: a count that errs
+        # low is honest, one that counts a notice is the fault being fixed.
+        if opened == "him":
+            try:
+                sys.path.insert(0, str(ROOT / "src"))
+                from divineos.core.ledger import log_event
+
+                log_event("HIS_MESSAGE", "system", {"length": len(prompt)}, validate=False)
+            except Exception as exc:  # noqa: BLE001 -- losing the count must never cost him his words
+                print(f"[his message count] could not record: {exc}", file=sys.stderr)
     print()
     sys.stdout.flush()  # his words are out before anything below can fail
     # Directly under his words and above everything else: the time is the first fact after them.
