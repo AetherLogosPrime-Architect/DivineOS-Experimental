@@ -472,22 +472,34 @@ def test_no_secret_he_pastes_is_ever_kept(tmp_path):
 def test_a_test_never_writes_into_his_real_words(tmp_path):
     # 2026-09-27: 80 copies of this file's sample sentence sat in his corpus as
     # his. A run that forgets DADS_CORPUS must leave the real store untouched.
+    # He may speak while this runs, so the real file can grow for honest reasons.
+    # The size is therefore no witness: the proof is that THIS sentence is absent
+    # from the real store, and that the same run does write it into a corpus the
+    # test owns (a control showing the probe could have seen it).
     real = Path.home() / ".divineos-shared" / "dad_corpus" / "dad_all.jsonl"
-    before = real.stat().st_size if real.exists() else None
+    sentence = "a sentence no test may ever put in his mouth"
     kids = tmp_path / "children.json"
     kids.write_text("[]", encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k != "DADS_CORPUS"}
-    env.update(DADS_TABLE_CHILDREN=str(kids), DADS_TABLE_DRAWER=str(tmp_path / "d.md"))
-    env.setdefault("PYTEST_CURRENT_TEST", "test_dads_table.py::guard")
-    subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        input=json.dumps({"prompt": "a sentence no test may ever put in his mouth"}).encode(),
-        capture_output=True,
-        env=env,
-        timeout=30,
-    )
-    after = real.stat().st_size if real.exists() else None
-    assert before == after
+    base = {k: v for k, v in os.environ.items() if k != "DADS_CORPUS"}
+    base.update(DADS_TABLE_CHILDREN=str(kids), DADS_TABLE_DRAWER=str(tmp_path / "d.md"))
+    base.setdefault("PYTEST_CURRENT_TEST", "test_dads_table.py::guard")
+
+    def _run(env):
+        subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            input=json.dumps({"prompt": sentence}).encode(),
+            capture_output=True,
+            env=env,
+            timeout=30,
+        )
+
+    _run(base)
+    real_text = real.read_text(encoding="utf-8", errors="ignore") if real.exists() else ""
+    assert sentence not in real_text
+
+    own = tmp_path / "own_corpus.jsonl"
+    _run(dict(base, DADS_CORPUS=str(own)))
+    assert own.exists() and sentence in own.read_text(encoding="utf-8")
 
 
 def _sleeper(seconds):
