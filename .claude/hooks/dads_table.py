@@ -201,9 +201,31 @@ CORPUS = Path(
 )
 
 
-def _keep_his_words(prompt: str) -> None:
+def _is_harness_transcript(transcript: object) -> bool:
+    """Whether this transcript is the harness's own: a file under ``<home>/.claude/projects``.
+
+    The 09-27 guard asked whether a TEST was running, which is a fact about me and not about the prompt, so a
+    probe or replay of mine that was not a test wrote a made-up sentence into his corpus (2026-12-09, 1:07 PM,
+    walk-3f8bd70ced15). This asks the question that matters: did the harness hand this prompt over? The path is
+    the one fact already in hand on every prompt. It is compared as a resolved path, not as a substring, so a
+    folder that merely contains the word ``projects`` elsewhere does not count.
+    """
+    if not isinstance(transcript, str) or not transcript:
+        return False
+    try:
+        root = (Path.home() / ".claude" / "projects").resolve()
+        return Path(transcript).resolve().is_relative_to(root)
+    except (OSError, ValueError):
+        return False
+
+
+def _keep_his_words(prompt: str, transcript: object = None) -> None:
     text = (prompt or "").strip()
     if not text:
+        return
+    # His words are kept only when the harness handed this prompt over (its own transcript), or when a corpus was
+    # named explicitly for a deliberate replay. Anything else is not him, whatever it is.
+    if "DADS_CORPUS" not in os.environ and not _is_harness_transcript(transcript):
         return
     # A test is never him. Five tests fed this table a sample sentence without
     # pointing DADS_CORPUS elsewhere, and 80 copies of it sat in his words as
@@ -332,7 +354,7 @@ def main() -> int:
         print(
             prompt.strip() or "(his words did not reach this hook; read them in the conversation)"
         )
-        _keep_his_words(prompt)
+        _keep_his_words(prompt, transcript)
         # One tiny event per message of HIS, so a review that says "the next 10 of his messages" can count that
         # and not USER_INPUT, which is every prompt that reaches a hook, machine notices included (walk-4343713f3889,
         # 2026-12-09: a review tripped after fewer than five real messages). The time and the length only: his
