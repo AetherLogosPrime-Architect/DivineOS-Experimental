@@ -117,7 +117,7 @@ def _load(home: str | Path | None = None) -> tuple[dict | None, str | None]:
 
 
 def _save(index: dict, home: str | Path | None = None) -> None:
-    atomic_write_text(_index(home), json.dumps(index, indent=2))
+    atomic_write_text(_index(home), json.dumps(index, indent=2), per_process=True)
 
 
 def _read_log(home: str | Path | None = None) -> Path:
@@ -145,7 +145,7 @@ def _record_read(digest: str, home: str | Path | None = None) -> None:
         seen = []
     if digest not in seen:
         seen.append(digest)
-        atomic_write_text(p, json.dumps(seen[-500:], indent=2))
+        atomic_write_text(p, json.dumps(seen[-500:], indent=2), per_process=True)
 
 
 def require_read(
@@ -185,7 +185,7 @@ def require_read(
     path = _dir(home) / f"{safe_key}-{digest}.md"
     if not path.exists():
         # Whole or not at all: the exists() guard above would trust a half-written file forever.
-        atomic_write_text(path, content)
+        atomic_write_text(path, content, per_process=True)
 
     index, error = _load(home)
     if index is None:

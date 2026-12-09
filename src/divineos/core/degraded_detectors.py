@@ -130,7 +130,9 @@ def _save(state: dict[str, Degradation]) -> None:
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         # Whole or not at all: a cut-off plain write read back as {}, which is "no detector is broken".
-        atomic_write_text(p, json.dumps({k: asdict(v) for k, v in state.items()}, indent=2))
+        atomic_write_text(
+            p, json.dumps({k: asdict(v) for k, v in state.items()}, indent=2), per_process=True
+        )
     except OSError:
         pass
 

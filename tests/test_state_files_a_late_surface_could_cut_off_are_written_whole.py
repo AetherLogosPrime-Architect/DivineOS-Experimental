@@ -91,6 +91,37 @@ def test_a_cut_off_heartbeat_does_not_read_as_never_seen(tmp_path, monkeypatch):
     )
 
 
+def test_two_overlapping_saves_of_one_file_do_not_share_a_temporary_file(tmp_path, monkeypatch):
+    """Aether's cold read of #906: hooks are separate processes that can overlap, and the helper's default
+    temporary name is one fixed name, so two writers of the same file share it. Writer A is paused after its
+    bytes are written; writer B saves the same file completely; then A swaps. With one shared temporary
+    name B's swap has already taken it, A's swap finds nothing, and A's save is lost without a word (the
+    writer swallows the error). With a name per process each has its own and A, the last to finish, wins.
+    The process id is made to differ between the two, as it does between hooks."""
+    monkeypatch.setenv("DIVINEOS_HOME", str(tmp_path))
+    degraded_detectors.report_degraded("first", "broken", "fix it")
+
+    real_fsync = atomic_io.os.fsync
+    state = {"b_has_run": False, "pid": 100}
+    monkeypatch.setattr(atomic_io.os, "getpid", lambda: state["pid"])
+
+    def fsync_that_lets_b_save_first(fd):
+        real_fsync(fd)
+        if not state["b_has_run"]:
+            state["b_has_run"] = True
+            state["pid"] = 200
+            degraded_detectors.report_degraded("from_b", "also broken", "fix that too")
+            state["pid"] = 100
+
+    monkeypatch.setattr(atomic_io.os, "fsync", fsync_that_lets_b_save_first)
+    degraded_detectors.report_degraded("from_a", "broken as well", "fix this one")
+
+    names = {d.detector for d in degraded_detectors.list_degraded()}
+    assert "from_a" in names, (
+        "the save that finished last was lost: it shared a temporary file with the other"
+    )
+
+
 def test_a_cut_off_must_read_content_file_is_not_left_behind_to_be_trusted(tmp_path, monkeypatch):
     _the_process_dies_mid_write(monkeypatch)
     with pytest.raises(OSError):

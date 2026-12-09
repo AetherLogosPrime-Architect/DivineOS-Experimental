@@ -124,9 +124,8 @@ def _load() -> list[dict[str, Any]]:
 def _save(entries: list[dict[str, Any]]) -> None:
     p = marker_path(_JUSTIFICATION_FILE)
     p.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(
-        p, json.dumps(entries, indent=2)
-    )  # whole or not at all: a bad file reads as [], losing every earlier justification
+    # whole or not at all: a bad file reads as [], losing every earlier justification; per process, as hooks overlap
+    atomic_write_text(p, json.dumps(entries, indent=2), per_process=True)
 
 
 def record_justification(
