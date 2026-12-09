@@ -770,7 +770,12 @@ def check_should_block(
         # the review-must-be-reachable repair: a gate whose only reachable exit
         # is misdescribed is a gate that manufactures the confusion it blocks.
         "  - Design-doc consult: Grep or Glob of a docs/*.md file, or\n"
-        f"    any Grep/Glob within {class_dir or '<class-dir>'}\n"
+        f"    a Grep/Glob whose path IS {class_dir or '<class-dir>'}, for example\n"
+        f'    Grep(pattern="<what you are looking for>", path="{class_dir or "<class-dir>"}")\n'
+        "    It counts when the tool's path, file_path, pattern or glob contains that folder\n"
+        "    or ends with its last segment. A pattern that only STARTS with the folder name\n"
+        '    ("tests/*thing*") while the path is the repository root is not recognised, even\n'
+        "    though it looked in the right place (2026-12-09: three tries on exactly that).\n"
         "    (Read does NOT count, by design -- searching is the cure, and\n"
         "     opening a file you already knew about is not searching.)\n\n"
         "Per Aria's 2026-06-16 signal-based-gates design "
