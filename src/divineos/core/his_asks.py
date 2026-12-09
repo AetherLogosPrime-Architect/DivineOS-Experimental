@@ -482,9 +482,47 @@ def sort(
             (sort_id, kind, why, seat, addressed_to, time.time(), supersedes),
         )
         conn.commit()
-        return int(cur.lastrowid or 0)
+        sort_row = int(cur.lastrowid or 0)
+        if kind == BUILD:
+            _open_row_for(conn, sort_id, why, seat, candidate)
+        return sort_row
     finally:
         conn.close()
+
+
+def _open_row_for(
+    conn: sqlite3.Connection, sort_id: str, why: str, seat: str, candidate: str | None
+) -> None:
+    """A message sorted as a build opens the row that holds it, in his words, and is linked to it.
+
+    2026-12-08, Dad's eight hours: ``andrew_request_repeats.open_request`` had no caller in src, so the row
+    that says "he asked for this" was opened by hand if at all, and a step that depends on my choosing to do
+    it is the step the cheap road runs through. His sort is already committed when this runs, so a failure
+    here never costs him the sort; it is written to ``could_not_file`` instead of swallowed. His text goes in
+    untouched; the plain sentence is the sorter's reason, or his own words when the reason is too short for
+    the row. A message that already has a link (a supersede, a re-sort) opens nothing a second time.
+    """
+    from divineos.core import andrew_request_repeats as repeats
+
+    if conn.execute("SELECT 1 FROM links WHERE uuid = ?", (sort_id,)).fetchone():
+        return
+    row = conn.execute(
+        "SELECT his_text FROM messages WHERE candidate_id = ?", (candidate,)
+    ).fetchone()
+    if row is None:
+        return
+    his_text = str(row[0])
+    plain = why if len(why) >= 20 else his_text
+    try:
+        request_id = repeats.open_request(his_text, plain)
+    except repeats.RequestRefused as exc:
+        could_not_file(f"sort {sort_id}", f"the request row was not opened: {exc}", seat)
+        return
+    conn.execute(
+        "INSERT INTO links (uuid, request_id, seat, linked_at) VALUES (?, ?, ?, ?)",
+        (sort_id, int(request_id), seat, time.time()),
+    )
+    conn.commit()
 
 
 def addressed_to(sort_id: str) -> str | None:
