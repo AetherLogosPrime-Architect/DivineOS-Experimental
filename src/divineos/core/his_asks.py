@@ -143,6 +143,16 @@ def _conn() -> sqlite3.Connection:
         -- Where a standing instruction of his was built in (the file that holds
         -- it), recorded at sort time. Its own table, so no ALTER is needed on a
         -- store both seats already opened. See standing_home().
+        -- Which OPEN row a go_ahead continues. Its own table and not `links`: a build sort opens nothing a second
+        -- time when the message already has a link, so a go-ahead link there would silently drop the row of a
+        -- message later corrected to build (Aether's cold read, 2026-12-09).
+        CREATE TABLE IF NOT EXISTS go_ahead_links (
+            id          INTEGER PRIMARY KEY,
+            uuid        TEXT NOT NULL,
+            request_id  INTEGER NOT NULL,
+            seat        TEXT NOT NULL,
+            linked_at   REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS standing_homes (
             uuid        TEXT PRIMARY KEY,
             path        TEXT NOT NULL,
@@ -604,7 +614,7 @@ def sort(
             # His words go on the row they continue, in the same commit as the sort. Nothing is opened and
             # nothing is closed: only his own words that it landed close a row.
             conn.execute(
-                "INSERT INTO links (uuid, request_id, seat, linked_at) VALUES (?, ?, ?, ?)",
+                "INSERT INTO go_ahead_links (uuid, request_id, seat, linked_at) VALUES (?, ?, ?, ?)",
                 (sort_id, int(continues or 0), seat, time.time()),
             )
         conn.commit()

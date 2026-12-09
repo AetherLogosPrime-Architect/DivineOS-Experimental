@@ -44,7 +44,10 @@ def _an_open_row():
 def _links(uuid):
     conn = ha._conn()
     try:
-        return [r[0] for r in conn.execute("SELECT request_id FROM links WHERE uuid = ?", (uuid,))]
+        return [
+            r[0]
+            for r in conn.execute("SELECT request_id FROM go_ahead_links WHERE uuid = ?", (uuid,))
+        ]
     finally:
         conn.close()
 
@@ -69,8 +72,20 @@ def test_a_go_ahead_naming_an_open_row_opens_no_row_and_links_his_words_to_it():
     assert _links(go) == [row], "his go-ahead is on the row it continues"
 
 
-def test_a_go_ahead_closes_nothing():
+def _row_state(request_id):
+    conn = repeats._conn()
+    try:
+        return conn.execute(
+            "SELECT status, verbatim, plain, opened_at FROM requests WHERE id = ?", (request_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def test_a_go_ahead_closes_nothing_and_leaves_the_row_exactly_as_it_was():
+    """Aether's note: the old assertion was the first test's again. This reads the row itself, before and after."""
     row = _an_open_row()
+    before = _row_state(row)
     go = _kept("c2", GO, "u2")
     ha.sort(
         go,
@@ -80,9 +95,36 @@ def test_a_go_ahead_closes_nothing():
         addressed_to="aria",
         continues=row,
     )
-    assert [o.request_id for o in repeats.owed()] == [row], (
-        "still owed; only his words that it landed close it"
+    after = _row_state(row)
+    assert before[0] == repeats.OPEN and after[0] == repeats.OPEN, "still the open status"
+    assert after == before, (
+        "status, his words, the plain sentence and the time it opened are byte-identical"
     )
+
+
+def test_a_message_sorted_go_ahead_and_corrected_to_build_still_opens_its_row():
+    """Aether's hole, found by reading: the go-ahead link must not make the build sort think a row was already opened."""
+    row = _an_open_row()
+    go = _kept("c2", GO, "u2")
+    first = ha.sort(
+        go,
+        ha.GO_AHEAD,
+        "a permission to continue the circle build",
+        "aria",
+        addressed_to="aria",
+        continues=row,
+    )
+    ha.sort(
+        go,
+        ha.BUILD,
+        "on reading again this is a new ask: he wants the next one done too",
+        "aria",
+        addressed_to="aria",
+        supersedes=first,
+    )
+    owed = repeats.owed()
+    assert len(owed) == 2, "the corrected build opens its own row; it was not silently dropped"
+    assert any(o.verbatim == GO for o in owed)
 
 
 def test_a_go_ahead_to_a_row_that_is_not_open_is_refused_and_writes_nothing():
@@ -127,11 +169,19 @@ def test_a_go_ahead_with_no_row_named_is_refused():
     assert "continues" in str(why.value)
 
 
-@pytest.mark.parametrize("kind", [ha.BUILD, ha.NOT_AN_ASK, ha.STANDING])
-def test_continues_on_any_other_kind_is_refused(kind):
+@pytest.mark.parametrize(
+    "kind,extras",
+    [
+        (ha.BUILD, {}),
+        (ha.NOT_AN_ASK, {"preceded_by": "what we sent him right before"}),
+        (ha.STANDING, {"integrated_at": __file__}),
+    ],
+)
+def test_continues_on_any_other_kind_is_refused_for_that_reason(kind, extras):
+    """Aether's note: assert the MESSAGE, and give each kind only what it needs, so another refusal cannot pass it."""
     row = _an_open_row()
     other = _kept("c2", GO, "u2")
-    with pytest.raises(ha.HisAsksRefused):
+    with pytest.raises(ha.HisAsksRefused) as why:
         ha.sort(
             other,
             kind,
@@ -139,9 +189,9 @@ def test_continues_on_any_other_kind_is_refused(kind):
             "aria",
             addressed_to="aria",
             continues=row,
-            preceded_by="what we sent him right before",
-            integrated_at=__file__,
+            **extras,
         )
+    assert "continues" in str(why.value)
 
 
 def test_a_reason_shorter_than_ten_characters_is_refused():
