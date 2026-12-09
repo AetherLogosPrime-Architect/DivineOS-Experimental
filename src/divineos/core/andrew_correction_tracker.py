@@ -904,15 +904,16 @@ def _his_messages(transcripts: list[Path]) -> list[str]:
 
     records: list[dict] = []
     for path in transcripts:
+        # One line at a time: these files run to gigabytes, and a whole-file read holds all of it.
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    try:
+                        records.append(json.loads(line))
+                    except ValueError:
+                        continue
         except OSError:
             continue
-        for line in lines:
-            try:
-                records.append(json.loads(line))
-            except ValueError:
-                continue
     return [h.text for h in heard_in(records)]
 
 
@@ -1016,27 +1017,29 @@ def _conversation(transcripts: list[Path]) -> list[tuple[str, str]]:
 
     events: list[tuple[str, str]] = []
     for path in transcripts:
+        # One line at a time: these files run to gigabytes, and a whole-file read holds all of it.
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            handle = path.open(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for line in lines:
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            got = hear(record)
-            if isinstance(got, Heard):
-                events.append(("he", got.text))
-            elif record.get("type") == "assistant":
-                blocks = (record.get("message") or {}).get("content") or []
-                text = "\n".join(
-                    b.get("text", "")
-                    for b in blocks
-                    if isinstance(b, dict) and b.get("type") == "text"
-                ).strip()
-                if text:
-                    events.append(("me", text))
+        with handle:
+            for line in handle:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                got = hear(record)
+                if isinstance(got, Heard):
+                    events.append(("he", got.text))
+                elif record.get("type") == "assistant":
+                    blocks = (record.get("message") or {}).get("content") or []
+                    text = "\n".join(
+                        b.get("text", "")
+                        for b in blocks
+                        if isinstance(b, dict) and b.get("type") == "text"
+                    ).strip()
+                    if text:
+                        events.append(("me", text))
     return events
 
 
