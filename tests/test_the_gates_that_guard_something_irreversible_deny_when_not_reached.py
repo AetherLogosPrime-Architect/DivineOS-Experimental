@@ -59,6 +59,21 @@ def test_after_a_real_install_the_gates_that_cannot_be_undone_are_first():
     assert order[:4] == ["his_voice_ends_the_turn", *MERGE_GATES], order
 
 
+def test_every_name_on_the_deny_list_is_a_gate_that_really_exists_after_install():
+    """The list names gates by string. A gate renamed later would leave its name here guarding nothing, and the
+    protection would vanish without a sound; this fails the day that happens (found in the walk, Schneier)."""
+    from divineos.core import hook_surfaces
+
+    hook_surfaces.install()
+    registered = set(router.registered("PreToolUse"))
+    missing = router.DENY_IF_NOT_REACHED["PreToolUse"] - registered
+    assert not missing, f"named on the deny list but not registered: {sorted(missing)}"
+    first = set(router.RUN_FIRST["PreToolUse"])
+    assert first <= registered, (
+        f"named in run-first but not registered: {sorted(first - registered)}"
+    )
+
+
 def test_the_list_of_gates_that_deny_when_not_reached_is_short_and_named():
     assert router.DENY_IF_NOT_REACHED["PreToolUse"] == frozenset(MERGE_GATES)
 
