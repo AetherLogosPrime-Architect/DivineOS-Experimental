@@ -341,13 +341,44 @@ def _record_fires(event: str, rows: list[tuple[str, str]]) -> None:
         path = fires_log_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         now = round(time.time(), 3)
+        seat = _dispatching_seat()
         with path.open("a", encoding="utf-8") as fh:
             for name, state in rows:
                 fh.write(
-                    json.dumps({"t": now, "event": event, "surface": name, "state": state}) + "\n"
+                    json.dumps(
+                        {"t": now, "event": event, "surface": name, "state": state, "seat": seat}
+                    )
+                    + "\n"
                 )
     except OSError:
         return
+
+
+def _dispatching_seat() -> str | None:
+    """The seat that dispatched, from the checkout's own data home, or None when it cannot be told.
+
+    The log's default home is shared by both seats, so a row with no seat cannot say whose surfaces were dropped
+    (walk-eceda14a13c5). A lookup that fails is a real null and never a guessed name, and it never costs the row.
+    """
+    try:
+        from divineos.core import sibling_audit_rounds
+
+        return sibling_audit_rounds.this_seat()
+    except Exception:  # noqa: BLE001 - the row is still written, with the seat said to be unknown
+        return None
+
+
+def fires_by_seat(rows: list[dict]) -> dict[str, list[dict]]:
+    """Group fire rows by the seat that wrote them. A row with no seat, or a null one, is ``unknown``.
+
+    Never credited to either seat: rows from before the tag cannot be told apart, and inventing which seat wrote them
+    would flatter whichever count it landed in.
+    """
+    grouped: dict[str, list[dict]] = {"unknown": []}
+    for row in rows:
+        seat = row.get("seat")
+        grouped.setdefault(seat if isinstance(seat, str) and seat else "unknown", []).append(row)
+    return grouped
 
 
 def dispatch(event: str, payload: dict) -> RouterResult:
