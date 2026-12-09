@@ -133,18 +133,26 @@ def test_the_rule_holds_for_a_seat_the_table_has_never_seen():
 
 
 @pytest.mark.parametrize("filename,author,recipient", FILENAME_PARTIES)
-def test_each_filename_case_is_a_real_letter_on_disk_and_its_prefix_gives_both_parties(
-    filename, author, recipient
-):
-    """Not a copy made agreeable: the name must exist in a real letters folder, and the prefix names both parties."""
-    homes = [
-        Path.home() / ".divineos-shared" / "letters",
-        Path(__file__).resolve().parent.parent / "family" / "letters",
-    ]
+def test_each_filename_case_prefix_gives_both_parties(filename, author, recipient):
+    """The prefix of a letter's name names both parties. Needs nothing on disk, so it runs in every checkout."""
+    assert parse_letter_name(filename) == (author, recipient)
+
+
+@pytest.mark.parametrize("filename,author,recipient", FILENAME_PARTIES)
+def test_each_filename_case_is_a_real_letter_where_letters_live(filename, author, recipient):
+    """Not a copy made agreeable: the name must exist in a real letters folder, wherever this house keeps them.
+
+    These four names are letters between the family, kept in the shared letters folder that only our houses
+    have. A clean checkout (a CI runner) has no such folder: that is "could not look", said out loud by a skip
+    with its reason, never a pass. When the shared folder DOES exist and the letter is not in it (or in the
+    repo's own letters), this fails."""
+    shared = Path.home() / ".divineos-shared" / "letters"
+    if not shared.is_dir():
+        pytest.skip("the shared letters folder is not on this machine: could not look")
+    homes = [shared, Path(__file__).resolve().parent.parent / "family" / "letters"]
     assert any((h / filename).is_file() for h in homes), (
         f"{filename} is not in any real letters folder"
     )
-    assert parse_letter_name(filename) == (author, recipient)
 
 
 def test_there_is_a_real_filename_for_each_author_who_writes_letters():
