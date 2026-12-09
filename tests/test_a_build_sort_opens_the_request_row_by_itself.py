@@ -117,5 +117,6 @@ def test_a_standing_note_or_a_not_an_ask_opens_no_row(kind):
         "aria",
         addressed_to="aria",
         preceded_by="a status report I had just sent him",
+        integrated_at=__file__ if kind == ha.STANDING else None,
     )
     assert repeats.owed() == []

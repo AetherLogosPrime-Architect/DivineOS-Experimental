@@ -79,6 +79,12 @@ def register(cli: click.Group) -> None:
         help="What we sent him right before, quoted, when the door did not capture it. "
         "Required for not_an_ask then. A record of our sort, never his consent to it.",
     )
+    @click.option(
+        "--integrated-at",
+        default=None,
+        help="Required for a standing sort: a file that exists where the instruction was built in "
+        "(a gate, a memory, a doc). If nowhere holds it yet, the honest sort is build.",
+    )
     def sort_cmd(
         uuid: str,
         kind: str,
@@ -86,6 +92,7 @@ def register(cli: click.Group) -> None:
         reason: str,
         supersedes: int | None,
         preceded_by: str | None,
+        integrated_at: str | None,
     ) -> None:
         """Say what a message of his is and who he said it to. Kept, attributed, open."""
         seat = _seat()
@@ -98,10 +105,14 @@ def register(cli: click.Group) -> None:
                 addressed_to=addressed_to,
                 supersedes=supersedes,
                 preceded_by=preceded_by,
+                integrated_at=integrated_at,
             )
         except his_asks.HisAsksRefused as exc:
             raise click.ClickException(str(exc)) from exc
         click.secho(f"[+] sort #{sort_id}: {kind}, said to {addressed_to}.", fg="green")
+        home = his_asks.standing_home(uuid)
+        if home is not None:
+            click.echo(f"  built in: {home[0]} ({'exists' if home[1] else 'MISSING now'})")
         left = sort_first.waiting_here(seat)
         if left:
             click.echo(f"{len(left)} more of his still waiting here: divineos his pending")

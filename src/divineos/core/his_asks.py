@@ -136,6 +136,14 @@ def _conn() -> sqlite3.Connection:
             seat        TEXT NOT NULL,
             linked_at   REAL NOT NULL
         );
+        -- Where a standing instruction of his was built in (the file that holds
+        -- it), recorded at sort time. Its own table, so no ALTER is needed on a
+        -- store both seats already opened. See standing_home().
+        CREATE TABLE IF NOT EXISTS standing_homes (
+            uuid        TEXT PRIMARY KEY,
+            path        TEXT NOT NULL,
+            at          REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS could_not_file (
             id          INTEGER PRIMARY KEY,
             ref         TEXT NOT NULL,
@@ -398,6 +406,53 @@ def _sortable(conn: sqlite3.Connection, sort_id: str) -> bool:
     return row is not None
 
 
+def _checked_home(kind: str, integrated_at: str | None) -> str | None:
+    """The resolved path a standing sort names, or None for the other kinds.
+
+    Refuses before anything is written. A readable existing file anywhere on
+    this machine counts, since the memory folder is outside the repo and is the
+    main legitimate home; confining it to the repo would refuse that.
+    """
+    if kind != STANDING:
+        if integrated_at is not None:
+            raise HisAsksRefused(
+                "integrated_at belongs to a standing sort only; it cannot dress up another kind"
+            )
+        return None
+    given = (integrated_at or "").strip()
+    if not given:
+        raise HisAsksRefused(
+            "a standing sort must say where the instruction was built in, or it is a shelf with "
+            "a label. Pass --integrated-at <a file that exists: a gate, a memory, a doc>. If "
+            "nowhere holds it yet, the honest sort is build, which opens a row."
+        )
+    path = Path(given).expanduser()
+    if not path.is_file():
+        raise HisAsksRefused(
+            f"{given} is not a file that exists. A standing sort names a real place; a "
+            "directory or a missing file is not one."
+        )
+    return str(path.resolve())
+
+
+def standing_home(sort_id: str) -> tuple[str, bool] | None:
+    """Where a standing sort says it was built in, and whether that file exists NOW.
+
+    None when the sort has no recorded home (build and not_an_ask sorts, and
+    standing sorts made before the home was required). The second value is
+    re-checked on every read: a file deleted after the sort is shown as
+    missing, never silently fine.
+    """
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT path FROM standing_homes WHERE uuid = ?", (sort_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return (str(row[0]), Path(str(row[0])).is_file())
+
+
 def sort(
     sort_id: str,
     kind: str,
@@ -407,8 +462,15 @@ def sort(
     addressed_to: str,
     supersedes: int | None = None,
     preceded_by: str | None = None,
+    integrated_at: str | None = None,
 ) -> int:
     """Say what a message of his is, and who he said it to. Returns the id.
+
+    A ``standing`` sort opens no request row, so it was the one-line way to not
+    build anything. It must therefore name ``integrated_at``: a file that exists,
+    where the instruction was built in (a gate, a memory, a doc). Existing is not
+    holding -- only a reader can tell that -- so the place is recorded at sort
+    time and shown wherever the sort is read (walk-ca2e40b078ee, 2026-12-09).
 
     A ``not_an_ask`` sort is refused unless what we sent him right before is on
     record -- captured by the door, or quoted here as ``preceded_by`` when the
@@ -455,6 +517,9 @@ def sort(
             raise HisAsksRefused(f"there is no sort #{supersedes} to supersede")
         if supersedes is not None and len(why) < 10:
             raise HisAsksRefused("superseding a sort needs a reason anyone can read")
+        # After the already-sorted checks, so a second sort of the same message is still refused for
+        # that reason first; before anything is written, so a refusal here writes nothing.
+        home = _checked_home(kind, integrated_at)
         candidate = _candidate_of(conn, sort_id)
         on_record = conn.execute(
             "SELECT 1 FROM sent_before WHERE candidate_id = ?", (candidate,)
@@ -481,6 +546,11 @@ def sort(
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (sort_id, kind, why, seat, addressed_to, time.time(), supersedes),
         )
+        if home is not None:
+            conn.execute(
+                "INSERT OR REPLACE INTO standing_homes (uuid, path, at) VALUES (?, ?, ?)",
+                (sort_id, home, time.time()),
+            )
         conn.commit()
         sort_row = int(cur.lastrowid or 0)
         if kind == BUILD:
