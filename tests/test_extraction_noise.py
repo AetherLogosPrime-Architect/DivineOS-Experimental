@@ -14,21 +14,27 @@ class TestHookComplaintIsNotKnowledge:
         for kind in ("OBSERVATION", "DIRECTION", "PRINCIPLE", "BOUNDARY"):
             assert _is_extraction_noise(text, kind)
 
-    def test_a_plain_hook_feedback_line_is_noise_with_a_leading_prefix_too(self):
-        assert _is_extraction_noise("Hook feedback: THIS IS my ROOM, AFTER WORK", "OBSERVATION")
+    def test_a_complaint_behind_the_extractors_own_prefix_is_noise_too(self):
         assert _is_extraction_noise(
             "I should: Stop hook feedback: THE STAMP -- not this one", "DIRECTION"
         )
 
-    def test_real_knowledge_that_only_mentions_a_hook_still_passes(self):
-        """The new pattern anchors at the start of the text: a sentence that mentions a hook's feedback in the
-        middle is not caught by it (other filters judge such sentences on their own terms)."""
-        from divineos.core.knowledge._text import _SYSTEM_ARTIFACT
+    def test_the_machines_other_openers_are_noise_by_the_one_house_list(self):
+        """The verdict is core/harness_envelopes.nothing_of_his, the one list of what the harness writes."""
+        assert _is_extraction_noise(
+            "PreToolUse:Bash hook error: BLOCKED: no goal set", "OBSERVATION"
+        )
+        assert _is_extraction_noise("UserPromptSubmit hook success: ## DAD SAID", "OBSERVATION")
 
+    def test_real_knowledge_that_only_mentions_a_hook_still_passes(self):
+        """The machine's openers count only at the start of the text: a sentence that mentions a hook's feedback
+        in the middle is his or mine, and other filters judge it on its own terms."""
         keep = (
             "A gate that sends hook feedback without a reason is mine to fix by adding the reason."
         )
-        assert not _SYSTEM_ARTIFACT.search(keep)
+        from divineos.core.harness_envelopes import nothing_of_his
+
+        assert not nothing_of_his(keep)
 
 
 class TestConversationalDeliberation:

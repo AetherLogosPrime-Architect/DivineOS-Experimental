@@ -572,15 +572,7 @@ _CONVERSATIONAL_NOISE = re.compile(
 )
 
 # Content that is a task-notification XML tag or system artifact
-#
-# A hook's complaint text arrives in the user channel, so the extractor read it as something he said and filed 32
-# of them as OBSERVATION/DIRECTION/PRINCIPLE knowledge (found 2026-11-06). They then came back at the top of my
-# turns as noise ("Stop hook feedback: SUMMARY ROOM MISSING..."), which Dad named: a memory that brings something
-# not useful gets fixed at the link, never ignored. The gate's own text lives in the gate; it is not a lesson.
-_SYSTEM_ARTIFACT = re.compile(
-    r"<task-notification|<tool-use-id|<task-id|^\s*(?:stop\s+)?hook feedback\s*:",
-    re.IGNORECASE,
-)
+_SYSTEM_ARTIFACT = re.compile(r"<task-notification|<tool-use-id|<task-id", re.IGNORECASE)
 
 # Session-telemetry tag: "(session XXXXXXXX-XXX)" suffix in extracted
 # content is the giveaway that an auto-generated session statistic was
@@ -841,6 +833,16 @@ def _is_extraction_noise(content: str, knowledge_type: str) -> bool:
     stripped_lower = stripped.lower().strip()
 
     if _SYSTEM_ARTIFACT.search(stripped):
+        return True
+
+    # A hook's complaint text arrives in the user channel, so the extractor read it as something he said and filed
+    # 32 of them as OBSERVATION/DIRECTION/PRINCIPLE knowledge (found 2026-11-06); they then came back at the top of
+    # my turns as noise. The gate's own text lives in the gate; it is not a lesson. Whether words are the machine's
+    # is the house's one list of harness envelopes and machine openers (core/harness_envelopes), not a second
+    # copy of that list here.
+    from divineos.core.harness_envelopes import nothing_of_his
+
+    if nothing_of_his(stripped):
         return True
 
     if re.match(r"^[?!.]{2,}\s", stripped):
