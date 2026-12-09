@@ -118,6 +118,29 @@ def register(cli: click.Group) -> None:
             click.echo(f"{len(left)} more of his still waiting here: divineos his pending")
         click.echo("The sort is the reading, not the reply. He is still owed an answer.")
 
+    @his_group.command("owed")
+    def owed_cmd() -> None:
+        """What of his is still open, whole, oldest first, with how long each has waited.
+
+        The one place a seat can read his open asks on demand. The prompt surface
+        collapses a repeat by design, and the night notes tell a seat to take his
+        open asks first, so there has to be a command that prints them whole. The
+        count and the age are read from the store each time and never typed into a
+        note (walk-cced8dbc830e, walk-f5e595249763). Read-only.
+        """
+        from divineos.core import andrew_request_repeats as repeats
+
+        owed = repeats.owed()
+        if owed is None:
+            click.echo(
+                "His open asks could not be read just now. That is not the same as there being none."
+            )
+            return
+        if not owed:
+            click.echo("Nothing of his is open in the record.")
+            return
+        click.echo(repeats.surface())
+
     @his_group.command("door")
     @click.option(
         "--transcript",
