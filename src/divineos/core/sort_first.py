@@ -79,7 +79,8 @@ _HIS_HEADS = (
 _SHOWN_PER_MESSAGE = 1200
 
 SORT_USAGE = (
-    'divineos his sort <uuid> --kind build|standing|not_an_ask --to aether|aria|both --reason "..."'
+    "divineos his sort <uuid> --kind build|standing|not_an_ask|go_ahead --to aether|aria|both "
+    '--reason "..."'
 )
 
 
@@ -147,6 +148,9 @@ def refusal(waiting: list[his_asks.Kept], opening: str) -> str:
         "              reports is a signal about that report, not an empty turn. It also",
         "              needs what we sent right before: the door keeps it when it can,",
         '              otherwise quote it with --preceded-by "...".',
+        '  go_ahead    "ok go ahead", "proceed": permission to continue something ALREADY open.',
+        "              Name the open ask with --continues <number> (`divineos his owed`). It opens",
+        "              no row and closes none. If it is a new ask, the honest sort is build.",
         "",
         "Full text of every waiting message: divineos his pending",
         "The sort is the reading, not the reply. He is still owed an answer this turn.",

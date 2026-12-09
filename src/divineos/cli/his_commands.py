@@ -85,6 +85,13 @@ def register(cli: click.Group) -> None:
         help="Required for a standing sort: a file that exists where the instruction was built in "
         "(a gate, a memory, a doc). If nowhere holds it yet, the honest sort is build.",
     )
+    @click.option(
+        "--continues",
+        type=int,
+        default=None,
+        help="Required for a go_ahead: the number of the OPEN ask it is permission to continue "
+        "(`divineos his owed` lists them). A go_ahead opens no row and closes none.",
+    )
     def sort_cmd(
         uuid: str,
         kind: str,
@@ -93,6 +100,7 @@ def register(cli: click.Group) -> None:
         supersedes: int | None,
         preceded_by: str | None,
         integrated_at: str | None,
+        continues: int | None,
     ) -> None:
         """Say what a message of his is and who he said it to. Kept, attributed, open."""
         seat = _seat()
@@ -106,6 +114,7 @@ def register(cli: click.Group) -> None:
                 supersedes=supersedes,
                 preceded_by=preceded_by,
                 integrated_at=integrated_at,
+                continues=continues,
             )
         except his_asks.HisAsksRefused as exc:
             raise click.ClickException(str(exc)) from exc

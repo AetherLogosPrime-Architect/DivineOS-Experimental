@@ -59,7 +59,11 @@ SORTER = "sorter"
 BUILD = "build"
 STANDING = "standing"
 NOT_AN_ASK = "not_an_ask"
-KINDS = (BUILD, STANDING, NOT_AN_ASK)
+# A permission to continue something already open ("ok go ahead", "proceed"): not a new build (it would open a
+# row nothing closes), not a standing rule, not a dismissal. It must name the OPEN row it continues, opens nothing
+# and closes nothing, and only links his words to that row (Aether's cold read, walk-e7d5e310e504, 2026-12-09).
+GO_AHEAD = "go_ahead"
+KINDS = (BUILD, STANDING, NOT_AN_ASK, GO_AHEAD)
 
 # Who he said it to. Andrew, 2026-09-24: "if you are making a shared copy for
 # both of you then it needs to have some form of attribution, who it was said
@@ -435,6 +439,28 @@ def _checked_home(kind: str, integrated_at: str | None) -> str | None:
     return str(path.resolve())
 
 
+def _require_open_row(request_id: int) -> None:
+    """A go_ahead continues something STILL open. A row that is closed, folded or missing is refused before
+    anything is written, so a go-ahead cannot be used to wave a message through to nowhere."""
+    from divineos.core import andrew_request_repeats as repeats
+
+    conn = repeats._conn()
+    try:
+        row = conn.execute("SELECT status FROM requests WHERE id = ?", (request_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise HisAsksRefused(
+            f"there is no ask of his numbered {request_id}, so there is nothing for a go_ahead "
+            "to continue (`divineos his owed` lists the open ones)"
+        )
+    if row[0] != repeats.OPEN:
+        raise HisAsksRefused(
+            f"ask #{request_id} is not open any more ({row[0]}). A go_ahead continues something still "
+            "open; if this is a new ask, the honest sort is build."
+        )
+
+
 def standing_home(sort_id: str) -> tuple[str, bool] | None:
     """Where a standing sort says it was built in, and whether that file exists NOW.
 
@@ -463,8 +489,14 @@ def sort(
     supersedes: int | None = None,
     preceded_by: str | None = None,
     integrated_at: str | None = None,
+    continues: int | None = None,
 ) -> int:
     """Say what a message of his is, and who he said it to. Returns the id.
+
+    A ``go_ahead`` sort is a permission to continue something already open. It
+    must say which OPEN row it continues (``continues``), opens no row, closes
+    none, and links his words to the row it continues. ``continues`` belongs to
+    that kind only, so it cannot dress up another sort.
 
     A ``standing`` sort opens no request row, so it was the one-line way to not
     build anything. It must therefore name ``integrated_at``: a file that exists,
@@ -501,6 +533,21 @@ def sort(
             "saying it was not an ask needs a reason. That reason is what someone "
             "other than the sorter reads."
         )
+    if kind == GO_AHEAD:
+        if continues is None:
+            raise HisAsksRefused(
+                "a go_ahead is a permission to continue something already open, so it must name the "
+                "row it continues: pass --continues <the request id> (`divineos his owed` lists them). "
+                "If it is a new ask, the honest sort is build."
+            )
+        if len(why) < 10:
+            raise HisAsksRefused(
+                "a go_ahead needs a reason. That reason is what someone other than the sorter reads."
+            )
+    elif continues is not None:
+        raise HisAsksRefused(
+            "continues belongs to a go_ahead sort only; it cannot dress up another kind"
+        )
     conn = _conn()
     try:
         if not _sortable(conn, sort_id):
@@ -520,6 +567,8 @@ def sort(
         # After the already-sorted checks, so a second sort of the same message is still refused for
         # that reason first; before anything is written, so a refusal here writes nothing.
         home = _checked_home(kind, integrated_at)
+        if kind == GO_AHEAD:
+            _require_open_row(int(continues or 0))
         candidate = _candidate_of(conn, sort_id)
         on_record = conn.execute(
             "SELECT 1 FROM sent_before WHERE candidate_id = ?", (candidate,)
@@ -550,6 +599,13 @@ def sort(
             conn.execute(
                 "INSERT OR REPLACE INTO standing_homes (uuid, path, at) VALUES (?, ?, ?)",
                 (sort_id, home, time.time()),
+            )
+        if kind == GO_AHEAD:
+            # His words go on the row they continue, in the same commit as the sort. Nothing is opened and
+            # nothing is closed: only his own words that it landed close a row.
+            conn.execute(
+                "INSERT INTO links (uuid, request_id, seat, linked_at) VALUES (?, ?, ?, ?)",
+                (sort_id, int(continues or 0), seat, time.time()),
             )
         conn.commit()
         sort_row = int(cur.lastrowid or 0)
