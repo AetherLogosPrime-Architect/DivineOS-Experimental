@@ -78,6 +78,11 @@ _NON_GATING_HOOKS: frozenset[str] = frozenset(
         # announces each new one. Every path exits zero: an unreadable inbox is
         # reported on stderr as could-not-look, and nothing is ever refused.
         "collect-aletheia-letters.sh",
+        # The link that listens to our own words (off by default, the search is not built). PostToolUse on a
+        # write, and every exit is `exit 0` (read line by line: the outside-a-checkout, missing-lib and
+        # missing-python lines, the helper-agent line, the unreadable-settings line and the off line, and the
+        # final line). A problem is spoken as additionalContext, never a refusal of the write.
+        "own-words-link.sh",
         # A RELAY, not a gate, and the distinction is the doorbell design
         # itself: it knocks and steps aside, and every judgment lives in the
         # OS. Its own absent path exits zero and it composes no refusal of its
