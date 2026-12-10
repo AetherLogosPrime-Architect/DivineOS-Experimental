@@ -51,6 +51,13 @@ A held row is not loaded; a proposed row is not loaded; a row near either by mea
 
 **Aether's read of `ee8281924` (his letter of 2026-12-10, "it holds, and one stale mark").** He read the two source diffs, not the page or the tests, and ran nothing. One finding, fixed: each loader read its rows before the shelf, so when the rows themselves could not be read it returned before the marks were reset, and a mark left by an earlier run made `linkage status` blame the shelf. Now both loaders clear their marks before any read (one helper, `_clear_shelf_marks`), with a test that makes the rows unreadable after a run that left the mark at 1. One note on cost, not a finding: the skip makes up to ten cosines per row, about 9,000 for the 896 log rows; fine today, and it grows with the shelf.
 
+## What the second 2026-12-10 walk found (walk-ba9fe9dc2276, eight lenses, over all four files)
+
+1. **The bar re-measured on Aria's own store, which the last section says was never done.** 11 shelf rows, 796 rows read (log and open list), every row has a stored vector. 22 are kept out by text (each shelf row's two copies), none by meaning alone, 774 stay in. The highest row left in scores 0.740 (one row, present in both stores), against 0.75: a margin of 0.01, where the first measurement said 0.699. I tested why: without the newest shelf row the highest is 0.708, so each row he adds can pull its neighbours nearer. That row is not on his shelf and I did not read it in full; whether it belongs there is his call. Built, tests first: the lane now records the nearest score it kept in, and `linkage status` prints it ("none" when no shelf row has a vector to compare).
+2. **Where the two state-block readers are called, named.** `.claude/hooks/state-gravity-surface.sh` lines 186 and 190, wired in `.claude/settings.json` line 178. Those run in the hook's own process, so the skip counts they write can never be read by `linkage status`, a different process. I did not add a display that would always read zero. Owed: drop those two counters or persist them.
+3. **Same limit as correction #495:** the new number, like the LANE SILENT line, shows only when someone runs `linkage status`. Making it arrive unasked is one build for both, owed.
+4. **The skipper is general:** called for a lane nobody built it for, it returns the right answer and creates its own state keys, so a new lane can use it without a new copy.
+
 ## What would change my mind
 
 The nearness skip hiding ordinary corrections that happen to share a topic with a held row (then the floor for this lane needs its own measurement, not the moment lane's); or Dad saying the skipped rows should still show with his calm version.
@@ -63,4 +70,4 @@ It did not apply cleanly to main: three regions of `memory_linkage_retriever.py`
 
 Checked: the test file is red on plain main (11 fail) and green here (11 pass); switching the shelf match off fails 6, and turning the unreadable-shelf path from silent into open fails the one test that names it; the 19 memory-link test files on this tree, his included, pass together (261 passed, 1 skipped, 8 already marked as expected failures).
 
-Not covered, and not claimed: the near-by-meaning half was measured on his seat's real rows (0.75 bar) but not on Aria's; her count of 11 is a floor.
+Not covered, and not claimed as of 2026-11-30: the near-by-meaning half was measured on his seat's real rows (0.75 bar) but not on Aria's. Since measured on Aria's store on 2026-12-10, see "the second 2026-12-10 walk" above.

@@ -252,6 +252,53 @@ def test_the_nearness_bar_is_at_three_quarters_and_inclusive(monkeypatch):
     assert _loaded(mlr._load_corrections()) == [far]
 
 
+def _near_far_vectors(monkeypatch, held_vec):
+    """A row kept out at cosine 0.76 and one kept in at 0.74, against one held row."""
+    import math
+
+    def at(cos: float):
+        return np.array([cos, math.sqrt(1.0 - cos * cos)])
+
+    near, far = "near copy row text of some length", "far copy row text of some length"
+    vectors = {near: at(0.76), far: at(0.74)}
+    monkeypatch.setattr(mlr, "_embed_text_impl", lambda t: vectors.get(t, np.array([0.0, 1.0])))
+    monkeypatch.setattr(
+        mlr, "_held_grief", lambda: [("held row words unlike the others", held_vec)]
+    )
+    _log(monkeypatch, near, far)
+
+
+def test_the_lane_records_how_near_the_closest_row_it_kept_came_to_the_bar(monkeypatch):
+    """Re-measured 2026-12-10 on Aria's real store: 0.740 against the 0.75 bar, where the page said 0.699.
+    The margin shrinks as the shelf grows and nothing showed it, so the lane now records it."""
+    _near_far_vectors(monkeypatch, np.array([1.0, 0.0]))
+    mlr._load_corrections()
+    got = mlr._LANE_STATE["corrections_nearest_kept_in"]
+    assert got == pytest.approx(0.74), got  # the row kept out at 0.76 is not "kept in"
+
+
+def test_the_nearest_kept_in_score_is_cleared_at_every_load_and_none_without_shelf_vectors(
+    monkeypatch,
+):
+    mlr._LANE_STATE["corrections_nearest_kept_in"] = 0.9
+    monkeypatch.setattr(mlr, "_held_grief", lambda: [("a held row with no stored vector", None)])
+    _log(monkeypatch, ORDINARY)
+    mlr._load_corrections()
+    assert mlr._LANE_STATE["corrections_nearest_kept_in"] is None
+
+
+def test_status_says_how_near_the_closest_kept_row_came_to_the_bar(monkeypatch):
+    from click.testing import CliRunner
+
+    from divineos.cli import cli
+
+    monkeypatch.setitem(mlr._LANE_STATE, "corrections_nearest_kept_in", 0.74)
+    monkeypatch.setitem(mlr._LANE_STATE, "worklist_nearest_kept_in", None)
+    monkeypatch.setattr(mlr, "_ensure_cache", lambda: None)
+    out = CliRunner().invoke(cli, ["linkage", "status"]).output
+    assert "corrections 0.740" in out and "worklist none" in out and "0.75" in out, out
+
+
 # Every reader of his OPEN rows either goes through the shelf check or is named here with its reason. A new
 # reader that is in neither list fails this test, so a ninth door cannot be opened by someone forgetting
 # (Breaker, COMPLETE BY LUCK: the first two lists were found by reading, this one is a rule).

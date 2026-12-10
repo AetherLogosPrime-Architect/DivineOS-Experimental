@@ -68,6 +68,19 @@ def register(cli: click.Group) -> None:
             f"{state.get('corrections_skipped_for_shelf', 0)}, worklist lane "
             f"{state.get('worklist_skipped_for_shelf', 0)}"
         )
+
+        # How close the closest row LEFT IN came to the nearness bar (2026-12-10: 0.740 against 0.75 on
+        # Aria's store). Each row added to the shelf can pull its neighbours nearer, so the margin is
+        # watched here; "none" means no shelf row had a stored vector to compare against.
+        def _nearest(lane: str) -> str:
+            value = state.get(f"{lane}_nearest_kept_in")
+            return "none" if value is None else f"{value:.3f}"
+
+        click.echo(
+            f"nearest row left in to his shelf, bar "
+            f"{memory_linkage_retriever._SHELF_NEAR_FLOOR:.2f}: corrections {_nearest('corrections')}, "
+            f"worklist {_nearest('worklist')}"
+        )
         # A lane that loaded nothing because his shelf could not be read is not an empty lane, and shows
         # "0 kept out" above; this line is what tells the two apart.
         for lane in ("corrections", "worklist"):

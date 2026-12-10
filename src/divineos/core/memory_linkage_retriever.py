@@ -621,9 +621,10 @@ def _held_grief() -> list[tuple[str, Any]]:
 
 
 def _clear_shelf_marks(lane: str) -> None:
-    """Zero a lane's shelf count and its unreadable mark, so neither can be last run's."""
+    """Zero a lane's shelf count, its unreadable mark and its nearest-kept score, so none can be last run's."""
     _LANE_STATE[f"{lane}_skipped_for_shelf"] = 0
     _LANE_STATE[f"{lane}_shelf_unreadable"] = 0
+    _LANE_STATE[f"{lane}_nearest_kept_in"] = None
 
 
 _SHELF_CONTAINS_MIN = 30
@@ -632,6 +633,10 @@ _SHELF_CONTAINS_MIN = 30
 # verbatim:" sit near each other. On the real store, 896 log rows against 10 shelf rows: the shelf rows'
 # own copies score 0.90 or more, and every other row scores 0.70 or less (highest 0.699). The bar sits inside
 # that gap: it keeps out a strong paraphrase of a shelf row and nothing that merely shares a night or a topic.
+# RE-MEASURED 2026-12-10 on Aria's store (11 shelf rows, 796 rows): 22 rows kept out by text (each shelf row's
+# two copies), none by meaning alone, and the highest row left in scores 0.740, 0.708 without the newest
+# shelf row. So the gap is real but narrower than first measured, and it narrows as the shelf grows:
+# `linkage status` now shows the nearest kept-in score so the margin can be watched.
 _SHELF_NEAR_FLOOR = 0.75
 
 
@@ -671,15 +676,25 @@ def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
         )
 
     def skip(raw_text: str, shown_text: str, shown_embedding: Any) -> bool:
+        nearest: float | None = None
         for held_text, held_vec in held:
-            near = (
-                shown_embedding is not None
-                and held_vec is not None
-                and _cosine(shown_embedding, held_vec) >= floor
+            score = (
+                _cosine(shown_embedding, held_vec)
+                if shown_embedding is not None and held_vec is not None
+                else None
             )
+            near = score is not None and score >= floor
             if same_as(held_text, raw_text) or same_as(held_text, shown_text) or near:
                 _LANE_STATE[f"{lane}_skipped_for_shelf"] += 1
                 return True
+            if score is not None and (nearest is None or score > nearest):
+                nearest = score
+        # Kept in: remember how close the closest kept row came to the bar. The margin shrinks as the shelf
+        # grows (2026-12-10: 0.740 against 0.75 on Aria's store, 0.708 without the newest shelf row), and a
+        # margin nobody can see is one nobody can notice closing.
+        seen = _LANE_STATE.get(f"{lane}_nearest_kept_in")
+        if nearest is not None and (seen is None or nearest > seen):
+            _LANE_STATE[f"{lane}_nearest_kept_in"] = nearest
         return False
 
     return skip
