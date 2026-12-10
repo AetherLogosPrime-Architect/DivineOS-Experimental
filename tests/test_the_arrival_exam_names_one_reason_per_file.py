@@ -112,3 +112,37 @@ def test_no_cross_arrival_when_each_file_arrives_only_for_its_own_situation(exam
 
 def test_a_situation_that_brings_back_nothing_is_not_a_cross_arrival(exam):
     assert exam.cross_arrivals({"walk.md": set(), "dream.md": {"dream.md"}}) == []
+
+
+# --- Added 2026-12-10 after the walk (walk-e5c24ba28b56) and Aria's cold read: two holes in the first version -----
+
+
+def test_a_row_that_passed_the_bar_is_never_named_not_indexed_or_not_embedded(exam):
+    """A row cannot pass the bar for a file the lane does not hold, so `passed` implies `held`. The first
+    version read `passed` only inside `held`, so facts of held False and passed True fell through to NOT INDEXED
+    or NOT EMBEDDED, the wrong repair for a file that in fact passed."""
+    assert exam.judge(_facts(passed=True)) == "PASSED BUT CUT"
+    assert exam.judge(_facts(passed=True, surfaced=True)) == "ARRIVED"
+    assert exam.judge(_facts(passed=True, collected=True)) == "PASSED BUT CUT"
+
+
+def test_a_stem_matches_only_as_a_whole_name(exam):
+    """The identity match was a plain substring test, so `05_x` matched inside `105_x` and a file could be credited
+    with its neighbour's arrival. Whole name: not glued to a letter, digit or underscore on either side."""
+    assert exam.stem_matches("05_x", "dreams/aether/05_x.md")
+    assert exam.stem_matches("05_x", "05_x")
+    assert not exam.stem_matches("05_x", "dreams/aether/105_x.md")
+    assert not exam.stem_matches("05_x", "dream_05_x")
+    assert not exam.stem_matches("05_x", "05_x_longer_name.md")
+    assert not exam.stem_matches("", "anything at all")
+    assert exam.stem_matches("a.b+c", "x/a.b+c.md")
+    assert not exam.stem_matches("a.b+c", "x/aXb+c.md")
+
+
+def test_the_file_a_lane_item_names_is_found_by_its_whole_stem_only(exam):
+    from types import SimpleNamespace
+
+    neighbour = SimpleNamespace(id="exploration:105_x", title="105_x", content="")
+    itself = SimpleNamespace(id="exploration:05_x", title="05_x", content="")
+    assert not exam.is_this_file(neighbour, "05_x", "")
+    assert exam.is_this_file(itself, "05_x", "")

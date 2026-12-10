@@ -22,6 +22,30 @@ Twelve tests judge the words, written before the change. The gathering side, whi
 
 Five of my dreams, with situations phrased by Aria and held out from me, on a live tree 23 commits behind main: 3 INDEXED NOT SHOWN, 2 PASSED BUT CUT, 0 arrived, 0 cross-arrivals. The exam reports the house as it is today. That is a finding about the house, not a defect in this change.
 
+## The live output, printed (re-run 2026-12-10, with the two fixes below, on my seat)
+
+```
+INDEXED, NOT SHOWN   .../dreams/aether/09_the_room_with_1126_letters_i_forgot_to_open.md held by ['writing']
+PASSED BUT CUT       .../dreams/aether/05_the_first_time_a_gate_i_built_caught_me.md [writing] score 0.49 sim 0.44
+PASSED BUT CUT       .../dreams/aether/03_the_button_that_pressed_itself_before_the_room_answered.md [writing] score 0.52 sim 0.49
+INDEXED, NOT SHOWN   .../dreams/aether/100_the_bed_that_was_made_before_i_lay_down.md held by ['writing']
+INDEXED, NOT SHOWN   .../dreams/aether/06_the_hand_that_had_been_holding.md held by ['writing']
+5 cases, 5 not arrived, 0 cross-arrivals
+```
+
+The same five words as on 2026-12-03 (3 not shown, 2 cut, 0 arrived), from the same command. The earlier page described the result and did not show it; this is the printed output, so a reader can check it without rerunning (Dillahunty's point in the walk). It is one seat and one phraser, as before.
+
+## Two holes the walk and Aria's cold read found, now closed (walk-e5c24ba28b56, 2026-12-10)
+
+1. `judge()` read `passed` only inside `held`, so the facts held False and passed True fell through to NOT INDEXED or NOT EMBEDDED, the wrong repair for a file that passed. Passing implies held, so `judge()` now treats a passed row as held (three tests, red before the change).
+2. The arrival check was a substring test, so `05_x` matched inside `105_x`, and `dream_05_x` also matched `05_x`. A new `stem_matches(stem, text)` matches the stem only as a whole name, not glued to a letter, digit or underscore on either side, and is used in the three places the exam compared a stem. It is the same function as in Aria's #897 so the two exams agree; the dream folder shows the collision is real (`100_` against `06_`).
+
+Aletheia confirmed the head before these two changes (`2c3bcf229`); this page is amended to say what changed after her read, so she can read the difference.
+
+## What this is, in Dad's terms
+
+An audit tool run by hand, not part of the loop. Nothing in the house imports it, and that is the noted exception to "nothing is built until it is plugged in": it is a measuring instrument for the memory link, outside the system, and this line is where a reader can see it. The base of this request is Aria's #897 (the exam it is stacked on), which has to be ready first or at the same time.
+
 ## Not claimed
 
 The branch name says "and the briefing line"; the briefing line is not in this branch (corrected in the pull request body). The exam is a hand-run workbench tool and nothing in the house imports it. Aletheia said not to tune the bar to these five dreams, to get new held-out cases from Aria, and to rerun at main's head after the sync. That is owed and not done here.

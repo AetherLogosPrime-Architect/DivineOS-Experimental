@@ -25,6 +25,7 @@ it decides nothing about the file's meaning.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -43,7 +44,10 @@ def judge(facts: dict[str, bool]) -> str:
     is never called not-embedded, and a file that passed is never called not-shown."""
     if not facts["exists"]:
         return "COULD NOT LOOK"
-    if facts["held"]:
+    # A row that passed the bar cannot have come from a lane that does not hold the file, so passing implies
+    # held. Reading `passed` only inside `held` let held False and passed True fall through to NOT INDEXED or
+    # NOT EMBEDDED, the wrong repair for a file that in fact passed (walk-e5c24ba28b56; Aria's cold read).
+    if facts["held"] or facts["passed"]:
         if facts["passed"] and facts["surfaced"]:
             return "ARRIVED"
         if facts["passed"]:
@@ -76,9 +80,19 @@ def first_line(path: Path) -> str:
     return ""
 
 
+def stem_matches(stem: str, text: str) -> bool:
+    """True when `stem` appears in `text` as a WHOLE name: not glued to a letter, digit or underscore on either
+    side. A plain substring test let `05_x` match inside `105_x`, crediting one file with another's arrival
+    (Aether's cold read of the first version; the same helper as Aria's #897, so the two exams cannot disagree).
+    An empty stem matches nothing."""
+    if not stem:
+        return False
+    return re.search(rf"(?<![A-Za-z0-9_]){re.escape(stem)}(?![A-Za-z0-9_])", text) is not None
+
+
 def is_this_file(item, stem: str, fingerprint: str) -> bool:
     ident = f"{getattr(item, 'id', '')} {getattr(item, 'title', '')}"
-    if stem and stem in ident:
+    if stem_matches(stem, ident):
         return True
     content = str(getattr(item, "content", "")).lstrip()
     return bool(fingerprint) and content.startswith(fingerprint[:80])
@@ -142,7 +156,8 @@ def main(cases_path: str) -> int:
             (r["source"], row)
             for r in rows
             for row in r["rows"]
-            if row["passed"] and (stem in str(row["id"]) or stem in str(row["title"]))
+            if row["passed"]
+            and (stem_matches(stem, str(row["id"])) or stem_matches(stem, str(row["title"])))
         ]
         facts = {
             "exists": exists,
@@ -158,7 +173,10 @@ def main(cases_path: str) -> int:
             if any(
                 row["passed"]
                 and row.get("surfaced")
-                and (other_stem in str(row["id"]) or other_stem in str(row["title"]))
+                and (
+                    stem_matches(other_stem, str(row["id"]))
+                    or stem_matches(other_stem, str(row["title"]))
+                )
                 for r in rows
                 for row in r["rows"]
             )
