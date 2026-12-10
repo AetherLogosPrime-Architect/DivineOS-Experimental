@@ -105,6 +105,23 @@ def test_the_shelfs_own_readers_stay_whole():
     assert act.list_proposed_holds()[0]["text"] == HARD
 
 
+def test_a_withheld_row_on_the_task_belt_carries_no_words_and_is_never_read_as_a_twin():
+    """Aria's check on the belt placeholder (2026-12-10): unique per row, not derivable into his words,
+    and too short for the belt's own twin rule (whole-text containment needs 40 characters) to merge."""
+    from divineos.core import task_belt, unified_todos
+
+    hard, task = _two()
+    act.propose_hold(hard, WHY)
+    by_id = {item.item_id: item for item in unified_todos._correction_todos()}
+    withheld, ordinary = by_id[str(hard)], by_id[str(task)]
+    assert withheld.extra["text"] == f"[withheld #{hard}]"
+    assert HARD not in withheld.summary and HARD not in withheld.extra["text"]
+    body = task_belt._body(withheld)
+    assert len(body) < 40
+    assert not task_belt._same_thing(body, task_belt._body(ordinary))
+    assert ordinary.extra["text"] == TASK
+
+
 def test_no_row_at_all_returns_what_it_always_did():
     assert act.list_open() == []
     assert act.list_open(include_proposed_text=True) == []
