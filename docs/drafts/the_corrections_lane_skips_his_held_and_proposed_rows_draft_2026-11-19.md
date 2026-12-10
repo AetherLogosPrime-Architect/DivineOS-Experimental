@@ -62,6 +62,14 @@ A held row is not loaded; a proposed row is not loaded; a row near either by mea
 
 My own reader-list test failed when main's four merged jobs came into this branch: `multiplex_panels.py` (#866's survival panel) now reads his open list. I read it: the part #866 added uses only row ids and counts, never a row's text, so it is named in the test's list with that reason. The same file has an older corrections panel that prints the first 100 characters of the newest open row of the corrections LOG (a different store, `open_corrections`). The shelf check does not read that store, so a held row that is also the newest open one could be shown there. It predates #866 and this change and I have not closed it. Owed, and filed as a row.
 
+## One change here that is not about the shelf (2026-12-10, found trying to push)
+
+`tests/test_mini_save.py` is in this diff and has nothing to do with his held rows. The push gate's full run crashed seven workers (`node down`) and refused the push. I ran the two files it named alone: `test_cutaway` passes (32 of 32); `test_mini_save` hangs, and it hangs on main's code too, so it is not this change. The cause: `run_mini_session_save()` reads the newest session file in the real `~/.claude/projects` folder, the tests did not point it anywhere else, and that file is my live transcript, 1.8 GB today. A worker that reads that much dies, and the ones beside it go with it. The October page (`a_dropped_worker_is_not_a_failed_test_draft_2026-10-05`) met this same test and blamed machine memory; this is the cause underneath it.
+
+The change only points the folder lookup at an empty temp folder for those two tests (the function under test still runs for real), makes the no-session test assert the exact error it is named for, and adds one test that runs the real function on a small two-line session and asserts it saves the episode and the handoff note. All of `test_mini_save.py` runs in about one second with the 1.8 GB file still on disk. I am putting it on this branch because every push from this seat is blocked by it until it lands; if you would rather it be its own change, it moves cleanly as one commit.
+
+NOT fixed, owed: `run_all_checks(latest)` at `session_checkpoint.py` line 640 reads the whole file where the extraction above it is bounded to the current session (`since_timestamp`). On a 1.8 GB transcript a real mini-save at a task boundary would stall for the same reason. Filed as a row; it is a change to the product path and needs its own walk.
+
 ## What would change my mind
 
 The nearness skip hiding ordinary corrections that happen to share a topic with a held row (then the floor for this lane needs its own measurement, not the moment lane's); or Dad saying the skipped rows should still show with his calm version.
