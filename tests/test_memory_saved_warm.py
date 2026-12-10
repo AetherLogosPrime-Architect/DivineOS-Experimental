@@ -43,6 +43,14 @@ def test_a_memory_file_write_starts_one_background_run_and_logs_it(world) -> Non
     assert [e["event"] for e in _lines(base)] == ["started"]
 
 
+def test_the_cheap_check_rests_on_the_memory_folder_being_named_memory() -> None:
+    """The cheap check is only sound while the real folder is named memory. If _memory_files_dir ever changes
+    that name, the check would silently rule out every note, so the premise is pinned where it is made."""
+    from divineos.core.memory_linkage_retriever import _memory_files_dir
+
+    assert _memory_files_dir().name == "memory"
+
+
 def test_the_cheap_check_does_not_rule_out_a_note_for_its_folder_name_capitals(
     monkeypatch, tmp_path
 ) -> None:
