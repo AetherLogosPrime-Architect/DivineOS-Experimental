@@ -75,3 +75,20 @@ def test_a_store_that_exists_with_an_empty_shelf_is_a_clear_shelf_and_the_lanes_
     assert mlr._held_grief() == []
     assert [i.content for i in mlr._load_corrections()] == [ORDINARY]
     assert [i.content for i in mlr._load_worklist()] == [ORDINARY]
+
+
+def test_a_store_that_exists_but_cannot_be_opened_is_not_a_clear_shelf_either(monkeypatch):
+    """Popper's severe test (walk of #890): the store is there and has rows, but the read fails (a lock held
+    by another process raises a sqlite error, not an OSError). The lanes must stay silent and not crash, and
+    must not fall through to loading everything."""
+    import sqlite3
+
+    act.file_correction(ORDINARY)
+
+    def locked():
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(act, "_conn", locked)
+    _log(monkeypatch, HURT, ORDINARY)
+    assert mlr._load_corrections() == []
+    assert mlr._load_worklist() == []
