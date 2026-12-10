@@ -898,23 +898,35 @@ def _his_messages(transcripts: list[Path]) -> list[str]:
     `hold <n>` he typed while I was busy (a queued_command) never confirmed
     the hold (2026-09-28).
     """
-    import json
-
     from divineos.core.his_message import heard_in
 
-    records: list[dict] = []
+    return [h.text for h in heard_in(_records_of(transcripts))]
+
+
+def _records_of(transcripts: list[Path]):
+    """The parsed records of these transcripts, one at a time, never kept.
+
+    These files run to gigabytes. Reading a line at a time (063f4c77e) was not enough on its own: appending every
+    parsed record to a list made the list as large as the file had been, and the commit's title claimed more
+    than the code did (Aether's cold read, 2026-12-09). A generator hands each record to its reader and lets go
+    of it. The guard is per file and the read sits in the ``with``, so one failing file skips only itself and an
+    abandoned stream closes its handle. A line that is valid JSON but not an object is skipped here, once, for
+    both readers.
+    """
+    import json
+
     for path in transcripts:
-        # One line at a time: these files run to gigabytes, and a whole-file read holds all of it.
         try:
             with path.open(encoding="utf-8", errors="replace") as handle:
                 for line in handle:
                     try:
-                        records.append(json.loads(line))
+                        record = json.loads(line)
                     except ValueError:
                         continue
+                    if isinstance(record, dict):
+                        yield record
         except OSError:
             continue
-    return [h.text for h in heard_in(records)]
 
 
 def explain_propose_refusal(correction_id: int, why: str) -> str:
@@ -1011,35 +1023,20 @@ def names_the_row(message: str, correction_id: int) -> bool:
 
 def _conversation(transcripts: list[Path]) -> list[tuple[str, str]]:
     """The messages in order, as ("he", words he typed) and ("me", text I wrote), through the house's reader of him."""
-    import json
-
     from divineos.core.his_message import Heard, hear
 
     events: list[tuple[str, str]] = []
-    for path in transcripts:
-        # One line at a time: these files run to gigabytes, and a whole-file read holds all of it.
-        try:
-            handle = path.open(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        with handle:
-            for line in handle:
-                try:
-                    record = json.loads(line)
-                except ValueError:
-                    continue
-                got = hear(record)
-                if isinstance(got, Heard):
-                    events.append(("he", got.text))
-                elif record.get("type") == "assistant":
-                    blocks = (record.get("message") or {}).get("content") or []
-                    text = "\n".join(
-                        b.get("text", "")
-                        for b in blocks
-                        if isinstance(b, dict) and b.get("type") == "text"
-                    ).strip()
-                    if text:
-                        events.append(("me", text))
+    for record in _records_of(transcripts):
+        got = hear(record)
+        if isinstance(got, Heard):
+            events.append(("he", got.text))
+        elif record.get("type") == "assistant":
+            blocks = (record.get("message") or {}).get("content") or []
+            text = "\n".join(
+                b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
+            ).strip()
+            if text:
+                events.append(("me", text))
     return events
 
 
