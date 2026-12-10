@@ -130,3 +130,122 @@ def test_a_cut_off_must_read_content_file_is_not_left_behind_to_be_trusted(tmp_p
     assert leftovers == [], (
         "a content file that was never finished must not exist to block its own rewrite"
     )
+
+
+# --- Added by the 2026-12-10 walk (walk-10402822686d): what each caller does when the swap is refused -------
+# The writer retries a Windows rename for about half a second and then raises PermissionError (measured: a
+# reader holding the target open makes it raise after 0.50s and leave a name.<pid>.tmp behind). A plain
+# write_text did not fail that way. Two callers already catch OSError and two do not; these pin which, so the
+# difference is a stated choice and not an accident. They describe today's behaviour and so pass at once.
+
+
+def _the_swap_is_refused(monkeypatch) -> None:
+    def refuse(tmp, path):
+        raise PermissionError("another process holds the target")
+
+    monkeypatch.setattr(atomic_io, "_swap", refuse)
+
+
+def test_a_refused_swap_does_not_crash_the_degraded_detector_save(tmp_path, monkeypatch):
+    monkeypatch.setenv("DIVINEOS_HOME", str(tmp_path))
+    degraded_detectors.report_degraded("the_old_detector", "it is broken", "restore it")
+    _the_swap_is_refused(monkeypatch)
+    degraded_detectors.report_degraded("a_new_detector", "also broken", "restore that too")
+    assert [d.detector for d in degraded_detectors.list_degraded()] == ["the_old_detector"]
+
+
+def test_a_refused_swap_does_not_crash_the_heartbeat(tmp_path, monkeypatch):
+    from divineos.core import context_heartbeat
+
+    monkeypatch.setattr(context_heartbeat, "divineos_home", lambda: tmp_path)
+    new_beat = context_heartbeat.Beat(seen=True, ts=2.0, total_tokens=5, session_id="s", note="n")
+    monkeypatch.setattr(context_heartbeat, "_read_snapshot", lambda: new_beat)
+    _the_swap_is_refused(monkeypatch)
+    context_heartbeat.beat()  # must not raise
+
+
+def test_a_refused_swap_raises_out_of_the_deletion_justification_save(tmp_path, monkeypatch):
+    """Characterization: this caller does not catch it, so a refused swap is loud here, not silent."""
+    from divineos.core import deletion_discipline
+
+    monkeypatch.setattr(deletion_discipline, "marker_path", lambda name: tmp_path / name)
+    first = [{"command": "rm old", "reason": "written whole"}]
+    deletion_discipline._save(first)
+    _the_swap_is_refused(monkeypatch)
+    with pytest.raises(PermissionError):
+        deletion_discipline._save(first + [{"command": "rm newer", "reason": "refused"}])
+    assert deletion_discipline._load() == first, "the earlier file is still the file"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="KNOWN LIMIT (Aether's cold read of #906, reproduced 2026-12-10): a whole write stops a torn file, not "
+    "a lost update. _record_read reads the list, adds an entry and writes it back with no lock, so two "
+    "overlapping hooks can each read the same list and one entry is lost whole and cleanly. A lock is its own "
+    "small request. Strict, so the day it passes this mark is removed.",
+)
+def test_known_limit_two_overlapping_must_read_records_both_survive(tmp_path, monkeypatch):
+    state = {"b_ran": False, "pid": 100}
+    monkeypatch.setattr(atomic_io.os, "getpid", lambda: state["pid"])
+    real_fsync = atomic_io.os.fsync
+
+    def fsync_that_lets_b_record_first(fd):
+        real_fsync(fd)
+        if not state["b_ran"]:
+            state["b_ran"] = True
+            state["pid"] = 200
+            must_read._record_read("digest-from-b", tmp_path)
+            state["pid"] = 100
+
+    monkeypatch.setattr(atomic_io.os, "fsync", fsync_that_lets_b_record_first)
+    must_read._record_read("digest-from-a", tmp_path)
+    kept = __import__("json").loads(must_read._read_log(tmp_path).read_text(encoding="utf-8"))
+    assert {"digest-from-a", "digest-from-b"} <= set(kept), kept
+
+
+# The same fault is still written 67 times in 45 files (counted 2026-12-10 with the pattern below), and this
+# request closes four. A note on a page does not stop a 68th; a ratchet does: the count may not go UP. It is a
+# ceiling and not an equality, so converting a file never breaks another branch; lower it when you convert.
+_PLAIN_JSON_STATE_WRITE = r"\.write_text\(json\.dumps"
+_PLAIN_JSON_STATE_WRITES_CEILING = 67
+
+
+def _plain_json_state_writes(root) -> int:
+    import re
+
+    pattern = re.compile(_PLAIN_JSON_STATE_WRITE)
+    return sum(
+        len(pattern.findall(p.read_text(encoding="utf-8", errors="replace")))
+        for p in root.rglob("*.py")
+    )
+
+
+def test_the_counter_can_see_a_planted_plain_state_write(tmp_path):
+    """The control: a zero from a broken pattern would read as a pass, so plant three and count them."""
+    (tmp_path / "a.py").write_text(
+        'p.write_text(json.dumps(x), encoding="utf-8")\nq.write_text(json.dumps(y))\n', "utf-8"
+    )
+    (tmp_path / "b.py").write_text("r.write_text(json.dumps(z))\n", "utf-8")
+    (tmp_path / "c.py").write_text("atomic_write_text(p, json.dumps(x))\n", "utf-8")
+    assert _plain_json_state_writes(tmp_path) == 3
+
+
+def test_no_new_plain_json_state_write_is_added_to_the_source():
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src" / "divineos"
+    found = _plain_json_state_writes(src)
+    assert found > 0, "the scan found nothing in the real source, so the scan is broken"
+    assert found <= _PLAIN_JSON_STATE_WRITES_CEILING, (
+        f"{found} plain write_text(json.dumps ...) state writes, ceiling {_PLAIN_JSON_STATE_WRITES_CEILING}: "
+        "a new one was added. Use atomic_write_text(path, text, per_process=True) so a cut-off write "
+        "cannot read back as no state. When you convert an existing one, lower the ceiling."
+    )
+
+
+def test_a_refused_swap_raises_out_of_must_read_and_leaves_no_content_file(tmp_path, monkeypatch):
+    """Characterization: must_read catches nothing either; the exists() guard never sees a half file."""
+    _the_swap_is_refused(monkeypatch)
+    with pytest.raises(PermissionError):
+        must_read.require_read("a-key", "the whole text he must read", "because", home=tmp_path)
+    assert [p for p in tmp_path.rglob("*.md")] == []
