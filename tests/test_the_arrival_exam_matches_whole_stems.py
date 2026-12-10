@@ -67,6 +67,17 @@ def test_a_stem_does_not_match_inside_a_longer_word_on_the_left(exam):
     assert not exam.stem_matches("the_gate", "dreams/aether/stripethe_gate.md")
 
 
+def test_a_stem_does_not_match_after_an_underscore_prefix(exam):
+    """Aether's second cold read: an underscore on the LEFT is part of a longer name, as on the right."""
+    assert not exam.stem_matches("05_x", "dream_05_x")
+    assert not exam.stem_matches("05_x", "exploration:aria/dream_05_x.md")
+
+
+def test_a_stem_after_a_slash_or_colon_or_space_still_matches(exam):
+    for text in ("a/05_x.md", "a:05_x", "a 05_x", "05_x"):
+        assert exam.stem_matches("05_x", text)
+
+
 def test_an_empty_stem_matches_nothing(exam):
     assert not exam.stem_matches("", "anything at all")
 

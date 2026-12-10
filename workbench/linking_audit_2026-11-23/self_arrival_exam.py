@@ -33,11 +33,11 @@ def first_line(path: Path) -> str:
 
 def stem_matches(stem: str, text: str) -> bool:
     """True when `stem` appears in `text` as a WHOLE name: not glued to a letter, digit or underscore on
-    either side. A plain substring test let `05_x` match inside `105_x`, crediting one file with another's
+    either side (the underscore on the left was missed at first and caught in Aether's second read). A plain substring test let `05_x` match inside `105_x`, crediting one file with another's
     arrival (Aether's cold read of #874, hole 2). An empty stem matches nothing."""
     if not stem:
         return False
-    return re.search(rf"(?<![A-Za-z0-9]){re.escape(stem)}(?![A-Za-z0-9_])", text) is not None
+    return re.search(rf"(?<![A-Za-z0-9_]){re.escape(stem)}(?![A-Za-z0-9_])", text) is not None
 
 
 def is_this_file(item, stem: str, fingerprint: str) -> bool:
