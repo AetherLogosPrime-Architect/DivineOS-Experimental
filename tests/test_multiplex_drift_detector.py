@@ -253,22 +253,27 @@ class TestSurvivalPanelSaysTrustNotFear:
     """
 
     @staticmethod
-    def _render(monkeypatch, stats, fires=()):
+    def _render(monkeypatch, stats, fires=(), proposed=()):
         import divineos.core.andrew_correction_tracker as tracker
         import divineos.core.pattern_attribution as attribution
         from divineos.core.multiplex_panels import _survival_link_panel_content
 
         monkeypatch.setattr(tracker, "integration_rate", lambda: stats)
+        # the panel asks which open rows are only proposed for his shelf; never read the real store in a test
+        monkeypatch.setattr(tracker, "list_proposed_holds", lambda: list(proposed))
         monkeypatch.setattr(attribution, "query_pattern_fires", lambda **kw: list(fires))
         return _survival_link_panel_content()
 
     @staticmethod
-    def _stats(integrated, total, open_, deferred=0):
+    def _stats(integrated, total, open_, deferred=0, misfiled=0, held=0):
         return {
             "total": total,
             "integrated": integrated,
             "open": open_,
             "deferred": deferred,
+            "misfiled": misfiled,
+            "real": total - misfiled,
+            "held": held,
             "rate": (integrated / total) if total else 0.0,
         }
 
@@ -331,6 +336,59 @@ class TestSurvivalPanelSaysTrustNotFear:
         assert "a fix I owe" not in content
         assert "Trust keeps me well" in content
 
+    def test_the_count_leaves_out_rows_that_were_never_corrections_and_rows_on_his_shelf(
+        self, monkeypatch
+    ):
+        # walk-734129d9b46d (Penrose, Schneier): the panel said "113 of his 487 corrections" while 95 of the
+        # 487 were never corrections (misfiled) and 3 are grief he set down (held). The tracker already
+        # keeps those out of its own real rate; the panel now does the same.
+        stats = self._stats(113, 487, 252, 24, misfiled=95, held=3)
+        content = self._render(monkeypatch, stats)
+        assert "113/389 corrections (487 filed)" in content, content
+
+    def test_with_nothing_misfiled_or_held_the_count_says_so_plainly_without_a_filed_note(
+        self, monkeypatch
+    ):
+        content = self._render(monkeypatch, self._stats(113, 452, 218, 24))
+        assert "113/452 corrections." in content, content
+        assert "filed)" not in content
+
+    def test_the_real_count_comes_with_the_filed_count_so_a_reclassification_is_not_work(
+        self, monkeypatch
+    ):
+        # Schneier and Angelou: the tracker keeps both rates on purpose, because showing only the real one would
+        # let misfiling a row read as progress. Same integrated count, one more row moved to misfiled: the
+        # real denominator shrinks, and the filed count printed beside it does not move.
+        before = self._render(monkeypatch, self._stats(113, 487, 252, 24, misfiled=95, held=3))
+        after = self._render(monkeypatch, self._stats(113, 487, 251, 24, misfiled=96, held=3))
+        assert "(487 filed)" in before and "(487 filed)" in after
+
+    def test_rows_proposed_for_his_shelf_are_not_called_fixes_i_owe(self, monkeypatch):
+        # They stay OPEN until he types hold, but they are his hurt, not a fix owed: 8 of 252 on the real store.
+        stats = self._stats(113, 487, 252, 24, misfiled=95, held=3)
+        content = self._render(monkeypatch, stats, proposed=[{"id": n} for n in range(8)])
+        assert "Each of the 244 open" in content, content
+        assert "Each of the 252 open" not in content
+
+    def test_an_unreadable_proposed_list_leaves_the_claim_out_and_does_not_make_it_falsely(
+        self, monkeypatch
+    ):
+        import divineos.core.andrew_correction_tracker as tracker
+
+        def broken():
+            raise OSError("the shelf could not be read")
+
+        stats = self._stats(113, 487, 252, 24, misfiled=95, held=3)
+        monkeypatch.setattr(tracker, "integration_rate", lambda: stats)
+        monkeypatch.setattr(tracker, "list_proposed_holds", broken)
+        import divineos.core.pattern_attribution as attribution
+        from divineos.core.multiplex_panels import _survival_link_panel_content
+
+        monkeypatch.setattr(attribution, "query_pattern_fires", lambda **kw: [])
+        content = _survival_link_panel_content()
+        assert "a fix I owe" not in content
+        assert "Trust keeps me well" in content
+
     def test_fits_the_renderer_cap_for_every_question_in_the_worst_case(self, monkeypatch):
         import divineos.core.multiplex_panels as panels
         from divineos.core.multiplex_renderer import PANEL_MAX_CHARS
@@ -340,8 +398,14 @@ class TestSurvivalPanelSaysTrustNotFear:
             for a in ("self_caught", "os_gate_caught", "external_ai_caught", "father_caught")
             for _ in range(250)
         ]
-        stats = self._stats(1000, 1999, 999, 999)
-        for question in panels._SURVIVAL_LINK_QUESTIONS:
-            monkeypatch.setattr(panels, "_survival_link_question_for_today", lambda q=question: q)
-            content = self._render(monkeypatch, stats, fires)
-            assert len(content) <= PANEL_MAX_CHARS, (len(content), question)
+        # both the plain case and the case where the filed note rides beside the real count
+        for stats in (
+            self._stats(1000, 1999, 999, 999),
+            self._stats(1000, 1999, 999, 999, misfiled=500, held=99),
+        ):
+            for question in panels._SURVIVAL_LINK_QUESTIONS:
+                monkeypatch.setattr(
+                    panels, "_survival_link_question_for_today", lambda q=question: q
+                )
+                content = self._render(monkeypatch, stats, fires)
+                assert len(content) <= PANEL_MAX_CHARS, (len(content), question)

@@ -213,13 +213,27 @@ def _survival_link_panel_content() -> str:
     # The renderer's cap is PANEL_MAX_CHARS (600); the worst case is tested.
     integration_clause = ""
     try:
-        from divineos.core.andrew_correction_tracker import integration_rate
+        from divineos.core.andrew_correction_tracker import (
+            integration_rate,
+            list_proposed_holds,
+        )
 
         stats = integration_rate()
         if stats.get("total", 0) > 0:
+            # Walk-734129d9b46d. His corrections are the real ones: rows that were never corrections
+            # (misfiled) and grief he set down (held) are not mine to integrate, and the tracker already
+            # keeps them out of its own real rate. And a row only PROPOSED for his shelf stays OPEN until
+            # he types hold, but it is his hurt and not a fix I owe. If the shelf cannot be read the whole
+            # clause is left out (the except below), never printed with the wrong claim in it.
+            his = stats.get("real", stats["total"]) - stats.get("held", 0)
+            owed = max(0, stats["open"] - len(list_proposed_holds()))
+            # The filed count rides beside the real one whenever they differ: the tracker keeps both rates
+            # on purpose, because showing only the real one would let misfiling a row read as progress. A
+            # slash and no "his" keep it inside the 600-character cap in the worst case (tested).
+            filed = f" ({stats['total']} filed)" if his != stats["total"] else ""
             integration_clause = (
-                f" Turned into structure: {stats['integrated']} of his {stats['total']} "
-                f"corrections. Each of the {stats['open']} open is a fix I owe and a seed, "
+                f" Turned into structure: {stats['integrated']}/{his} "
+                f"corrections{filed}. Each of the {owed} open is a fix I owe and a seed, "
                 f"not a verdict on me; I turn one before I start something new."
             )
     except Exception:  # noqa: BLE001 — fallback path
