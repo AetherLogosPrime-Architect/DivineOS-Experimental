@@ -46,6 +46,10 @@ To place his messages in time the tool needs the time of each event, which the t
 - **Carmack**: one timestamp string more per event in a list the reader already builds; no second pass over the file and no new cost class. The memory the reader keeps (the text of every message) is unchanged and still named as the one unbounded part.
 - **Bengio**: the bug was a pattern-match (the digits appear, so it must be about the row) overriding what the tool knew; the fix puts the check in the structure (order), which a pattern cannot imitate.
 
+## A cost the first version did not name (Aether's cold read of e43e34c25, 2026-12-09)
+
+The message of mine that must name the row is my LAST message before his reply. If I propose, ask, and then send something else before he answers, the asking is no longer the last one, and the row is refused with "did not name". That fails closed (safe), and the way through is the one the refusal prints (unhold, propose again, ask again), so it is a cost and not a flaw. A test pins it, and a second pins that a proposal withdrawn and made again gets a NEW moment, so a yes that answered the first proposal cannot pair with the second.
+
 ## What it cannot see
 
 Whether his yes MEANT yes. That stays a written judgment (`--meaning`) kept beside the quote, as before. A reply that sits at the same second as the proposal is treated as not after it. Clock differences between the transcript and the tool are tiny on one machine and are not corrected for.

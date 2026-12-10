@@ -252,6 +252,52 @@ def test_the_refusal_puts_the_cost_on_me_and_never_tells_him_to_retype(tmp_path)
     assert "retype" not in text and "say it again" not in text and "he should" not in text
 
 
+def test_a_proposal_withdrawn_and_made_again_gets_a_new_moment_and_the_old_yes_cannot_pair(
+    tmp_path,
+):
+    """Aether's cold read of e43e34c25: the pairing depends on `unhold` clearing the time and `propose_hold`
+    writing a new one. A yes that answered the FIRST proposal must not pair with the second."""
+    row = _row(_t(0))
+    paths = _transcript(tmp_path, _asked(_asking(row), 1), _he("yes please do", 2))
+    assert act.unhold(row)
+
+    def moment() -> str | None:
+        conn = act._conn()
+        try:
+            return conn.execute(
+                "SELECT proposed_at FROM andrew_corrections WHERE id = ?", (row,)
+            ).fetchone()[0]
+        finally:
+            conn.close()
+
+    assert moment() is None, "unhold must clear the moment"
+    assert act.propose_hold(row, WHY, at=_t(10))
+    assert moment() == _t(10), "a second proposal records its own moment"
+    moved, refused = act.confirm_hold_plain([row], "yes please do", MEANING, paths)
+    assert moved == [] and row in refused, (
+        "the yes from before the second proposal cannot pair with it"
+    )
+    assert _status(row) != "HELD"
+
+
+def test_a_message_of_mine_between_the_asking_and_his_yes_makes_the_row_refuse_and_the_way_through_is_mine(
+    tmp_path,
+):
+    """Aether's second note: the message just before his reply is my LAST message, so if I ask and then send
+    something else before he answers, the asking is no longer the last one. That fails closed, and the refusal
+    names the way through (unhold, propose again, ask again)."""
+    row = _row(_t(0))
+    paths = _transcript(
+        tmp_path,
+        _asked(_asking(row), 1),
+        _asked("Also, a different thing entirely.", 2),
+        _he("yes please do", 3),
+    )
+    moved, refused = act.confirm_hold_plain([row], "yes please do", MEANING, paths)
+    assert moved == [] and row in refused
+    assert "did not name" in refused[row]
+
+
 def test_the_conversation_reader_still_gives_who_and_text_pairs_for_everything_that_uses_it(
     tmp_path,
 ):
