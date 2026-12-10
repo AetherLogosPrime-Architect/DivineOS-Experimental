@@ -70,6 +70,34 @@ def test_a_held_line_never_comes_back_and_the_plain_line_does(lane):
     assert "hurt" not in out
 
 
+# --- Added by the 2026-12-10 walk (walk-64918a2d0c26): the diagnostic's own door ------------------------------
+
+
+def _explain_rows():
+    out = v2.explain_turn("a joke about a royal flush")
+    return {row["id"]: row for entry in out for row in entry["rows"]}
+
+
+def test_the_diagnostic_does_not_say_a_held_line_arrived_or_show_its_words():
+    """`explain_turn` (behind `linkage why` and the arrival exam) scored a held line as passed and surfaced,
+    and printed the first line of it, while the live path never delivers it: the diagnostic told a different
+    story from the retriever, and showed his hurt words to whoever asked why."""
+    _cache(_item("hurt", "correction", HURT, 0.0), _item("plain", "correction", PLAIN, 0.0))
+    rows = _explain_rows()
+    assert rows["plain"]["passed"] and rows["plain"]["surfaced"], "control: an unheld line arrives"
+    assert not rows["hurt"]["passed"] and not rows["hurt"]["surfaced"]
+    assert "know who you are" not in str(rows["hurt"]["first_line"])
+    assert "kept out as old hurt" in str(rows["hurt"]["first_line"]), (
+        "it says why, not just nothing"
+    )
+
+
+def test_an_unheld_row_keeps_its_own_first_line():
+    """The control for the marker: only held rows lose their words."""
+    _cache(_item("plain", "correction", PLAIN, 0.0))
+    assert _explain_rows()["plain"]["first_line"] == PLAIN
+
+
 def test_the_sidecar_extends_the_list_without_code(tmp_path):
     (tmp_path / "pain_held_phrases.txt").write_text("# why: his words\nsome new hard line\n")
     assert pain_hold.is_held("correction", "He said SOME new hard line once")
@@ -106,6 +134,20 @@ def test_a_stray_short_sidecar_line_holds_nothing(tmp_path):
     assert pain_hold.is_held("correction", "this has a long enough phrase inside"), (
         "control: a line past the minimum still holds"
     )
+
+
+def test_the_sidecar_minimum_is_eight_characters_and_inclusive(tmp_path):
+    """Knuth's boundary (walk-64918a2d0c26): 7 is ignored, 8 holds. Untested before, and a hand-edited file
+    with a short common phrase would otherwise hold lines with no signal."""
+    side = tmp_path / "pain_held_phrases.txt"
+    side.write_text("abcdefg\n")  # 7 characters
+    assert not pain_hold.is_held("correction", "xx abcdefg xx")
+    side.write_text("abcdefgh\n")  # 8 characters
+    import os
+
+    st = side.stat()
+    os.utime(side, (st.st_atime, st.st_mtime + 5))
+    assert pain_hold.is_held("correction", "xx abcdefgh xx")
 
 
 def test_the_sidecar_is_read_again_when_the_file_changes(tmp_path):
