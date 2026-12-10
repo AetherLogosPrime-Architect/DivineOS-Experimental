@@ -38,6 +38,18 @@ def test_the_use_based_wording_is_not_caught():
     assert not _hit(rule, "Reviews are set by use: the briefing surfaces them at the count")
 
 
+def test_the_hyphenated_and_plural_forms_of_the_old_phrase_are_caught():
+    """Aria's cold read of this request (2026-12-10) found two real variants of the habit slipping through."""
+    rule = _rule()
+    assert _hit(rule, "lock it with a review-clock")
+    assert _hit(rule, "pre-registrations carry review clocks")
+    assert _hit(rule, "Review-Clocks fire at the date")
+    # Controls: the singular still hits, and unrelated words that merely contain the letters do not.
+    assert _hit(rule, "the review clock")
+    assert not _hit(rule, "reviewclockwise")
+    assert not _hit(rule, "a review of the clocks in the hall")
+
+
 def test_a_comment_about_legacy_dated_rows_is_left_alone():
     """The machinery still carries dated rows and reports them as overdue; saying so is true."""
     rule = _rule()

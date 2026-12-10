@@ -4,7 +4,7 @@ retired: 2026-08-12
 retired-by: Andrew
 successor: pre-registrations are reviewed by USE, never by date or days. File with --review-after-uses N and --uses-of <event type>; the briefing surfaces the ones whose use count has been reached. See the prereg skill.
 pattern: --review-days\b
-pattern: (?i)\breview clock\b
+pattern: (?i)\breview[- ]clocks?\b
 pattern: \bReviews whose date has passed\b
 -->
 
