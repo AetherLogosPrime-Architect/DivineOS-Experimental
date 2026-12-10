@@ -106,7 +106,13 @@ def test_the_sidecar_extends_the_list_without_code(tmp_path):
 
 def test_only_the_named_sources_are_held():
     assert pain_hold.is_held("correction", HURT)
-    assert not pain_hold.is_held("exploration", HURT)
+    # Aether's read of #875 (2026-12-10): the link fills seven lanes and this list named four. The writing
+    # lanes (exploration, the memory notes called wall) can carry his words and nothing held them. The moment
+    # lane has its own shelf check, so it stays off this list.
+    assert pain_hold.is_held("exploration", HURT)
+    assert pain_hold.is_held("wall", HURT)
+    assert not pain_hold.is_held("moment", HURT), "the moment lane has its own shelf check"
+    assert not pain_hold.is_held("somewhere_else", HURT), "control: an unnamed source is not held"
 
 
 def test_a_curly_apostrophe_from_pasted_text_is_still_held():

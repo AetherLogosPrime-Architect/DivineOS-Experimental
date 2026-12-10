@@ -19,7 +19,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-HELD_SOURCES = frozenset({"correction", "knowledge", "worklist", "letter"})
+# The link fills seven lanes. The moment lane has its own shelf check and stays off this list; the writing lanes
+# (exploration, and wall, the memory notes) can carry his words and nothing held them until Aether's read of this
+# request (2026-12-10) asked whether the four were a decision or only the four known at the time.
+HELD_SOURCES = frozenset({"correction", "knowledge", "worklist", "letter", "exploration", "wall"})
 
 # A sidecar line shorter than this is ignored: it is a hand-edited file, and a stray
 # letter would otherwise hold nearly every line in the store.
