@@ -480,6 +480,40 @@ def _require_open_row(request_id: int) -> None:
 
 
 _MIN_LINE = 12
+# A line that more than this many OTHER files in the file's own folder hold is not specific to it (Aether's cold
+# read, 2026-12-09: `from __future__ import annotations` passed for any python file). A count of files, never a
+# judgement of words, and bounded so a sort never hangs.
+_MAX_SHARERS = 3
+_MAX_SCANNED = 2000
+_MAX_FILE_BYTES = 1_000_000
+
+
+def _others_holding(home: Path, line: str) -> int:
+    """How many OTHER files in this file's own folder hold ``line`` as a whole line, counted only up to the limit.
+
+    Not recursive: the siblings are where a copied or common line would be. Regular files of a megabyte or less
+    only; a file that cannot be read is skipped, never counted either way. It stops as soon as the count passes
+    the limit (the answer is then known) or after a bounded number of files, and a folder it could not finish
+    scanning is judged by what it did read: the check refuses what it can show is common, never what it could
+    not look at.
+    """
+    try:
+        siblings = sorted(p for p in home.parent.iterdir() if p.is_file() and p != home)
+    except OSError:
+        return 0
+    found = 0
+    for path in siblings[:_MAX_SCANNED]:
+        try:
+            if path.stat().st_size > _MAX_FILE_BYTES:
+                continue
+        except OSError:
+            continue
+        lines = _lines_of(path)
+        if lines is not None and line in lines:
+            found += 1
+            if found > _MAX_SHARERS:
+                return found
+    return found
 
 
 def _lines_of(path: Path) -> list[str] | None:
@@ -524,6 +558,12 @@ def _checked_line(kind: str, holds_line: str | None, home: str | None) -> str | 
         raise HisAsksRefused(
             "that line is not a whole line of the file. The check is for the exact line (surrounding "
             "space aside), not part of one and not a likeness: copy the line itself."
+        )
+    if _others_holding(Path(home or ""), line) > _MAX_SHARERS:
+        raise HisAsksRefused(
+            f"that line is not specific to this file: more than {_MAX_SHARERS} other files in the same "
+            "folder hold the same whole line, so it could name any of them. Name a line that only this "
+            'file has (pass it as --holds-line "<that line>"). A line every file has holds nothing.'
         )
     return line
 
