@@ -166,6 +166,17 @@ def test_a_row_that_was_never_proposed_is_refused_even_if_named(tmp_path):
     assert moved == [] and row in refused
 
 
+def test_naming_the_same_row_twice_holds_it_once_and_refuses_nothing(tmp_path):
+    """The second walk's probe: [row, row] held the row and ALSO refused it ("already held") and exited 1,
+    which reads as a failure on a success."""
+    row = _proposed()
+    paths = _transcript(tmp_path, _asked(_asking(row)), _he("yes"))
+    moved, refused = act.confirm_hold_plain([row, row], "yes", MEANING, paths)
+    assert moved == [row], moved
+    assert refused == {}, refused
+    assert _status(row) == "HELD"
+
+
 @pytest.mark.parametrize(
     "message, row, names",
     [
@@ -177,6 +188,14 @@ def test_a_row_that_was_never_proposed_is_refused_even_if_named(tmp_path):
         ("rows 1 and 11", 1, True),
         ("rows 1 and 11", 11, True),
         ("no numbers here", 1, False),
+        # A number inside a decimal or a dotted version is a piece of another number, not a row (the second 2026-12-10
+        # walk's boundary probe: all three counted as naming row 149 before).
+        ("the run took 0.149 seconds", 149, False),
+        ("version 2.149.0 is out", 149, False),
+        ("see 149.5 for the ratio", 149, False),
+        # Controls: a number that ends a sentence still names the row.
+        ("shelve row 149.", 149, True),
+        ("rows 149, 150.", 150, True),
     ],
 )
 def test_naming_a_row_means_the_whole_number_not_a_piece_of_a_longer_one(message, row, names):

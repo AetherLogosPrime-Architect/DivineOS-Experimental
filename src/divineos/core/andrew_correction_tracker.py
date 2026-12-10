@@ -1029,8 +1029,11 @@ def names_the_row(message: str, correction_id: int) -> bool:
     """True when ``message`` names this row as a whole number (149 or #149), not as a piece of a longer one.
 
     "1490" and "2149" do not name row 149, and row 1 is not hiding inside 11 (walk-63cfce44c2bb, Knuth).
+    Nor does a number inside a decimal or a dotted version ("0.149", "2.149.0", "149.5"): a full stop between
+    digits makes it a piece of another number (the second 2026-12-10 walk's boundary probe). A number that
+    ends a sentence ("row 149.") still names the row.
     """
-    return re.search(rf"(?<!\d)#?{int(correction_id)}(?!\d)", message) is not None
+    return re.search(rf"(?<!\d)(?<!\d\.)#?{int(correction_id)}(?!\d)(?!\.\d)", message) is not None
 
 
 def _conversation(transcripts: list[Path]) -> list[tuple[str, str]]:
@@ -1079,14 +1082,17 @@ def confirm_hold_plain(
     """Put proposed rows on the shelf on a plain yes in chat, with the pair kept as the receipt.
 
     Dad, 2026-11-24: "me saying to do it in chat should be enough without me needing to type code or commands."
-    The rule under the code line is unchanged: nothing moves on a seat's say-so. The tool checks only facts: his
-    words sit inside a message he typed, the last message of mine before that reply names the row as a whole
-    number, and my message came first. What the yes MEANT is ``meaning``, a written judgment kept beside the quote
-    so a reader can disagree with it; the tool cannot and does not decide it.
+    The rule under the code line is unchanged in spirit: a row does not move on a seat's say-so alone. The tool
+    checks facts: his words sit in the FIRST message he typed after the proposal, the last message of mine before
+    that reply names the row as a whole number, and mine came first. What it does not check is what the yes
+    MEANT: the seat chooses the quote and writes ``meaning``, a judgment kept beside the whole of both messages
+    so a reader can disagree with it. The tool proves order and that the words are his, never the meaning.
 
-    Returns (rows moved, {row: the reason it was refused}). A refusal moves nothing.
+    Returns (rows moved, {row: the reason it was refused}). A refusal moves nothing. A row named twice is one
+    row: it was held and then also refused as "already held", which read as a failure on a success.
     """
     paths = _default_transcripts() if transcripts is None else transcripts
+    ids = list(dict.fromkeys(ids))
     words, said = _squash(his_words or ""), (meaning or "").strip()
     moved: list[int] = []
     refused: dict[int, str] = {}

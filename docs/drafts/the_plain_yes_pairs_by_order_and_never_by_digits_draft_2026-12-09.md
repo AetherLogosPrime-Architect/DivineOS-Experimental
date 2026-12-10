@@ -50,6 +50,10 @@ To place his messages in time the tool needs the time of each event, which the t
 
 The message of mine that must name the row is my LAST message before his reply. If I propose, ask, and then send something else before he answers, the asking is no longer the last one, and the row is refused with "did not name". That fails closed (safe), and the way through is the one the refusal prints (unhold, propose again, ask again), so it is a cost and not a flaw. A test pins it, and a second pins that a proposal withdrawn and made again gets a NEW moment, so a yes that answered the first proposal cannot pair with the second.
 
+## A boundary the second 2026-12-10 walk found, and fixed (Aria, walk-335dbbb85780, nine lenses, over all thirteen files)
+
+`names_the_row` meant to say a message names a row only as a whole number, and it did for "1490" and "2149". It still counted a number inside a decimal or a dotted version: "0.149", "2.149.0" and "149.5" each named row 149 (probed on this tree, with controls that a plain "#149" and a sentence ending "row 149." named it and that "1490" did not). That mattered because "my last message names the row" is one of the two conditions for a plain yes to hold a row. The first condition, his first message after the proposal, still decides, so this was a way for a coincidence to satisfy the second condition and not a way to move a row alone. Fixed with the pattern refusing a digit or a digit-and-dot before the number and a dot-and-digit after it; three tests written first and red, two controls, all 34 in the file green. The same probe found a second small thing: naming the same row twice held it and then also refused it as "already held", so the command printed success and failure for one row and exited 1. The ids are now taken once, in order, with a test written first.
+
 ## What it cannot see
 
 Whether his yes MEANT yes. That stays a written judgment (`--meaning`) kept beside the quote, as before. A reply that sits at the same second as the proposal is treated as not after it. Clock differences between the transcript and the tool are tiny on one machine and are not corrected for.
