@@ -255,6 +255,8 @@ def test_a_bell_that_ends_in_a_way_the_hook_has_no_name_for_is_loud_never_quiet(
     assert done.returncode == 2, (done.stdout, done.stderr)
     assert "exit 5" in done.stderr and "Traceback: something nobody named" in done.stderr
     assert "end: unexplained (bell exit 5), exit 2" in log
+    # Norman's gulf of execution: the message names the next step, not only what happened
+    assert "bell_rearm_log.txt" in done.stderr and "letter_doorbell.sh" in done.stderr
 
 
 def test_the_known_quiet_endings_stay_quiet_after_the_unexplained_one_became_loud(tmp_path):
@@ -287,6 +289,7 @@ def test_a_temp_file_that_cannot_be_made_is_loud_not_a_silent_failure_to_start(t
     )
     assert done.returncode == 2, (done.stdout, done.stderr)
     assert "end: could not make a temp file, exit 2" in _log(home)
+    assert "TMPDIR" in done.stderr and "letter_doorbell.sh" in done.stderr
 
 
 def test_the_hook_never_reads_its_input_which_is_what_its_named_exception_rests_on():

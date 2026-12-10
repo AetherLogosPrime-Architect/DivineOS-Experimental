@@ -63,7 +63,7 @@ fi
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 if ! OUT="$(mktemp)" || [ -z "$OUT" ]; then
   # could not even begin: that is could-not-look, never nothing-arrived
-  echo "LETTER BELL HOOK: could not make a temp file, so the bell was not started and no letter would be announced." >&2
+  echo "LETTER BELL HOOK: could not make a temp file, so the bell was not started and no letter would be announced. Check disk space and TMPDIR, then start the bell by hand: bash scripts/letter_doorbell.sh ${MEMBER} (as a background task)." >&2
   log "end: could not make a temp file, exit 2"
   exit 2
 fi
@@ -86,7 +86,7 @@ if grep -qE '^DOORBELL (FAULT|NOT ARMED)' "$OUT"; then
 fi
 if [ "$code" -ne 0 ]; then
   # the bell failed in a way it did not name; every known quiet ending exits 0, so this is not one of them
-  echo "LETTER BELL HOOK: the bell ended with exit ${code} and words this hook does not recognise; a letter may be waiting unannounced. Its own output follows." >&2
+  echo "LETTER BELL HOOK: the bell ended with exit ${code} and words this hook does not recognise; a letter may be waiting unannounced. Look at the last lines of ~/.divineos-shared/bell_rearm_log.txt, then start the bell by hand: bash scripts/letter_doorbell.sh ${MEMBER} (as a background task). Its own output follows." >&2
   cat "$OUT" >&2
   log "end: unexplained (bell exit ${code}), exit 2"
   rm -f "$OUT"
