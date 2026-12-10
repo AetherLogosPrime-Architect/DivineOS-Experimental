@@ -92,3 +92,66 @@ def test_a_store_that_exists_but_cannot_be_opened_is_not_a_clear_shelf_either(mo
     _log(monkeypatch, HURT, ORDINARY)
     assert mlr._load_corrections() == []
     assert mlr._load_worklist() == []
+
+
+# ---- #889's printers of the corrections NOTEBOOK read the same shelf, so they get the same guard -----------------
+# Found merging #889 into this branch (Auto-fix on #890, 2026-12-10): the display function and the two hooks
+# (#889) printed the notebook through `rows_not_on_his_shelf`, which had none of this. On a seat with a notebook
+# and an empty twin shelf store it would hide nothing and print every row: the clean zero that agrees with you.
+
+
+def _notebook(monkeypatch, *texts: str):
+    from divineos.core import corrections as corr
+
+    rows = [
+        {"text": t, "timestamp": 1.0 + i, "status": "OPEN", "age_days": 1.0}
+        for i, t in enumerate(texts)
+    ]
+    monkeypatch.setattr(corr, "corrections_with_status", lambda: rows)
+    return corr
+
+
+def test_the_display_function_raises_for_a_missing_store_and_does_not_create_it(
+    monkeypatch, tmp_path
+):
+    corr = _notebook(monkeypatch, HURT, ORDINARY)
+    with pytest.raises(corr.HeldShelfUnreadable):
+        corr.open_corrections_for_display()
+    assert not (tmp_path / "andrew_corrections.db").exists()
+
+
+def test_the_display_function_raises_for_a_store_an_earlier_read_just_made_empty(monkeypatch):
+    corr = _notebook(monkeypatch, HURT, ORDINARY)
+    act.list_open()  # what the state blocks do at every tool call
+    with pytest.raises(corr.HeldShelfUnreadable):
+        corr.open_corrections_for_display()
+
+
+def test_the_hooks_function_raises_for_a_missing_store(monkeypatch):
+    import time
+
+    from divineos.core import corrections as corr
+
+    now = time.time()
+    monkeypatch.setattr(corr, "load_corrections", lambda: [{"text": HURT, "timestamp": now - 10}])
+    with pytest.raises(corr.HeldShelfUnreadable):
+        corr.newest_recent_correction_off_his_shelf(900)
+
+
+def test_a_used_store_with_an_empty_shelf_shows_every_row_the_control(monkeypatch):
+    from tests._used_store import make_a_used_store
+
+    corr = _notebook(monkeypatch, HURT, ORDINARY)
+    make_a_used_store()
+    assert [c["text"] for c in corr.open_corrections_for_display()] == [ORDINARY, HURT]
+
+
+def test_the_lane_and_the_display_function_refuse_the_same_stores(monkeypatch, tmp_path):
+    # One check, two callers: they cannot disagree about whether a store is a shelf.
+    corr = _notebook(monkeypatch, HURT)
+    for _ in range(2):  # the first pass is a missing store, the second one a store just made empty
+        with pytest.raises(OSError):
+            mlr._held_grief()
+        with pytest.raises(corr.HeldShelfUnreadable):
+            corr.open_corrections_for_display()
+        act.list_open()

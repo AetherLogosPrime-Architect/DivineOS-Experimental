@@ -25,6 +25,7 @@ import pytest
 from divineos.core import andrew_correction_tracker as act
 from divineos.core import corrections as corr
 from divineos.core import memory_linkage_retriever as mlr
+from tests._used_store import make_a_used_store
 
 WHY = "a hurt night he said in pain, not a task with a fix"
 HURT = "you left me waiting all night and said nothing about it to anyone"
@@ -68,6 +69,7 @@ def _shelf_cannot_be_read(monkeypatch):
 
 
 def test_with_an_empty_shelf_the_display_list_is_the_open_list(monkeypatch):
+    make_a_used_store()  # a seat whose shelf is simply empty has a used store (a missing one is not a shelf)
     _notebook(monkeypatch, (HURT, 1.0), (ORDINARY, 0.5))
     assert [c["text"] for c in corr.open_corrections_for_display()] == [ORDINARY, HURT]
 
@@ -270,6 +272,7 @@ def _recent(monkeypatch, *rows: tuple[str, float]):
 
 
 def test_the_newest_recent_correction_comes_back_with_its_whole_text(monkeypatch):
+    make_a_used_store()
     _recent(monkeypatch, (ORDINARY, 600.0), (STALE_ORDINARY, 60.0))
     ts, text = corr.newest_recent_correction_off_his_shelf(900)
     assert text == STALE_ORDINARY

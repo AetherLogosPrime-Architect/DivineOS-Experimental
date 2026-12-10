@@ -611,22 +611,10 @@ def _held_grief() -> list[tuple[str, Any]]:
     vector; ``mark_moment`` computes the vector itself and refuses when it cannot."""
     from divineos.core import andrew_correction_tracker as tracker
 
-    # A store that was never there is not a shelf with nothing on it (Aether, cold read of #889), and neither
-    # is one that was only just created empty. The tracker makes its database on first contact, and the open
-    # list is read at every tool call, so after any such read the file exists: a file that exists proves
-    # nothing. A store he has used holds rows (his corrections, whatever their status), so no rows at all
-    # means this is not his shelf, and the lanes stay silent. It is a partial check: a copied or wrong store
-    # that has rows still passes, and only the seat knowing which home is its own can close that.
-    store = tracker._db_path()
-    if not store.exists():
-        raise OSError(f"his shelf's store is missing at {store}")
-    conn = tracker._conn()
-    try:
-        used = conn.execute("SELECT COUNT(*) FROM andrew_corrections").fetchone()[0]
-    finally:
-        conn.close()
-    if not used:
-        raise OSError(f"his shelf's store at {store} holds no rows, so it has not been used")
+    # A store that was never there, or was only just created empty, is not a shelf with nothing on it (Aether,
+    # cold read of #889). The check lives in the tracker so the printers of the corrections notebook share it
+    # with the lanes; the lanes stay silent when it raises.
+    tracker.require_shelf_store_in_use()
     out: list[tuple[str, Any]] = []
     for row in tracker.list_held() + tracker.list_proposed_holds():
         text = str(row.get("text") or "").strip()
