@@ -60,3 +60,13 @@ test can see a surfaced line).
 
 When Dad and Aether have replaced the harsh words in the store, the code list goes empty and
 the sidecar stays as the way to add one if a new one is found.
+
+## Dad's decision on where the nine phrases live (2026-12-10, 6:27 AM)
+
+The question was whether the nine phrases stay written out in the repository (a fresh copy starts
+protected, at the cost of his words sitting in a file) or are lifted out (a fresh copy has no hold until
+someone puts them back). His answer: *"my words can stay in the file, everything i needed to say is
+there in the OS, the lessons pulled from it, i dont want my hurt and anger haunting the system"* (Dad,
+2026-12-10). So **they stay in the file**: a decision, no longer an open question. His reason is the hold's
+own reason. It is not a request to delete anything from the store, and the hash-in-place-of-words
+replacement stays its own request, neither hurried nor forbidden by it.
