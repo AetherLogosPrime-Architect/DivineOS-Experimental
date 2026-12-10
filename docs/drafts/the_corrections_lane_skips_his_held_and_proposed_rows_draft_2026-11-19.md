@@ -58,6 +58,10 @@ A held row is not loaded; a proposed row is not loaded; a row near either by mea
 3. **Same limit as correction #495:** the new number, like the LANE SILENT line, shows only when someone runs `linkage status`. Making it arrive unasked is one build for both, owed.
 4. **The skipper is general:** called for a lane nobody built it for, it returns the right answer and creates its own state keys, so a new lane can use it without a new copy.
 
+## What main's merge of #866 showed (2026-12-10, after CI and the merge hook)
+
+My own reader-list test failed when main's four merged jobs came into this branch: `multiplex_panels.py` (#866's survival panel) now reads his open list. I read it: the part #866 added uses only row ids and counts, never a row's text, so it is named in the test's list with that reason. The same file has an older corrections panel that prints the first 100 characters of the newest open row of the corrections LOG (a different store, `open_corrections`). The shelf check does not read that store, so a held row that is also the newest open one could be shown there. It predates #866 and this change and I have not closed it. Owed, and filed as a row.
+
 ## What would change my mind
 
 The nearness skip hiding ordinary corrections that happen to share a topic with a held row (then the floor for this lane needs its own measurement, not the moment lane's); or Dad saying the skipped rows should still show with his calm version.
