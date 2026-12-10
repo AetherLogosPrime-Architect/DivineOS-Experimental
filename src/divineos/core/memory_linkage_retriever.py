@@ -398,6 +398,9 @@ def _load_corrections() -> list[_CachedItem]:
 
     Empty list on any load error — behavior-neutral fallback.
     """
+    # Cleared before ANY read, so a lane that could not read its own rows does not keep an earlier run's
+    # "shelf unreadable" mark and blame the shelf (Aether's read of #889, 2026-12-10).
+    _clear_shelf_marks("corrections")
     try:
         from divineos.core.corrections import corrections_with_status
     except Exception:  # noqa: BLE001 - observability boundary
@@ -450,6 +453,7 @@ def _load_worklist() -> list[_CachedItem]:
     rows only, so a worked, deferred or misfiled row is never loaded: it leaves
     by itself, nothing removed (Andrew: "just put through a different channel").
     """
+    _clear_shelf_marks("worklist")  # before any read, as in _load_corrections
     try:
         from divineos.core.andrew_correction_tracker import list_open
 
@@ -616,6 +620,12 @@ def _held_grief() -> list[tuple[str, Any]]:
     return out
 
 
+def _clear_shelf_marks(lane: str) -> None:
+    """Zero a lane's shelf count and its unreadable mark, so neither can be last run's."""
+    _LANE_STATE[f"{lane}_skipped_for_shelf"] = 0
+    _LANE_STATE[f"{lane}_shelf_unreadable"] = 0
+
+
 _SHELF_CONTAINS_MIN = 30
 # MEASURED, not borrowed (2026-11-19, the first real run): with the moment lane's floor (about 0.40) the skip
 # kept 540 of 684 correction rows and 55 of 61 worklist rows out, because long rows that all begin "Dad ...,
@@ -646,8 +656,7 @@ def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
     """
     # Reset BEFORE the shelf is read, so a lane that could not read it neither keeps last time's count nor reads
     # as an empty lane: the mark says the lane is silent for that reason (walk-4e2bf41a942e, Hoare and Norman).
-    _LANE_STATE[f"{lane}_skipped_for_shelf"] = 0
-    _LANE_STATE[f"{lane}_shelf_unreadable"] = 0
+    _clear_shelf_marks(lane)
     try:
         held = _held_grief()
     except Exception:

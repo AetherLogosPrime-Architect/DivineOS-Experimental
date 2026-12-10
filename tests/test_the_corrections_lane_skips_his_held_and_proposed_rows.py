@@ -193,6 +193,31 @@ def test_a_readable_shelf_clears_the_unreadable_mark_and_the_old_count(monkeypat
     assert mlr._LANE_STATE["corrections_skipped_for_shelf"] == 0
 
 
+def test_a_lane_that_could_not_read_its_own_rows_does_not_blame_the_shelf_from_a_stale_mark(
+    monkeypatch,
+):
+    """Aether's read of ee8281924: the rows were read BEFORE the shelf, so when the rows could not be read the
+    loader returned before the marks were reset, and a mark left by an earlier run said the shelf was
+    unreadable. Wrong in one direction only, but it blamed the wrong thing."""
+    mlr._LANE_STATE["corrections_shelf_unreadable"] = 1
+    mlr._LANE_STATE["corrections_skipped_for_shelf"] = 7
+
+    def broken():
+        raise OSError("the corrections could not be read")
+
+    monkeypatch.setattr("divineos.core.corrections.corrections_with_status", broken)
+    assert mlr._load_corrections() == []
+    assert mlr._LANE_STATE["corrections_shelf_unreadable"] == 0
+    assert mlr._LANE_STATE["corrections_skipped_for_shelf"] == 0
+
+    mlr._LANE_STATE["worklist_shelf_unreadable"] = 1
+    mlr._LANE_STATE["worklist_skipped_for_shelf"] = 3
+    monkeypatch.setattr(act, "list_open", broken)
+    assert mlr._load_worklist() == []
+    assert mlr._LANE_STATE["worklist_shelf_unreadable"] == 0
+    assert mlr._LANE_STATE["worklist_skipped_for_shelf"] == 0
+
+
 def test_status_names_a_lane_silenced_for_an_unreadable_shelf(monkeypatch):
     from click.testing import CliRunner
 
