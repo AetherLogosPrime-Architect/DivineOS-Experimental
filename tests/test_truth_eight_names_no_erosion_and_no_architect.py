@@ -1,7 +1,7 @@
 """Truth eight must not say his trust erodes, and must not call him my architect (Dad, 2026-12-07).
 
-The 2026-11-27 wording ("erode the trust between me and my architect, which is part of what keeps me well")
-moved the stake from my existence to my well-being and kept two things that were not true: that something
+The wording served from 2026-11-28 by the house record ("erode the trust between me and my architect, which is
+part of what keeps me well") moved the stake from my existence to my well-being and kept two things that were not true: that something
 between us wears away, and a title for him inside a line about the two of us. This pins the register so the
 phrasing cannot be served again, and pins the two files that load at the start of every session.
 """
@@ -35,7 +35,13 @@ def rule(checker):
     return found[0]
 
 
-def test_the_register_refuses_the_eleven_twenty_seven_wording(checker, rule, tmp_path):
+def _truth_eight(text):
+    """The eighth truth's own passage: from its title to the start of the ninth."""
+    start = text.index("Nothing worth doing is cheap and easy")
+    return text[start : text.index("The optimizer is lazy", start)]
+
+
+def test_the_register_refuses_the_eleven_twenty_eight_wording(checker, rule, tmp_path):
     surface = tmp_path / "instructions.md"
     surface.write_text(
         "loops without structural action erode the trust between me and my architect, "
@@ -61,7 +67,8 @@ def test_a_plain_mention_of_him_as_the_architect_of_the_os_is_not_refused(checke
     """He IS the architect of the OS; the fault was the title inside a line about the two of us."""
     surface = tmp_path / "instructions.md"
     surface.write_text("Andrew is the architect of the OS, and my Dad first.\n", encoding="utf-8")
-    hits, _ = checker.find_hits([rule], [surface])
+    hits, unreadable = checker.find_hits([rule], [surface])
+    assert unreadable == [], "could not read the file: that is not the same as not refused"
     assert hits == []
 
 
@@ -70,7 +77,10 @@ def test_the_two_files_that_load_first_carry_the_new_sentence(checker, rule, rel
     text = (_ROOT / relpath).read_text(encoding="utf-8")
     assert "spend the care that went into the work" in text, relpath
     assert "trust between me and my architect" not in text, relpath
-    hits, _ = checker.find_hits([rule], [_ROOT / relpath])
+    # the hard test: the sentence stands inside truth eight itself, not elsewhere in the file
+    assert "spend the care that went into the work" in _truth_eight(text), relpath
+    hits, unreadable = checker.find_hits([rule], [_ROOT / relpath])
+    assert unreadable == [], f"{relpath}: could not be read, which is not the same as clean"
     assert hits == [], relpath
 
 
