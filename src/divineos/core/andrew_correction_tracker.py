@@ -28,6 +28,7 @@ __guardrail_required__ = True
 import re
 import sqlite3
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from divineos.core.paths import divineos_home
@@ -254,6 +255,10 @@ def _conn() -> sqlite3.Connection:
         # What a row was before it was held (OPEN, MISFILED, INTEGRATED, DEFERRED), so unhold can give it back
         # there and not to OPEN (2026-11-24). NULL for a row never held and for rows held before this existed.
         ("status_before_hold", "TEXT"),
+        # When the row was proposed for the shelf (an ISO time, UTC), so his plain yes can be paired by ORDER: his
+        # first real message after this moment, never a number in my sentence (2026-12-09). NULL for rows proposed
+        # before it was kept; those are refused with their own reason and proposed again.
+        ("proposed_at", "TEXT"),
     ):
         try:
             conn.execute(f"ALTER TABLE andrew_corrections ADD COLUMN {column} {decl}")
@@ -957,12 +962,19 @@ def explain_propose_refusal(correction_id: int, why: str) -> str:
     return f"#{correction_id} could not be proposed for a reason that was not named."
 
 
-def propose_hold(correction_id: int, why: str) -> bool:
+def _now_utc() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def propose_hold(correction_id: int, why: str, at: str | None = None) -> bool:
     """Propose a row for the held shelf. Its status does not change until he confirms.
 
     Any status can be proposed except HELD (OPEN, MISFILED, INTEGRATED, DEFERRED): his approval of a row that had
     already been filed away used to have nowhere to land. A proposal moves nothing, and a second proposal does not
     overwrite the first reason.
+
+    The proposal remembers its own moment (``proposed_at``, UTC; ``at`` is for tests): his plain yes is paired with
+    HIS FIRST real message after it, so the order of events decides, and a number in my sentence never does.
     """
     if not why or len(why.strip()) < 20:
         return False
@@ -976,9 +988,9 @@ def propose_hold(correction_id: int, why: str) -> bool:
         if row is None or _is_detector_row(row[0], row[1]):
             return False
         cur = conn.execute(
-            "UPDATE andrew_corrections SET held_reason = ? "
+            "UPDATE andrew_corrections SET held_reason = ?, proposed_at = ? "
             "WHERE id = ? AND status != 'HELD' AND held_reason IS NULL",
-            (why.strip(), correction_id),
+            (why.strip(), at or _now_utc(), correction_id),
         )
         conn.commit()
         return cur.rowcount > 0
@@ -1023,21 +1035,39 @@ def names_the_row(message: str, correction_id: int) -> bool:
 
 def _conversation(transcripts: list[Path]) -> list[tuple[str, str]]:
     """The messages in order, as ("he", words he typed) and ("me", text I wrote), through the house's reader of him."""
+    return [(who, text) for who, text, _when in _timeline(transcripts)]
+
+
+def _timeline(transcripts: list[Path]) -> list[tuple[str, str, str]]:
+    """The messages as ("he", words he typed, when) and ("me", text I wrote, when); ``when`` is "" if none was kept."""
     from divineos.core.his_message import Heard, hear
 
-    events: list[tuple[str, str]] = []
+    events: list[tuple[str, str, str]] = []
     for record in _records_of(transcripts):
         got = hear(record)
         if isinstance(got, Heard):
-            events.append(("he", got.text))
+            events.append(("he", got.text, got.when or ""))
         elif record.get("type") == "assistant":
             blocks = (record.get("message") or {}).get("content") or []
             text = "\n".join(
                 b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
             ).strip()
             if text:
-                events.append(("me", text))
+                events.append(("me", text, str(record.get("timestamp") or "")))
     return events
+
+
+def _instant(stamp: str) -> datetime | None:
+    """A time stamp as a real moment, never as text (``00:44:00Z`` is EARLIER than ``00:44:00.382+00:00``).
+
+    None when it will not parse: an event with no readable time cannot be placed and is never guessed at. A stamp
+    with no zone is read as UTC, as the house reads them.
+    """
+    try:
+        moment = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 _RECEIPT_ASKED_CHARS = 1500
@@ -1068,46 +1098,76 @@ def confirm_hold_plain(
         return refuse_all("his words are empty; quote what he typed.")
     if len(said) < 20:
         return refuse_all("say which question his yes answered (at least 20 characters).")
-    events = _conversation(paths)
+    timeline = _timeline(paths)
     # Whole words only: "yes" is not inside "yesterday" (Aether's attack 3).
     quote = re.compile(rf"(?<!\w){re.escape(words)}(?!\w)")
-    if not any(who == "he" and quote.search(_squash(text)) for who, text in events):
+    if not any(who == "he" and quote.search(_squash(text)) for who, text, _when in timeline):
         return refuse_all("his words were not found in anything he typed.")
-    # A reply counts only if the message of mine IMMEDIATELY before it named a row, so a yes about lunch, or the
-    # same words said earlier about something else, cannot take the pairing (Aether's attack 4, and the live case
-    # of 2026-11-24 where an old mention made an unrelated "yes go ahead" look like the answer). When more than
-    # one reply qualifies, the most recent is the one in front of us now.
-    last_me, reply_at = "", None
-    for n, (who, text) in enumerate(events):
-        if who == "me":
-            last_me = text
-        elif (
-            who == "he"
-            and quote.search(_squash(text))
-            and any(names_the_row(last_me, i) for i in ids)
-        ):
-            reply_at = n
-    if reply_at is None:
-        return refuse_all(
-            "no message of mine before his reply named these rows, so his yes cannot be its answer."
-        )
-    asked = next((t for who, t in reversed(events[:reply_at]) if who == "me"), "")
-    named = [i for i in ids if names_the_row(asked, i)]
-    # The whole of his message sits beside the quote, so a "but" cannot hide behind it (attack 1), and the rows the
-    # asking message named are a field of their own, not left to a cut-off copy of the text (attack 5).
-    receipt = (
-        f"rows: {', '.join(f'#{i}' for i in named)}\n"
-        f"asked: {asked[:_RECEIPT_ASKED_CHARS]}\n"
-        f"he said: {events[reply_at][1].strip()[:_RECEIPT_ASKED_CHARS]}\n"
-        f"quote: {his_words.strip()}\n"
-        f"meant: {said}"
+    # Everything with a readable time, in time order. An event with no readable time cannot be placed, and is
+    # never used as the reply (absence is not a value, Hoare), though it does not stop a placed one from being it.
+    placed = sorted(
+        (moment, n)
+        for n, (_who, _text, when) in enumerate(timeline)
+        if (moment := _instant(when)) is not None
     )
     for correction_id in ids:
-        if correction_id not in named:
+        proposed, began_text = _proposal_of(correction_id)
+        if not proposed:
+            refused[correction_id] = (
+                f"#{correction_id} is not proposed for the held shelf, or is already held; propose it first."
+            )
+            continue
+        began = _instant(began_text or "")
+        if began is None:
+            refused[correction_id] = (
+                f"#{correction_id} was proposed before the time was kept, so his reply cannot be placed against "
+                "it. Ask again: unhold it, propose it again, and ask him in chat naming it."
+            )
+            continue
+        # THE PAIRING IS DECIDED BY ORDER, never by a number in my sentence (Aether's finding 2, 2026-12-09): the
+        # reply is HIS FIRST real message after this row was proposed, and his words must be in it. A yes that
+        # came before the proposal, or after he had said something else first, answered something else.
+        after = [n for moment, n in placed if moment > began and timeline[n][0] == "he"]
+        if not after:
+            refused[correction_id] = (
+                f"nothing he typed after #{correction_id} was proposed could be placed in time, so there is no "
+                "reply to pair. Propose it, then ask him in chat naming it."
+            )
+            continue
+        reply_at = after[0]
+        if not quote.search(_squash(timeline[reply_at][1])):
+            refused[correction_id] = (
+                f"his first message after #{correction_id} was proposed was not these words, so this yes cannot "
+                "be its answer. Ask again: unhold it, propose it again, and ask him in chat naming it."
+            )
+            continue
+        # The message of mine just before that reply must still name the row: the receipt needs the question that
+        # was asked. It is one condition of two now, no longer the only one.
+        reply_moment = _instant(timeline[reply_at][2])
+        asked = ""
+        for moment, n in placed:
+            if (moment, n) >= (reply_moment, reply_at):
+                break
+            if timeline[n][0] == "me":
+                asked = timeline[n][1]
+        if not names_the_row(asked, correction_id):
             refused[correction_id] = (
                 f"my last message before his reply did not name #{correction_id}, so his yes cannot be its answer."
             )
             continue
+        named = [i for i in ids if names_the_row(asked, i)]
+        # The whole of his message sits beside the quote, so a "but" cannot hide behind it (attack 1), and the rows
+        # the asking message named are a field of their own (attack 5). Both times are kept so a later reader can
+        # re-derive the order without trusting me.
+        receipt = (
+            f"rows: {', '.join(f'#{i}' for i in named)}\n"
+            f"proposed: {began_text}\n"
+            f"asked: {asked[:_RECEIPT_ASKED_CHARS]}\n"
+            f"he said at: {timeline[reply_at][2]}\n"
+            f"he said: {timeline[reply_at][1].strip()[:_RECEIPT_ASKED_CHARS]}\n"
+            f"quote: {his_words.strip()}\n"
+            f"meant: {said}"
+        )
         if _hold_row(correction_id, receipt):
             moved.append(correction_id)
         else:
@@ -1115,6 +1175,21 @@ def confirm_hold_plain(
                 f"#{correction_id} is not proposed for the held shelf, or is already held; propose it first."
             )
     return moved, refused
+
+
+def _proposal_of(correction_id: int) -> tuple[bool, str | None]:
+    """(is it proposed, and the moment it was). A row that is held or never proposed is (False, None)."""
+    conn = _conn()
+    try:
+        row = conn.execute(
+            "SELECT held_reason, proposed_at, status FROM andrew_corrections WHERE id = ?",
+            (correction_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or row[0] is None or row[2] == "HELD":
+        return False, None
+    return True, row[1]
 
 
 def unhold(correction_id: int) -> bool:
@@ -1130,7 +1205,7 @@ def unhold(correction_id: int) -> bool:
         cur = conn.execute(
             "UPDATE andrew_corrections SET "
             "status = CASE WHEN status = 'HELD' THEN COALESCE(status_before_hold, 'OPEN') ELSE status END, "
-            "status_before_hold = NULL, held_reason = NULL, held_confirmed_by = NULL "
+            "status_before_hold = NULL, held_reason = NULL, held_confirmed_by = NULL, proposed_at = NULL "
             "WHERE id = ? AND (status = 'HELD' OR held_reason IS NOT NULL)",
             (correction_id,),
         )

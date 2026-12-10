@@ -294,8 +294,11 @@ def register(cli: click.Group) -> None:
     ) -> None:
         """Put proposed rows on the shelf on his plain yes in chat. The pair is kept as the receipt.
 
-        The rows must have been named in my last message before his reply; the tool only proves that, and
-        that his words are really his. The exact `hold <number>` line keeps working.
+        Decided by ORDER, never by a number in my sentence: each row must have been proposed, his words must
+        sit in HIS FIRST message after that proposal, and my last message before that reply must name the row.
+        The tool only proves those facts, and that his words are really his. If his first message after the
+        proposal was something else, the way through is mine: unhold, propose again, ask again. The exact
+        `hold <number>` line keeps working.
         """
         from pathlib import Path
 

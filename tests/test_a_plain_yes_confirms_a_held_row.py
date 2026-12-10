@@ -21,16 +21,32 @@ MEANING = "he answered my question about putting these rows on the shelf with a 
 
 @pytest.fixture(autouse=True)
 def _isolate_home(monkeypatch, tmp_path):
+    global _clock
+    _clock = itertools.count(1)  # each record built in a test is one minute after the one before it
     monkeypatch.setattr(act, "divineos_home", lambda: tmp_path)
     yield
 
 
+# The pairing is decided by order (2026-12-09, walk-ac89470874a0): every row is proposed at _PROPOSED_AT, a past
+# moment, and every record these tests build carries the next minute after it, in the order the test writes them.
+_PROPOSED_AT = "2026-01-01T00:00:00Z"
+_clock = itertools.count(1)
+
+
+def _stamp() -> str:
+    return f"2026-01-01T00:{next(_clock):02d}:00Z"
+
+
 def _asked(text: str) -> dict:
-    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+    return {
+        "type": "assistant",
+        "timestamp": _stamp(),
+        "message": {"content": [{"type": "text", "text": text}]},
+    }
 
 
 def _he(text: str) -> dict:
-    return {"type": "user", "message": {"role": "user", "content": text}}
+    return {"type": "user", "timestamp": _stamp(), "message": {"role": "user", "content": text}}
 
 
 def _transcript(tmp_path: Path, *records: dict) -> list[Path]:
@@ -42,10 +58,10 @@ def _transcript(tmp_path: Path, *records: dict) -> list[Path]:
 _made = itertools.count(1)
 
 
-def _proposed() -> int:
+def _proposed(at: str = _PROPOSED_AT) -> int:
     # Each row needs its own words: the store files identical text once, so two rows from one sentence are one row.
     row = act.file_correction(f"a row of his words, number {next(_made)}, that I think is grief")
-    assert act.propose_hold(row, WHY)
+    assert act.propose_hold(row, WHY, at=at)
     return row
 
 
@@ -179,7 +195,7 @@ def test_empty_or_blank_words_and_a_meaning_that_says_nothing_are_each_refused(t
 def test_a_second_confirmation_changes_nothing_and_keeps_the_first_prior_status(tmp_path):
     row = act.file_correction("a row that was filed away before it was proposed")
     assert act.misfile(row, "the holding room, because this is grief carried and not a correction")
-    assert act.propose_hold(row, WHY)
+    assert act.propose_hold(row, WHY, at=_PROPOSED_AT)
     paths = _transcript(tmp_path, _asked(_asking(row)), _he("yes"))
     moved, _ = act.confirm_hold_plain([row], "yes", MEANING, paths)
     assert moved == [row]
@@ -251,8 +267,12 @@ def test_his_first_reply_after_the_asking_message_is_the_one_that_counts(tmp_pat
 def test_an_earlier_unrelated_yes_after_an_old_mention_does_not_take_the_pairing(tmp_path):
     """Found in live use, 2026-11-24: he said the same words earlier about something else, after an older
     message of mine that merely mentioned the rows. The pairing must be the reply whose OWN preceding message
-    named the row, not the first match after any mention."""
-    row = _proposed()
+    named the row, not the first match after any mention.
+
+    Since the pairing is decided by order (2026-12-09), the row is proposed AFTER the unrelated exchange and just
+    before the asking message, which is how it is done in use: propose, then ask. The old mention and the earlier
+    unrelated yes both come before the proposal, so neither can pair."""
+    row = _proposed(at="2026-01-01T00:04:30Z")
     asking = _asking(row)
     paths = _transcript(
         tmp_path,
@@ -318,7 +338,7 @@ def test_the_command_refuses_out_loud_and_exits_nonzero_when_nothing_named_the_r
         ],
     )
     assert result.exit_code == 1
-    assert "named these rows" in result.output
+    assert "did not name #" in result.output
     assert _status(row) != "HELD"
 
 
