@@ -28,13 +28,19 @@ NOISE = "I decided: yes lets do it"  # a phrase the extraction noise filter flag
 
 @pytest.fixture
 def knowledge_db(tmp_path):
+    # Put back what was there before, not just remove ours: popping unsets the variable even when something set it
+    # first (Aria's nit on #903), and a test must leave the environment as it found it.
+    before = os.environ.get("DIVINEOS_DB")
     os.environ["DIVINEOS_DB"] = str(tmp_path / "test.db")
     try:
         init_db()
         init_knowledge_table()
         yield
     finally:
-        os.environ.pop("DIVINEOS_DB", None)
+        if before is None:
+            os.environ.pop("DIVINEOS_DB", None)
+        else:
+            os.environ["DIVINEOS_DB"] = before
 
 
 def _noise_entry(seed: str, confidence: float, updated_at: float) -> str:

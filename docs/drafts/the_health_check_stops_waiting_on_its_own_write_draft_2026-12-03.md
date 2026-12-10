@@ -39,6 +39,16 @@ finish quickly, plus the opposite order. And the larger question this surfaced: 
 stop anything or tell anyone, so the failure was silent for as long as it lasted. That is its own piece of work, named here
 so it is not lost.
 
+**Where that larger piece is tracked (added 2026-12-10, from Aria's cold read, who could not find it).** It is filed as an
+owed structural fix under the name `silent_phase_failure`, from a reflection note of 2026-12-09: make a failed phase visible
+where I reach without looking, naming the phase and its first error, so a phase that has failed on several runs in a row
+cannot go unnoticed. It is not in this change and this change does not claim to solve it.
+
+**One behaviour this changes (also from her read).** Before, a failure partway through the sweep lost the supersedes but kept
+the confidence penalties already applied, because each penalty committed on its own connection. Now the penalties ride the
+sweep's one connection, so a failure partway loses both together: all or nothing. That is the safer shape and it is not a
+bug, but it is different from before, and a reader should not be surprised by it.
+
 **Measured 2026-12-08 (walk-a62e90e0e023, Popper):** run against the old code, only one of the two tests fails (after a 23 second lock wait: the order where a retired entry is followed by a penalised one). The opposite order passes on the old code, so it is a control that the fix did not break the easy case, not a proof the fix works; the failing order is the one that carries the proof.
 
 ## Not in this
