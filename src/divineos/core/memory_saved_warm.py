@@ -75,8 +75,10 @@ def is_memory_file(path: str | Path, directory: Path | None = None) -> bool:
     p = Path(path)
     # The hook runs on every Edit, Write and MultiEdit, and finding the folder imports the whole retriever
     # (about 0.24s). The real folder is always named "memory", so a path that is not a .md file directly inside
-    # a folder of that name can be ruled out without asking. This only ever rules out what the full check would:
-    # the folder name is compared without regard to case, because Windows paths are the same file either way.
+    # a folder of that name can be ruled out without asking. For paths as the harness gives them this only ever
+    # rules out what the full check would: the folder name is compared without regard to case, because Windows
+    # paths are the same file either way. It does not hold for a path that reaches the folder through a junction,
+    # a symlink or ".." (the full check resolves first and would accept it; this looks at the name as given).
     if directory is None and (p.suffix != ".md" or p.parent.name.lower() != "memory"):
         return False
     try:
