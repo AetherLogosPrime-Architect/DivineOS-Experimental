@@ -122,6 +122,34 @@ def test_a_withheld_row_on_the_task_belt_carries_no_words_and_is_never_read_as_a
     assert ordinary.extra["text"] == TASK
 
 
+def test_the_audit_list_still_shows_a_withheld_row_by_its_label_and_not_by_a_silent_gap():
+    """audit list reads the open list too; a withheld row has no text key, and that command swallows
+    any error, so without a branch for it the whole Andrew-corrections section would vanish quietly
+    (the quiet-empty shape). Found by reading Claude's round three against my own change."""
+    from click.testing import CliRunner
+
+    from divineos.cli import cli
+    from divineos.core.watchmen.store import submit_finding, submit_round
+
+    hard, task = _two()
+    act.propose_hold(hard, WHY)
+    # The Andrew-corrections section only prints after the findings list, so one finding must exist.
+    round_id = submit_round("aletheia", "a round so the list has something to print")
+    submit_finding(
+        round_id,
+        "aletheia",
+        "LOW",
+        "KNOWLEDGE",
+        "a finding",
+        "so the list is not empty",
+        auto_route=False,
+    )
+    out = CliRunner().invoke(cli, ["audit", "list"]).output
+    assert f"andrew-#{task}" in out
+    assert f"andrew-#{hard}" in out, "the withheld row vanished from the audit list"
+    assert HARD not in out
+
+
 def test_no_row_at_all_returns_what_it_always_did():
     assert act.list_open() == []
     assert act.list_open(include_proposed_text=True) == []
@@ -129,12 +157,18 @@ def test_no_row_at_all_returns_what_it_always_did():
 
 # The seventh printer cannot slip in: any file that takes rows from the tracker's list_open must be
 # named here, and only the list command may ask for the proposed rows' words.
-_IMPORT = re.compile(r"andrew_correction_tracker import[^\n]*\blist_open\b")
+# Both import shapes: on one line, and inside parentheses over several (audit_commands.py uses the
+# second, with an alias, which the first version of this scan missed; Claude's round three found it).
+_IMPORT = re.compile(
+    r"andrew_correction_tracker import[^\n(]*\blist_open\b"
+    r"|andrew_correction_tracker import\s*\([^)]*\blist_open\b"
+)
 _ATTRIBUTE = re.compile(r"(?:andrew_correction_tracker|act)\.list_open\(")
 _ASKS = re.compile(r"include_proposed_text\s*=\s*True")
 NAMED_CALLERS = {
     "src/divineos/core/andrew_correction_tracker.py",
     "src/divineos/cli/andrew_correction_commands.py",
+    "src/divineos/cli/audit_commands.py",
     "src/divineos/core/consultation_tracker.py",
     "src/divineos/core/hud.py",
     "src/divineos/core/memory_linkage_retriever.py",
