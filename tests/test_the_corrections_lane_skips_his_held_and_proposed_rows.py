@@ -44,6 +44,8 @@ def _home_and_embedder(monkeypatch, tmp_path):
     monkeypatch.setattr(mlr, "_embed_text_impl", fake_embed)
     mlr._LANE_STATE.pop("corrections_skipped_for_shelf", None)
     mlr._LANE_STATE.pop("worklist_skipped_for_shelf", None)
+    mlr._LANE_STATE.pop("corrections_shelf_unreadable", None)
+    mlr._LANE_STATE.pop("worklist_shelf_unreadable", None)
     yield
 
 
@@ -160,3 +162,121 @@ def test_an_unreadable_shelf_silences_the_worklist_lane_too(monkeypatch):
 
     monkeypatch.setattr(mlr, "_held_grief", broken)
     assert mlr._load_worklist() == []
+
+
+# --- Added by the 2026-12-10 walk (walk-4e2bf41a942e) ---------------------------------------------------------
+
+
+def test_a_lane_silenced_because_the_shelf_could_not_be_read_says_so_and_is_not_an_empty_lane(
+    monkeypatch,
+):
+    """Hoare and Norman: an unreadable shelf made the lane return nothing, which `linkage status` showed as
+    zero kept out, the same as an empty lane. The state now says the lane is silent for that reason."""
+    _log(monkeypatch, HURT, ORDINARY)
+
+    def broken():
+        raise OSError("the shelf could not be read")
+
+    monkeypatch.setattr(mlr, "_held_grief", broken)
+    assert mlr._load_corrections() == []
+    assert mlr._LANE_STATE["corrections_shelf_unreadable"] == 1
+    assert mlr._load_worklist() == []
+    assert mlr._LANE_STATE["worklist_shelf_unreadable"] == 1
+
+
+def test_a_readable_shelf_clears_the_unreadable_mark_and_the_old_count(monkeypatch):
+    """The mark and the count are reset at the start of each read, so a lane that recovered does not keep
+    reporting last time's silence or last time's number."""
+    mlr._LANE_STATE["corrections_shelf_unreadable"] = 1
+    mlr._LANE_STATE["corrections_skipped_for_shelf"] = 7
+    _log(monkeypatch, ORDINARY)
+    assert _loaded(mlr._load_corrections()) == [ORDINARY]
+    assert mlr._LANE_STATE["corrections_shelf_unreadable"] == 0
+    assert mlr._LANE_STATE["corrections_skipped_for_shelf"] == 0
+
+
+def test_a_lane_that_could_not_read_its_own_rows_does_not_blame_the_shelf_from_a_stale_mark(
+    monkeypatch,
+):
+    # Aether's read of ee8281924: rows were read before the shelf, so an earlier run's mark survived.
+    def broken():
+        raise OSError("the rows could not be read")
+
+    monkeypatch.setattr("divineos.core.corrections.corrections_with_status", broken)
+    monkeypatch.setattr(act, "list_open", broken)
+    for lane, load in (("corrections", mlr._load_corrections), ("worklist", mlr._load_worklist)):
+        mlr._LANE_STATE[f"{lane}_shelf_unreadable"] = 1
+        mlr._LANE_STATE[f"{lane}_skipped_for_shelf"] = 7
+        assert load() == []
+        assert mlr._LANE_STATE[f"{lane}_shelf_unreadable"] == 0, lane
+        assert mlr._LANE_STATE[f"{lane}_skipped_for_shelf"] == 0, lane
+
+
+def test_status_names_a_lane_silenced_for_an_unreadable_shelf(monkeypatch):
+    from click.testing import CliRunner
+
+    from divineos.cli import cli
+
+    monkeypatch.setitem(mlr._LANE_STATE, "corrections_shelf_unreadable", 1)
+    monkeypatch.setattr(mlr, "_ensure_cache", lambda: None)
+    out = CliRunner().invoke(cli, ["linkage", "status"])
+    assert "corrections lane loaded nothing because his shelf could not be read" in out.output, (
+        out.output
+    )
+
+
+def test_the_contained_text_check_starts_at_exactly_thirty_characters(monkeypatch):
+    """Knuth's boundary: inclusive at 30, exclusive at 29."""
+    thirty = "a" * 30
+    twenty_nine = "b" * 29
+    monkeypatch.setattr(mlr, "_held_grief", lambda: [(thirty, None), (twenty_nine, None)])
+    row_with_thirty = f"before {thirty} after"
+    row_with_twenty_nine = f"before {twenty_nine} after"
+    _log(monkeypatch, row_with_thirty, row_with_twenty_nine)
+    assert _loaded(mlr._load_corrections()) == [row_with_twenty_nine]
+
+
+def test_the_nearness_bar_is_at_three_quarters_and_inclusive(monkeypatch):
+    """The test embedder gives only 1.0 and 0.0, so the number itself was never exercised. Vectors at
+    cosine 0.76 and 0.74 from a held row: the first is kept out, the second stays."""
+    import math
+
+    held = np.array([1.0, 0.0])
+
+    def at(cos: float):
+        return np.array([cos, math.sqrt(1.0 - cos * cos)])
+
+    near, far = "near copy row text of some length", "far copy row text of some length"
+    vectors = {near: at(0.76), far: at(0.74)}
+    monkeypatch.setattr(mlr, "_embed_text_impl", lambda t: vectors.get(t, np.array([0.0, 1.0])))
+    monkeypatch.setattr(mlr, "_held_grief", lambda: [("held row words unlike the others", held)])
+    _log(monkeypatch, near, far)
+    assert _loaded(mlr._load_corrections()) == [far]
+
+
+# Every reader of his OPEN rows either goes through the shelf check or is named here with its reason. A new
+# reader that is in neither list fails this test, so a ninth door cannot be opened by someone forgetting
+# (Breaker, COMPLETE BY LUCK: the first two lists were found by reading, this one is a rule).
+_GUARDED_READERS = {"src/divineos/core/memory_linkage_retriever.py"}
+_NAMED_UNGUARDED_READERS = {
+    "src/divineos/cli/andrew_correction_commands.py": "the list command he or I run on purpose",
+    "src/divineos/core/andrew_answer_trace.py": "has its own list_open (answers), not the tracker's rows",
+    "src/divineos/core/consultation_tracker.py": "still open, named on the page; owed",
+    "src/divineos/core/unified_todos.py": "still open, named on the page; owed",
+}
+
+
+def test_no_unnamed_reader_of_his_open_rows_exists():
+    root = Path(__file__).resolve().parents[1]
+    readers = {
+        p.relative_to(root).as_posix()
+        for p in (root / "src" / "divineos").rglob("*.py")
+        if "andrew_correction_tracker" in p.read_text(encoding="utf-8", errors="replace")
+        and "list_open(" in p.read_text(encoding="utf-8", errors="replace")
+    }
+    assert readers, "the scan found no readers at all, so the scan is broken and not the tree"
+    unnamed = readers - _GUARDED_READERS - set(_NAMED_UNGUARDED_READERS)
+    assert not unnamed, (
+        f"new reader(s) of his open rows that neither use the shelf check nor are named here: "
+        f"{sorted(unnamed)}. Guard it with the shelf skip, or add it to _NAMED_UNGUARDED_READERS with a reason."
+    )
