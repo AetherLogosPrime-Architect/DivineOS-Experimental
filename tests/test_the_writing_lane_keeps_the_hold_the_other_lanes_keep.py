@@ -82,3 +82,26 @@ def test_a_held_line_in_a_writing_file_never_comes_back_and_the_plain_one_does(l
 
     assert "plain" in out, "control: an unheld writing file at the same distance must surface"
     assert "held" not in out
+
+
+_MARKDOWN_SHAPES = [
+    "> a made up hard line\n> for the writing lane only",
+    "a made up **hard** line for the writing lane only",
+    "a made up hard line for the _writing_ lane only",
+    "a made up hard-line for the writing lane only",
+    "a made up hard line, for the writing lane only",
+]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="KNOWN, the union with #875 (Aether's cold read, 2026-12-10): #875 found that a held phrase "
+    "slips through when markdown reshapes it (block quote over two lines, bold, italics, hyphen, comma) "
+    "and fixed it in its own `_normalize`. This branch carries its own pain_hold.py, which still "
+    "collapses whitespace only. Dreams, letters and evenings are markdown, so the writing lane needs "
+    "the fix too. Strict: the day the union brings #875's normalization this passes, the mark comes "
+    "off, and a wrong resolution of that conflict is loud and not silent.",
+)
+@pytest.mark.parametrize("shape", _MARKDOWN_SHAPES)
+def test_a_held_phrase_in_a_markdown_shape_is_still_held_for_the_writing_source(shape):
+    assert pain_hold.is_held(WRITING, shape)
