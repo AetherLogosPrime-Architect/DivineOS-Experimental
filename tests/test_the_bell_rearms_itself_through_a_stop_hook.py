@@ -289,6 +289,21 @@ def test_a_temp_file_that_cannot_be_made_is_loud_not_a_silent_failure_to_start(t
     assert "end: could not make a temp file, exit 2" in _log(home)
 
 
+def test_the_hook_never_reads_its_input_which_is_what_its_named_exception_rests_on():
+    """tests/test_every_refusing_hook_says_what_did_not_run.py names this hook as an exception because it never
+    reads its payload and runs at Stop. The exception hides any later change that makes that false, so the claim
+    is pinned here: the bell is started with its input closed, and no live line consumes stdin."""
+    live = [
+        ln
+        for ln in HOOK.read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.lstrip().startswith("#")
+    ]
+    joined = "\n".join(live)
+    assert "< /dev/null" in joined, "the bell is no longer started with its input closed"
+    assert "$(cat)" not in joined and "cat -" not in joined and "/dev/stdin" not in joined
+    assert not re.search(r"(^|[;&|]\s*)read\s", joined, re.MULTILINE), "a line reads stdin"
+
+
 @pytest.mark.parametrize(
     "phrase,line_as_the_bell_says_it",
     [
