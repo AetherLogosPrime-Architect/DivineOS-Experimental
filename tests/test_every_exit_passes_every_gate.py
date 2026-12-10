@@ -362,9 +362,11 @@ def test_the_build_gate_control_still_refuses_ordinary_work(build_gate_exempts):
 # and the survey of printed exits is the real check.
 # 2026-11-03, night-letter overwrite door: count stays 32. The door is a router surface
 # (night_letter_overwrite, dispatched by the existing doorbell, which already matches Write),
-# so settings.json gained no entry. Its printed exits are an Edit append and a shell
-# `cat >> file <<'EOF'` append, neither a divineos command, so neither needs an entry in
-# core/remedy_allowlist.py.
+# so settings.json gained no entry. Its one printed exit is an Edit append, which is not a divineos
+# command, so it needs no entry in core/remedy_allowlist.py. (Corrected 2026-12-09: this note once
+# also named a shell `cat >>` append, which the message stopped teaching on 12-08 because the house
+# cannot see that route; and for a stretch the message named `divineos night-letter add`, which is
+# not on main until #899 lands, so the message names only what exists today.)
 _PRE_TOOL_USE_HOOKS_WHEN_WRITTEN = 32
 
 

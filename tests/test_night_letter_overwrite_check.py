@@ -7,6 +7,7 @@ overwrite looks routine. Last night Aria's Write replaced Aether's section.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -29,12 +30,18 @@ class TestTheJudgment:
         target.write_text("## From aether\n", encoding="utf-8")
         assert check.should_refuse("Write", str(target))
 
-    def test_refusal_names_the_one_way_in_and_not_the_shell_append(self, tmp_path: Path) -> None:
+    def test_refusal_names_the_edit_append_and_neither_the_shell_append_nor_a_command_not_on_main(
+        self, tmp_path: Path
+    ) -> None:
+        """The way in is the Edit tool: it exists everywhere and replaces only the text it names. A shell append
+        is the route the house cannot see, and `divineos night-letter add` is not on main until #899 lands, so a
+        refusal naming it would send someone to a command that does not exist (Aria's cold read of #902)."""
         target = tmp_path / "the-night-letter-to-andrew-2026-11-03.md"
         target.write_text("x", encoding="utf-8")
         msg = check.refusal_message(str(target))
-        assert "divineos night-letter add --from-file" in msg and "## From" in msg
+        assert "Edit tool" in msg and "## From" in msg and "old_string" in msg
         assert "cat >>" not in msg
+        assert "night-letter add" not in msg
 
     @pytest.mark.parametrize(
         "spelling",
@@ -47,6 +54,20 @@ class TestTheJudgment:
     )
     def test_every_spelling_windows_opens_as_the_letter_is_refused(self, spelling: str) -> None:
         assert check.should_refuse("Write", "C:/letters/" + spelling, exists=lambda _p: True)
+
+    @pytest.mark.skipif(
+        os.name != "nt", reason="only Windows opens a trailing dot, space or stream as the file"
+    )
+    @pytest.mark.parametrize("tail", [".", " ", "::$DATA"])
+    def test_the_real_exists_agrees_on_a_spelling_windows_opens(
+        self, tmp_path: Path, tail: str
+    ) -> None:
+        """No injected `exists` here: the judgment calls the real function on the path as spelled, which is what
+        runs in the house. Aria could not settle by reading whether it agrees with the reduced name (cold read of
+        #902), so this runs it against a real file."""
+        real = tmp_path / "the-night-letter-to-andrew-2026-11-03.md"
+        real.write_text("## From aether\n", encoding="utf-8")
+        assert check.should_refuse("Write", str(real) + tail)
 
     def test_an_unrelated_name_with_a_trailing_dot_stays_allowed(self) -> None:
         assert not check.should_refuse(
@@ -100,7 +121,7 @@ class TestTheSurface:
         target = tmp_path / "the-night-letter-to-andrew-2026-11-03.md"
         target.write_text("x", encoding="utf-8")
         out = night_letter_overwrite_surface(_write(str(target)))
-        assert out is not None and out.refused and "night-letter add" in out.reason
+        assert out is not None and out.refused and "Edit tool" in out.reason
 
     def test_creation_says_nothing(self, tmp_path: Path) -> None:
         target = tmp_path / "the-night-letter-to-andrew-2026-11-04.md"
