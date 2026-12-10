@@ -23,6 +23,12 @@ does not change that the ring marks a letter announced before it is read (the un
 does not remove the router's alive-guard, which stays as the net if the hook ever fails to start. The hook's
 `timeout` bounds the bell's life under it; the official page names no ceiling.
 
+**What the 2026-12-10 walk added (walk-bd588ee3cd54, nine lenses).** Measured against the real log first: in a month (14,576 lines since 2026-11-10) the hook logged 2,084 ring endings, 112 quiet endings, every one with a clean bell exit, and no fault, and neither single-shot marker file remains for either seat. So nothing had gone wrong in use. Three gaps were closed anyway, each test red first: a bell that ends with a non-zero exit and words the hook has no name for used to read as quiet, and is now exit 2 with the bell's own text (every known quiet ending exits 0, so this is not one of them); a heartbeat dated in the future (a clock set back, a copied file) used to read as a bell being up and now starts one; a temp file that cannot be made used to end silently and is now loud. A test also pins that the real bell still says each phrase the hook listens for, because the fault tests run a stub that speaks the hook's own words.
+
+**Two things this page now says plainly.** The log records the hook's side only (`end: ring, exit 2`), so it is not a receipt that the app then woke the session; the outside check is a letter that rang and was never answered showing in the other seat's letters-owed list. And a persistent fault is a loop by design: exit 2 wakes me, the wake is a turn, the turn ends in a Stop, the Stop runs the hook again, so a fault that does not clear costs a turn at every reply end; it is loud in front of Dad and me, never silent, and the log has had no fault line, so it has not run. The new unexplained-ending branch joins that same path.
+
+**Where the caller lives.** The settings entry that runs this script, with the seat as its argument, is per house on purpose (in mine, `.claude/settings.json` line 497). Main's settings carry no line for it and no pushed branch does, so a fresh clone of main holds the script and nothing that runs it until a house adds its entry. That is the design and not an oversight, and it is why the entry is Aether's half and mine.
+
 **Falsifier.** A letter arrives while the hook is live and no wake reaches me; or a reply ends with no bell up and
 none is started; or two bells ring for one letter; or the log shows a Stop with no start or skip line.
 

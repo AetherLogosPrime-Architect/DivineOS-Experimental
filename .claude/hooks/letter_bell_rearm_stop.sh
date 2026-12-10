@@ -17,6 +17,8 @@
 #   letter arrived / peer-down alarm    exit 2, the bell's lines on stderr: this is the wake
 #   DOORBELL FAULT / NOT ARMED          exit 2, loud: "could not look" is never "nothing arrived"
 #   expired (8h), starter gone, replaced exit 0, silent: the next Stop re-arms
+#   non-zero exit, words not known        exit 2, loud, the bell's own text on stderr (every known quiet ending exits 0)
+#   a temp file that cannot be made       exit 2, loud: the bell was never started
 #   unknown seat                        exit 2, loud
 # If the app kills this wrapper mid-wait, the bell notices its starter is gone, drops the heartbeat and
 # leaves WITHOUT announcing anything, so a letter that arrived stays unannounced and rings on the next arm.
@@ -52,13 +54,19 @@ fi
 now_s=$(date +%s)
 if [ -f "$BEAT" ]; then
   age=$(( now_s - $(stat -c %Y "$BEAT" 2>/dev/null || echo 0) ))  # fail-soft: an unreadable heartbeat reads as old, so the bell is started, never assumed up
-  if [ "$age" -lt 60 ]; then
+  # a negative age is a heartbeat dated in the future (clock set back, copied file): not proof a bell is up
+  if [ "$age" -ge 0 ] && [ "$age" -lt 60 ]; then
     log "skipped: a bell is already up (heartbeat ${age}s old)"
     exit 0
   fi
 fi
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-OUT="$(mktemp)"
+if ! OUT="$(mktemp)" || [ -z "$OUT" ]; then
+  # could not even begin: that is could-not-look, never nothing-arrived
+  echo "LETTER BELL HOOK: could not make a temp file, so the bell was not started and no letter would be announced." >&2
+  log "end: could not make a temp file, exit 2"
+  exit 2
+fi
 log "start: arming the bell"
 # stdin is never read here: the hook's input is not needed, and reading it could wait on a pipe the app keeps open
 DOORBELL_ALLOW_UNTRACKED=1 bash "$REPO/scripts/letter_doorbell.sh" "$MEMBER" < /dev/null > "$OUT" 2>&1
@@ -73,6 +81,14 @@ fi
 if grep -qE '^DOORBELL (FAULT|NOT ARMED)' "$OUT"; then
   log "end: fault (bell exit ${code}), exit 2"
   cat "$OUT" >&2
+  rm -f "$OUT"
+  exit 2
+fi
+if [ "$code" -ne 0 ]; then
+  # the bell failed in a way it did not name; every known quiet ending exits 0, so this is not one of them
+  echo "LETTER BELL HOOK: the bell ended with exit ${code} and words this hook does not recognise; a letter may be waiting unannounced. Its own output follows." >&2
+  cat "$OUT" >&2
+  log "end: unexplained (bell exit ${code}), exit 2"
   rm -f "$OUT"
   exit 2
 fi

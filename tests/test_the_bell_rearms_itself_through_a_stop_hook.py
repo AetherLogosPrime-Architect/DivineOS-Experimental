@@ -17,6 +17,7 @@ entry, tested live), and what the wake looks like when a letter arrives while a 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -242,3 +243,73 @@ def test_the_peer_alarm_pattern_catches_a_line_that_opens_with_the_seat_and_noth
     else:
         assert done.returncode == 0 and done.stderr == ""
         assert "end: quiet" in log
+
+
+# --- Added by the 2026-12-10 walk (walk-bd588ee3cd54): the endings the hook had no name for ---
+
+
+def test_a_bell_that_ends_in_a_way_the_hook_has_no_name_for_is_loud_never_quiet(tmp_path):
+    """Popper's hard test. Could-not-look must never read as nothing-arrived: a non-zero exit with words the
+    hook does not know is not one of the quiet endings (expired, starter gone, replaced all exit 0)."""
+    done, log = _run_stubbed(tmp_path, "Traceback: something nobody named", code=5)
+    assert done.returncode == 2, (done.stdout, done.stderr)
+    assert "exit 5" in done.stderr and "Traceback: something nobody named" in done.stderr
+    assert "end: unexplained (bell exit 5), exit 2" in log
+
+
+def test_the_known_quiet_endings_stay_quiet_after_the_unexplained_one_became_loud(tmp_path):
+    """The control: the loud branch is for non-zero exits only, so expiry (exit 0) is still silent."""
+    done, log = _run_stubbed(tmp_path, "DOORBELL EXPIRED after 8h with no letter", code=0)
+    assert done.returncode == 0 and done.stderr == ""
+    assert "end: quiet (bell exit 0" in log
+
+
+def test_a_heartbeat_dated_in_the_future_does_not_read_as_a_bell_being_up(tmp_path):
+    """Knuth's boundary, negative: a clock set back or a copied file gives a negative age, which is under
+    sixty, and the hook would stay quiet on every reply with no bell running."""
+    done, log = _run_stubbed(tmp_path, "", beat_age=-3600)
+    assert done.returncode == 0
+    assert "start: arming the bell" in log and "skipped: a bell is already up" not in log
+
+
+def test_a_temp_file_that_cannot_be_made_is_loud_not_a_silent_failure_to_start(tmp_path):
+    """The hook could not even begin: that is could-not-look, not nothing-arrived."""
+    home = _home(tmp_path / "home")
+    repo = _stubbed_repo(tmp_path)
+    done = subprocess.run(
+        [BASH, (repo / ".claude" / "hooks" / HOOK.name).as_posix(), "aria"],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env=_env(home, TMPDIR=(tmp_path / "no_such_folder").as_posix()),
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 2, (done.stdout, done.stderr)
+    assert "end: could not make a temp file, exit 2" in _log(home)
+
+
+@pytest.mark.parametrize(
+    "phrase,line_as_the_bell_says_it",
+    [
+        ("LETTER ARRIVED:", "LETTER ARRIVED:"),
+        ("BELL IS NOT LISTENING", "ARIA'S BELL IS NOT LISTENING: silent for about 12 minutes"),
+        ("DOORBELL FAULT", "DOORBELL FAULT: read failed"),
+        ("DOORBELL NOT ARMED", "DOORBELL NOT ARMED: my output is not going to a background task"),
+    ],
+)
+def test_the_real_bell_still_says_each_phrase_the_hook_listens_for(
+    phrase, line_as_the_bell_says_it
+):
+    """Wittgenstein's finding: the fault and not-armed tests run a stub that speaks the hook's own words, so a
+    reworded real bell would pass them while the hook went quiet. Two halves, both pinned here: the real bell's
+    text still carries the phrase, and one of the hook's own patterns still matches a line that opens with it."""
+    bell = (REPO / "scripts" / "letter_doorbell.sh").read_text(encoding="utf-8")
+    assert phrase in bell, (
+        f"the bell no longer says {phrase!r}; the hook would read its ending as quiet"
+    )
+    patterns = re.findall(r"grep -qE '([^']+)'", HOOK.read_text(encoding="utf-8"))
+    assert patterns, "found no grep -qE pattern in the hook to check the bell's words against"
+    assert any(re.search(p, line_as_the_bell_says_it) for p in patterns), (
+        f"none of the hook's patterns {patterns} matches {line_as_the_bell_says_it!r}"
+    )
