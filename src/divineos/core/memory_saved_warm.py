@@ -72,8 +72,15 @@ def memory_dir() -> Path:
 
 def is_memory_file(path: str | Path, directory: Path | None = None) -> bool:
     """True for a markdown file directly inside the memory folder, other than the MEMORY.md index."""
+    p = Path(path)
+    # The hook runs on every Edit, Write and MultiEdit, and finding the folder imports the whole retriever
+    # (about 0.24s). The real folder is always named "memory", so a path that is not a .md file directly inside
+    # a folder of that name can be ruled out without asking. This only ever rules out what the full check would:
+    # the folder name is compared without regard to case, because Windows paths are the same file either way.
+    if directory is None and (p.suffix != ".md" or p.parent.name.lower() != "memory"):
+        return False
     try:
-        p = Path(path).resolve()
+        p = p.resolve()
         folder = (directory or memory_dir()).resolve()
     except OSError:
         return False

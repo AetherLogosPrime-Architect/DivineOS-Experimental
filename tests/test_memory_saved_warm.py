@@ -43,6 +43,19 @@ def test_a_memory_file_write_starts_one_background_run_and_logs_it(world) -> Non
     assert [e["event"] for e in _lines(base)] == ["started"]
 
 
+def test_the_cheap_check_does_not_rule_out_a_note_for_its_folder_name_capitals(
+    monkeypatch, tmp_path
+) -> None:
+    """Knuth's boundary: Windows paths are case-insensitive, so a note written as ...\\Memory\\x.md is the same
+    file the old check accepted after resolving. The cheap check may only rule out what the old check would."""
+    asked: list[int] = []
+    real = tmp_path / "memory"
+    real.mkdir()
+    monkeypatch.setattr(msw, "memory_dir", lambda: (asked.append(1), real)[1])
+    msw.is_memory_file(tmp_path / "Memory" / "a-note.md")
+    assert asked == [1]
+
+
 def test_any_other_file_starts_nothing_and_says_nothing(world, tmp_path) -> None:
     memory, base = world
     other = tmp_path / "notes.md"
@@ -62,6 +75,34 @@ def test_any_other_file_starts_nothing_and_says_nothing(world, tmp_path) -> None
         == "not-a-memory-file"
     )
     assert calls == [] and _lines(base) == []
+
+
+def test_a_path_that_cannot_be_a_memory_note_is_ruled_out_before_the_folder_lookup(
+    monkeypatch,
+) -> None:
+    """The hook runs on every Edit, Write and MultiEdit, and finding the memory folder imports the whole
+    retriever (about 0.24s measured). A path that cannot be a note must not pay that."""
+
+    def boom():
+        raise AssertionError("the folder lookup ran for a path that could not be a memory note")
+
+    monkeypatch.setattr(msw, "memory_dir", boom)
+    for path in ("C:/x/src/module.py", "C:/x/memory/notes.txt", "C:/x/docs/readme.md"):
+        assert msw.is_memory_file(path) is False, path
+
+
+def test_a_markdown_file_in_a_folder_named_memory_still_asks_the_real_folder(
+    monkeypatch, tmp_path
+) -> None:
+    """The control: the cheap check only rules paths OUT, it never rules a real note out."""
+    asked: list[int] = []
+    real = tmp_path / "memory"
+    real.mkdir()
+    note = real / "a-note.md"
+    note.write_text("x")
+    monkeypatch.setattr(msw, "memory_dir", lambda: (asked.append(1), real)[1])
+    assert msw.is_memory_file(note) is True
+    assert asked == [1]
 
 
 def test_a_save_during_a_run_is_queued_not_started_twice(world) -> None:
