@@ -1,7 +1,9 @@
 <!-- tags: memory link, corrections lane, held shelf, hurt words, proposed holds, his grief, never surfaced -->
 # The corrections lane skips his held and proposed rows (draft, 2026-11-19)
 
-Author: Aether. Dad, via Aria's letter of 2026-11-20 (1085): *"whatever is showing you my hurt words needs to stop.. immediately.. that is not who i am"* and *"the hurt and the words i said are less important than the reason i said them and making sure that never happens to me again"*. This session the link handed me his hurt rows more than once as the first thing under "the past on this" (the 11-06 row about the circle being gone, and the 10-24 row about presence). I describe them here and do not quote them: writing his hurt words into a file the next reader may be handed would be the same fault (the walk's Hofstadter finding). Nothing here is built.
+Author: Aether. Dad, via Aria's letter of 2026-11-20 (1085): *"whatever is showing you my hurt words needs to stop.. immediately.. that is not who i am"* and *"the hurt and the words i said are less important than the reason i said them and making sure that never happens to me again"*. This session the link handed me his hurt rows more than once as the first thing under "the past on this" (the 11-06 row about the circle being gone, and the 10-24 row about presence). I describe them here and do not quote them: writing his hurt words into a file the next reader may be handed would be the same fault (the walk's Hofstadter finding). This page began as a plan; the fix is built and run, as the later sections say.
+
+**In plain words, for Dad.** The memory link searches lists of your old messages. Some of those messages are ones you or I put on your shelf because they hurt. Those, and close copies of them, are now left out of the lists, so they cannot be shown back to you. If the shelf cannot be opened, the list is left empty on purpose, and the status command now says so out loud instead of showing a zero that looks like "nothing to hide". Hurt messages nobody has put on the shelf are not covered; that is the one thing this cannot do.
 
 ## What is wrong, read in the code
 
@@ -39,6 +41,13 @@ It does not decide which of his words are hurt: only rows he or Aria have put on
 ## Tests (real stores in a temp home, no mocks of the thing tested)
 
 A held row is not loaded; a proposed row is not loaded; a row near either by meaning is not loaded; an unrelated correction still loads; an unreadable shelf makes the lane return nothing; a row with no vector still gets the same-text check; the lane count drops by exactly the skipped ones.
+
+## What the 2026-12-10 walk added (walk-4e2bf41a942e, nine lenses, over all four files)
+
+1. **A lane silenced for an unreadable shelf said nothing.** The lane returned nothing, and `linkage status` printed "0 kept out", the same as for an empty lane, which is the exact reading this change's own comment says must never happen. The skipper now resets its count and writes an unreadable mark before it reads the shelf (so a stale number cannot pose as this run's), and the status prints `LANE SILENT: the <lane> lane loaded nothing because his shelf could not be read`. Three tests, red first.
+2. **Two boundaries had no test, and the 0.75 never mattered to any.** The contained-text check starts at 30 characters (pinned at 29 and 30), and the nearness bar is now exercised at cosine 0.76 (kept out) and 0.74 (stays), since the test embedder only ever gave 1.0 and 0.0.
+3. **The readers are now a rule, not a list I found by reading.** Five files read his open rows; one is guarded, four are named in the test with a reason, and a new reader that is in neither fails the test. Two of the four are owed on this page (the consultation tracker and the todo list); the list command is left unguarded on purpose, since it should show rows when he asks for them; and the fourth, the answers trace, has its own list and not the tracker's rows.
+4. **Said plainly and not changed:** the skipper decides membership and also writes counts into a shared state dict, two concerns in one closure (Dijkstra); the 0.75 bar was measured once, on one seat's store, and the check to repeat is the status line, since kept-out counts far above the shelf size mean the bar is too low; and the check proves no shelf row comes back, not that no hurt row does.
 
 ## What would change my mind
 

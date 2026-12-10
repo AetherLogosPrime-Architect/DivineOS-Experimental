@@ -644,9 +644,16 @@ def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
     an empty one. Raises if the shelf cannot be read: an unreadable shelf is not a clear shelf, and the
     caller keeps this lane silent (walk-d671f1fa7278).
     """
-    held = _held_grief()
-    floor = _SHELF_NEAR_FLOOR
+    # Reset BEFORE the shelf is read, so a lane that could not read it neither keeps last time's count nor reads
+    # as an empty lane: the mark says the lane is silent for that reason (walk-4e2bf41a942e, Hoare and Norman).
     _LANE_STATE[f"{lane}_skipped_for_shelf"] = 0
+    _LANE_STATE[f"{lane}_shelf_unreadable"] = 0
+    try:
+        held = _held_grief()
+    except Exception:
+        _LANE_STATE[f"{lane}_shelf_unreadable"] = 1
+        raise
+    floor = _SHELF_NEAR_FLOOR
 
     def same_as(held_text: str, text: str) -> bool:
         shorter = min(len(held_text), len(text))

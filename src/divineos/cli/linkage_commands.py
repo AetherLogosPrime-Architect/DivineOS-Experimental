@@ -68,6 +68,13 @@ def register(cli: click.Group) -> None:
             f"{state.get('corrections_skipped_for_shelf', 0)}, worklist lane "
             f"{state.get('worklist_skipped_for_shelf', 0)}"
         )
+        # A lane that loaded nothing because his shelf could not be read is not an empty lane, and shows
+        # "0 kept out" above; this line is what tells the two apart.
+        for lane in ("corrections", "worklist"):
+            if state.get(f"{lane}_shelf_unreadable"):
+                click.echo(
+                    f"LANE SILENT: the {lane} lane loaded nothing because his shelf could not be read"
+                )
         # The second line's pain signal: nonzero means somebody tried to mark something that reads
         # as loss. Never the words, only the count (walk-5fa33c17ed13).
         click.echo(
