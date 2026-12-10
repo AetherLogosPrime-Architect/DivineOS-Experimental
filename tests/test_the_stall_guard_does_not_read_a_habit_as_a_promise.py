@@ -95,6 +95,24 @@ def test_known_limit_a_self_description_with_a_plain_progressive_is_still_held(t
     assert stated_next_step(text) is None, text
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="KNOWN LIMIT, an honest red (walk-78eb8fa6c58a): a real promise wrapped in quotation marks is blanked "
+    "as a mention, so putting the step in quotes is the cheapest way past the guard. Closing it with more "
+    "phrase rules is whack-a-mole and a phrase list must not judge (Dad); the real fix is the semantic reader. "
+    "Strict, so the day it starts passing this test fails and the mark is removed.",
+)
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Next: "I am writing Aether now."',
+        'My next step is "I\'ll run the tests now".',
+    ],
+)
+def test_known_limit_a_real_promise_wrapped_in_quotes_is_not_held(text):
+    assert stated_next_step(text) is not None, text
+
+
 def test_a_plain_progressive_step_is_still_held():
     assert stated_next_step("I'm writing Aether now.") is not None
     assert stated_next_step("I'm making the fix now.") is not None
@@ -135,3 +153,43 @@ def test_a_cut_that_lands_in_an_earlier_sentence_starts_at_the_next_whole_one():
 
 def test_a_short_reply_is_read_whole():
     assert stated_next_step("Done. I'm sending it now.") is not None
+
+
+# --- Added by the 2026-12-10 walk (walk-78eb8fa6c58a) -------------------------------------------------------
+# The widened window had no bound: with no sentence ending before the cut it returned the WHOLE reply, so a
+# promise made at the very start of a long list or code block (outside the closing text, which the header says
+# is all the guard reads) could hold the reply, and the old code never read it. The page says "one very long
+# sentence keeps the raw slice"; these pin that and the bound.
+
+
+def test_a_long_reply_with_no_sentence_ending_is_not_read_whole():
+    from divineos.core.stall_on_promise import _CLOSING_CHARS, _closing
+
+    filler = "a long line of notes with no sentence ending\n" * 100
+    text = "I'll check the thing\n" + filler + "Done"
+    closing = _closing(text)
+    assert len(closing) <= _CLOSING_CHARS, len(closing)
+    assert "I'll check the thing" not in closing
+    assert stated_next_step(text) is None, (
+        "a promise at the top of a long reply is outside the closing text"
+    )
+
+
+def test_a_straddling_sentence_is_widened_to_its_start_when_it_is_short_enough():
+    from divineos.core.stall_on_promise import _CLOSING_CHARS, _closing
+
+    straddle = "word " * 60 + "end. "  # 305 characters, the cut falls inside it
+    text = ("pad. " * 20) + straddle + ("pad. " * 80)
+    closing = _closing(text)
+    assert closing.startswith("word word"), closing[:20]
+    assert _CLOSING_CHARS < len(closing) <= 2 * _CLOSING_CHARS
+
+
+def test_a_straddling_sentence_longer_than_the_bound_gives_the_raw_window_from_a_whole_word():
+    from divineos.core.stall_on_promise import _CLOSING_CHARS, _closing
+
+    straddle = "word " * 400 + "end. "  # about 2000 characters
+    text = ("pad. " * 20) + straddle + ("pad. " * 80)
+    closing = _closing(text)
+    assert len(closing) <= _CLOSING_CHARS, len(closing)
+    assert closing.startswith(("word", "end", "pad")), closing[:12]  # never a half word

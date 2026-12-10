@@ -182,7 +182,13 @@ def _closing(text: str) -> str:
     The window is the last ``_CLOSING_CHARS`` characters, widened back to the start of the sentence the cut
     falls in. A raw slice began in the middle of a word ("it's" became "s like"), so the first "sentence" was a
     fragment: its quote was broken and it lost the opening words an exemption needs (2026-12-07, found on a
-    real transcript). Only the one straddling sentence is added; earlier ones stay out."""
+    real transcript). Only the one straddling sentence is added; earlier ones stay out.
+
+    The widening is bounded (walk-78eb8fa6c58a): it may add at most one more window. Past that, or when no
+    sentence ends before the cut at all (a long list, a code block), the raw window is used, starting at the
+    next whole word, because reading further back would hand the guard text from outside the closing and hold
+    a reply for a promise made at its top, which the first version of this widening did on a 4,500-character
+    reply."""
     text = text.strip()
     cut = len(text) - _CLOSING_CHARS
     if cut <= 0:
@@ -190,7 +196,11 @@ def _closing(text: str) -> str:
     start = 0
     for boundary in re.finditer(r"[.!?]\s+", text[: cut + 1]):
         start = boundary.end()
-    return text[start:]
+    if len(text) - start <= 2 * _CLOSING_CHARS:
+        return text[start:]
+    window = text[cut:]
+    gap = re.search(r"\s", window)
+    return window[gap.end() :] if gap else window
 
 
 def stated_next_step(text: str) -> tuple[str, str] | None:
