@@ -1,6 +1,8 @@
 # A review by date is a retired rule, and the register must say so (draft, 2026-11-09, Aether)
 
-Status: DRAFT. Walk closed (walk-7b312a56a86c, eight lenses, written in the chat first). Sits on top of Aria's branch aria/review-by-use-not-date-in-the-teaching-pages, which fixes the pages first.
+Status: DRAFT. Walk closed (walk-7b312a56a86c, eight lenses, written in the chat first). Sits on main, after #865. It was stacked on Aria's branch aria/review-by-use-not-date-in-the-teaching-pages, which fixed the pages first; that branch has landed (as #865), so this request's base is main and it merges alone (corrected 2026-12-09 from Aria's cold read, which found the stale "stacked" claim).
+
+Checked for this request: the three patterns match zero lines in the surfaces the checker scans, run with a control that finds the checker's own header, so the register does not fail the day it merges. Owed and not claimed: a test that runs the checker's scan over a file holding the old wording and checks it is reported, and that `RETIRED-RULE-OK` silences it; the checker has its own tests and I have not checked they cover this.
 
 ## What Dad said
 
