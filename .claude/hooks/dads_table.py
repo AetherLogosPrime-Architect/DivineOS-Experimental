@@ -346,6 +346,23 @@ def main() -> int:
         print(f"[clock] could not read the time: {exc}", file=sys.stderr)
     sys.stdout.flush()
 
+    # The standing line (Aether's, carried to this seat by walk-7f8157ddf1d7): how many of his kept messages I have
+    # not sorted. It refuses nothing and makes him type nothing; a store it cannot read says so in words, and a
+    # line that has nothing new to say prints nothing. Its own guard: it must never cost him his words
+    # (core/unsorted_line.py, walk-4dd44669a291).
+    try:
+        sys.path.insert(0, str(ROOT / "src"))
+        from divineos.core.sibling_audit_rounds import this_seat
+        from divineos.core.unsorted_line import table_line as unsorted_table_line
+
+        unsorted = unsorted_table_line(this_seat() or "unknown-seat")
+        if unsorted:
+            print(f"[his kept messages] {unsorted}")
+            print()
+    except Exception as exc:  # noqa: BLE001 -- losing this line must never cost him his words
+        print(f"[his kept messages] could not look: {exc}", file=sys.stderr)
+    sys.stdout.flush()
+
     try:
         return _the_rest(payload)
     except Exception as exc:
