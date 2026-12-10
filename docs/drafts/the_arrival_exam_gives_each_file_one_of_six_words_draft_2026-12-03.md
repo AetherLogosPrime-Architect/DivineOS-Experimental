@@ -1,5 +1,7 @@
 # The arrival exam gives each file one of six words (draft, 2026-12-03, Aether)
 
+**Author:** Aether
+
 **Status:** the exam is built and live-run by hand; this note is the design record the board looked for and did not find. Pull request #874, draft, stacked on Aria's `the-arrival-exam-for-files` (her two commits are underneath, mine are the top two).
 
 ## The question the exam asks
@@ -32,6 +34,8 @@ INDEXED, NOT SHOWN   .../dreams/aether/100_the_bed_that_was_made_before_i_lay_do
 INDEXED, NOT SHOWN   .../dreams/aether/06_the_hand_that_had_been_holding.md held by ['writing']
 5 cases, 5 not arrived, 0 cross-arrivals
 ```
+
+**Which tree these numbers come from (Aria's re-read, 2026-12-10).** They are from a tree that carries the unmerged writing lane (#876/#878): on a clean main plus this request alone, the same command gives NOT INDEXED for all five, because main has no lane that reads the dream folders (`memory_linkage_retriever.py` names `writing` 0 times on main). The flip from NOT INDEXED to INDEXED is what #878 does, which makes this exam a before-and-after for that job. One theoretical edge, found by Aria and not live on today's names (0 pairs in 822 real names across four folders): a name that is a hyphen-prefix of another, such as `a-b` inside `a-b-c`, still matches, because a hyphen is not in the glued-to class.
 
 The same five words as on 2026-12-03 (3 not shown, 2 cut, 0 arrived), from the same command. The earlier page described the result and did not show it; this is the printed output, so a reader can check it without rerunning (Dillahunty's point in the walk). It is one seat and one phraser, as before.
 
