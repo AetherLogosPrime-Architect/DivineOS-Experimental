@@ -316,6 +316,7 @@ _NAMED_UNGUARDED_READERS = {
     ),
     "src/divineos/cli/audit_commands.py": "`divineos audit list`, asked for by him or me; no hook runs it",
     "src/divineos/core/moment_links.py": "reads the held and proposed rows only to filter; prints nothing",
+    "src/divineos/cli/linkage_commands.py": "`linkage status` counts the shelf's rows and prints their number, never a row's text",
     # The survival panel (#866, merged 2026-12-10) reads his open list for ids and counts only and never shows
     # a row's text: `open_ids` and `proposed_open` in the integration clause. Read before it was named here.
     # The corrections panel in the same file prints a snippet of the corrections NOTEBOOK, a different store;
@@ -338,6 +339,12 @@ def test_no_unnamed_reader_of_his_open_rows_exists():
         and names.search(p.read_text(encoding="utf-8", errors="replace"))
     }
     assert readers, "the scan found no readers at all, so the scan is broken and not the tree"
+    # A name is a claim that a file reads his rows and has a reason; when the file stops reading them the claim
+    # rots in silence (Godel, walk-910cd69d7b33). A stale name fails here so the list can only shrink honestly.
+    stale = set(_NAMED_UNGUARDED_READERS) - readers
+    assert not stale, (
+        f"named as readers of his open rows, but the scan no longer finds them reading: {sorted(stale)}"
+    )
     unnamed = readers - _GUARDED_READERS - set(_NAMED_UNGUARDED_READERS)
     assert not unnamed, (
         f"new reader(s) of his open rows that neither use the shelf check nor are named here: "

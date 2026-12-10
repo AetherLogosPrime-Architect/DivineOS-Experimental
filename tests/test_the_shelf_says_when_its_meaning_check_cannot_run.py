@@ -123,6 +123,51 @@ def test_the_block_says_when_the_shelf_could_not_be_read_so_the_lane_loaded_noth
     assert "worklist" in text and "shelf could not be read" in text
 
 
+def test_the_block_names_the_remedy_when_shelf_rows_have_no_stored_vector(monkeypatch):
+    # An alarm with nothing to do about it becomes noise I stop reading (Watts, walk-910cd69d7b33).
+    text = _compose(monkeypatch, {KEY: 3, "held_unvectored": 2})
+    assert "divineos linkage warm" in text
+
+
+def test_the_block_does_not_invent_a_remedy_when_every_shelf_row_has_its_vector(monkeypatch):
+    text = _compose(monkeypatch, {KEY: 3, "held_unvectored": 0})
+    assert "meaning check could not run" in text and "linkage warm" not in text
+
+
+def test_linkage_status_shows_the_shelf_it_read_and_how_many_notebook_rows_it_kept_off(
+    monkeypatch, tmp_path
+):
+    # Schneier and Pearl, walk-910cd69d7b33: a lane that read an EMPTY twin store would print "0 kept out" and
+    # look careful. The size and the place of the shelf are printed so 0 where 11 are expected is visible.
+    import json
+
+    from divineos.core import andrew_correction_tracker as act
+    from divineos.core import corrections as corr
+
+    monkeypatch.setattr(act, "divineos_home", lambda: tmp_path)
+    transcript = tmp_path / "s.jsonl"
+    row = act.file_correction("an invented hurt row about waiting all night for no one")
+    transcript.write_text(
+        json.dumps({"type": "user", "message": {"role": "user", "content": f"hold {row}"}}) + "\n",
+        encoding="utf-8",
+    )
+    assert act.propose_hold(row, "a hurt night, not a task") and act.confirm_hold(row, [transcript])
+    notebook = [
+        {"text": "an invented hurt row about waiting all night for no one", "timestamp": 1.0},
+        {"text": "an ordinary invented line about the table page", "timestamp": 2.0},
+    ]
+    monkeypatch.setattr(
+        corr,
+        "corrections_with_status",
+        lambda: [{**c, "status": "OPEN", "age_days": 1} for c in notebook],
+    )
+    monkeypatch.setattr(mlr, "_ensure_cache", lambda: None)
+    out = CliRunner().invoke(cli, ["linkage", "status"]).output
+    assert "his shelf: 1 held, 0 proposed" in out
+    assert str(tmp_path) in out
+    assert "notebook rows kept off for it: 1 of 2 open" in out
+
+
 def test_the_block_stays_quiet_when_nothing_is_wrong(monkeypatch):
     text = _compose(monkeypatch, {KEY: 0, "worklist_meaning_check_could_not_run": 0})
     assert "meaning check" not in text and "shelf could not be read" not in text

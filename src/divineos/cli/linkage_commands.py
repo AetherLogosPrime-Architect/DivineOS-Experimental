@@ -88,6 +88,22 @@ def register(cli: click.Group) -> None:
                 click.echo(
                     f"LANE SILENT: the {lane} lane loaded nothing because his shelf could not be read"
                 )
+        # The shelf itself, by size and place, and how many of the corrections notebook's rows it keeps off the
+        # printers (walk-910cd69d7b33, Schneier and Pearl). A lane that read an EMPTY twin store would print
+        # "0 kept out" and look careful; 0 where 11 are expected shows here. A failure to read says so.
+        try:
+            from divineos.core import andrew_correction_tracker as tracker
+            from divineos.core.corrections import open_corrections, open_corrections_for_display
+
+            opens = len(open_corrections())
+            shown = len(open_corrections_for_display())
+            click.echo(
+                f"his shelf: {len(tracker.list_held())} held, {len(tracker.list_proposed_holds())} "
+                f"proposed, read from {tracker._db_path()}; notebook rows kept off for it: "
+                f"{opens - shown} of {opens} open"
+            )
+        except Exception as exc:  # noqa: BLE001 - a status line that cannot be read says so, never blank
+            click.echo(f"his shelf could not be read for this line: {type(exc).__name__}")
         # Rows kept in on their words alone because the meaning check could not run for them (no embedding,
         # or a shelf row with no stored vector). Said here and in the block I see every prompt.
         for lane in ("corrections", "worklist"):

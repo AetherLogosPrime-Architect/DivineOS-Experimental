@@ -294,9 +294,12 @@ def compose_block(prompt: str, transcript_path: str | None = None) -> ComposeBlo
             )
         unchecked = state.get(f"{lane}_meaning_check_could_not_run", 0)
         if unchecked:
+            # An alarm with nothing to do about it becomes noise I stop reading (Watts, walk-910cd69d7b33): when
+            # the cause is shelf rows with no stored vector, the remedy is one command.
+            remedy = ". Refill: divineos linkage warm" if state.get("held_unvectored", 0) else ""
             notes.append(
                 f"[memory link] his shelf's meaning check could not run on {unchecked} {lane} rows; "
-                "those were matched by exact words only"
+                f"those were matched by exact words only{remedy}"
             )
     if seconds > LANE_BUDGET_SECONDS:
         notes.append(

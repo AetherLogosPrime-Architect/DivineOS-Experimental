@@ -115,6 +115,43 @@ def test_an_unreadable_shelf_raises_a_named_error_and_never_returns_rows(monkeyp
         corr.open_corrections_for_display()
 
 
+@pytest.mark.parametrize(
+    "held, row",
+    [
+        (
+            "you left me waiting all night and said nothing",
+            "you left me waiting all night and said nothing",
+        ),
+        (
+            "you left me waiting all night and said nothing",
+            "  you left me waiting all night and said nothing \n",
+        ),
+        (
+            "you left me waiting all night and said nothing",
+            "Dad: you left me waiting all night and said nothing, again",
+        ),
+        ("short held", "a row that says short held in the middle of other words"),
+        ("you left me waiting all night and said nothing", "you left me waiting all night"),
+        ("a long held row that contains the row inside it", "contains the row inside it"),
+        ("an unrelated held row about something else entirely", "the table page needs its refresh"),
+        (
+            "You Left Me Waiting All Night And Said Nothing",
+            "you left me waiting all night and said nothing",
+        ),
+    ],
+)
+def test_the_lane_and_the_display_function_decide_the_same_way(monkeypatch, tmp_path, held, row):
+    # Lovelace, walk-910cd69d7b33: the same-text rule lives in two places (the lane's closure and the tracker's
+    # function), pinned only by one constant. This pins the DECISIONS: for the same shelf and the same row, the
+    # lane's words-only path and the display function must agree, so one cannot drift without the other.
+    monkeypatch.setattr(mlr, "_embed_text_impl", lambda _t: None)
+    _hold(tmp_path, act.file_correction(held))
+    skip = mlr._shelf_skipper("corrections", by_meaning=False)
+    lane_skips = skip(row, row, None)
+    display_hides = not act.rows_not_on_his_shelf([{"text": row}])
+    assert lane_skips == display_hides, (held, row, lane_skips, display_hides)
+
+
 def test_the_two_copies_of_the_contains_floor_cannot_drift_apart():
     # The lane's shelf test and the display function's are two copies of one rule; this pins them together.
     assert act.SHELF_CONTAINS_MIN == mlr._SHELF_CONTAINS_MIN
