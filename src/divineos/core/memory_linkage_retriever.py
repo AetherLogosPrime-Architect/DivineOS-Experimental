@@ -664,7 +664,7 @@ def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
     _clear_shelf_marks(lane)
     try:
         held = _held_grief()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure to read the shelf marks the lane silent, then re-raises
         _LANE_STATE[f"{lane}_shelf_unreadable"] = 1
         raise
     floor = _SHELF_NEAR_FLOOR
