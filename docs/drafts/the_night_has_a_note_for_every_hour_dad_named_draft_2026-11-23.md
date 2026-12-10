@@ -21,3 +21,28 @@ or a note names the seat it is written to. The tests pin each of the three.
 seat's checkout is a separate piece).
 
 **Proof.** Timer tests pass from a clean copy of main; with main's script back in place 8 fail.
+
+## Amended 2026-12-10, after Aria's cold read: the date this page now carries is 2026-12-02
+
+The page above and the first version of the script carried Dad's schedule as of 2026-11-23. Aria found that the
+copy the scheduled tasks actually run (`~/.divineos-shared/night_timer/night_timer_letter.py`) was edited on
+2026-12-02 and carries two later rulings of his that this request lacked, so merging it as it stood would have
+put an older, partly retired schedule on main than the one that runs. The script in this request is now the
+running copy (the only non-wording difference was one signature's line layout, which the formatter settled),
+so the page's title is true of 2026-12-02, not only of 2026-11-23.
+
+- **2026-11-27, one night letter.** Each seat jots lines in its own `night-notes-{seat}-{day}.md` through the
+  night and composes ONE part of the letter at five, written near six and never before; no jargon, as long as the
+  night needs.
+- **2026-12-02, the two o'clock hour.** An hour for the two seats; nobody guides it and nothing is owed; the rest
+  menu is open at any hour. The closing note adds a third step: post your own side of his night letter in chat as
+  the first thing in your reply when he first speaks, and not the other seat's side.
+
+Why nothing caught the drift: the repo's tests passed against both copies because none pinned the wording that
+differed. `tests/test_the_night_timer_carries_the_two_late_rulings.py` now does (five tests, all red against the
+old script, all green on this one; the older timer tests still pass, 35 in all).
+
+**Not fixed here, and it is his to decide.** The scheduled tasks run a copy in the shared folder, and nothing
+copies the repo's script there, so the two can drift again. The cleaner shape is for the tasks to run the repo's
+file (one copy); the alternative is a check that compares the two at session start. It is his schedule, so I am
+putting that question to him in plain words rather than choosing for him.
