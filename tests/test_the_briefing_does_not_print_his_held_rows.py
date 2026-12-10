@@ -201,6 +201,59 @@ def test_the_after_compaction_list_says_so_when_the_shelf_cannot_be_read(monkeyp
     assert HURT[:40] not in out and ORDINARY[:40] not in out and "shelf could not be read" in out
 
 
+# ---- the two hooks that read the notebook FILE directly --------------------------------------------------------
+# safe-opposite-edit-check.sh and post-correction-integration-prime.sh each carried their own copy of the file
+# read and printed the newest correction said in the last 15 minutes (180 and 200 characters). They share one
+# function now; the python scan above cannot see .sh files, so a second scan covers them.
+
+
+def _recent(monkeypatch, *rows: tuple[str, float]):
+    import time
+
+    now = time.time()
+    monkeypatch.setattr(
+        corr, "load_corrections", lambda: [{"text": t, "timestamp": now - age} for t, age in rows]
+    )
+
+
+def test_the_newest_recent_correction_comes_back_with_its_whole_text(monkeypatch):
+    _recent(monkeypatch, (ORDINARY, 600.0), (STALE_ORDINARY, 60.0))
+    ts, text = corr.newest_recent_correction_off_his_shelf(900)
+    assert text == STALE_ORDINARY
+
+
+def test_nothing_older_than_the_window_comes_back(monkeypatch):
+    _recent(monkeypatch, (ORDINARY, 5000.0))
+    assert corr.newest_recent_correction_off_his_shelf(900) is None
+
+
+def test_a_newest_correction_on_the_shelf_is_silence_not_the_one_before_it(monkeypatch, tmp_path):
+    # Showing an older correction as "the one being responded to" would point me at the wrong thing.
+    _hold(tmp_path, act.file_correction(HURT))
+    _recent(monkeypatch, (ORDINARY, 600.0), (HURT, 60.0))
+    assert corr.newest_recent_correction_off_his_shelf(900) is None
+
+
+def test_an_unreadable_shelf_raises_for_the_hooks_to_stay_silent_on(monkeypatch):
+    _shelf_cannot_be_read(monkeypatch)
+    _recent(monkeypatch, (ORDINARY, 60.0))
+    with pytest.raises(corr.HeldShelfUnreadable):
+        corr.newest_recent_correction_off_his_shelf(900)
+
+
+def test_no_hook_reads_the_notebook_file_directly():
+    root = Path(__file__).resolve().parents[1]
+    readers = {
+        p.relative_to(root).as_posix()
+        for p in (root / ".claude" / "hooks").glob("*.sh")
+        if "corrections.jsonl" in p.read_text(encoding="utf-8", errors="replace")
+    }
+    assert not readers, (
+        f"these hooks read corrections.jsonl directly and so print his words with no shelf check: "
+        f"{sorted(readers)}. Call corrections.newest_recent_correction_off_his_shelf instead."
+    )
+
+
 # ---- a rule, not a list of the readers I remember ---------------------------------------------------------------
 
 # Files allowed to call the bare list. corrections.py defines it and builds the display list from it;

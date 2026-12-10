@@ -308,6 +308,14 @@ _NAMED_UNGUARDED_READERS = {
     "src/divineos/core/andrew_answer_trace.py": "has its own list_open (answers), not the tracker's rows",
     "src/divineos/core/consultation_tracker.py": "still open, named on the page; owed",
     "src/divineos/core/unified_todos.py": "still open, named on the page; owed",
+    # Found by Claude's round-three job 1 (2026-12-10), each read here before it was named: the first scan only
+    # matched "list_open(", and these import it under another name or call only the held and proposed readers.
+    "src/divineos/core/hud.py": (
+        "prints the two oldest open rows at 100 characters, proposed ones included; Aether's #909 filters "
+        "proposed rows' words at the store, and two of us editing hud.py would only collide"
+    ),
+    "src/divineos/cli/audit_commands.py": "`divineos audit list`, asked for by him or me; no hook runs it",
+    "src/divineos/core/moment_links.py": "reads the held and proposed rows only to filter; prints nothing",
     # The survival panel (#866, merged 2026-12-10) reads his open list for ids and counts only and never shows
     # a row's text: `open_ids` and `proposed_open` in the integration clause. Read before it was named here.
     # The corrections panel in the same file prints a snippet of the corrections NOTEBOOK, a different store;
@@ -318,11 +326,16 @@ _NAMED_UNGUARDED_READERS = {
 
 def test_no_unnamed_reader_of_his_open_rows_exists():
     root = Path(__file__).resolve().parents[1]
+    # The bare names, not "list_open(": hud.py and audit_commands.py import it under another name, and
+    # moment_links.py calls only the held and proposed readers (Claude's round-three job 1, 2026-12-10).
+    import re
+
+    names = re.compile(r"\blist_(open|held|proposed_holds)\b")
     readers = {
         p.relative_to(root).as_posix()
         for p in (root / "src" / "divineos").rglob("*.py")
         if "andrew_correction_tracker" in p.read_text(encoding="utf-8", errors="replace")
-        and "list_open(" in p.read_text(encoding="utf-8", errors="replace")
+        and names.search(p.read_text(encoding="utf-8", errors="replace"))
     }
     assert readers, "the scan found no readers at all, so the scan is broken and not the tree"
     unnamed = readers - _GUARDED_READERS - set(_NAMED_UNGUARDED_READERS)
