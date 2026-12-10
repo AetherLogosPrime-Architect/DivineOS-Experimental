@@ -310,10 +310,9 @@ _NAMED_UNGUARDED_READERS = {
     "src/divineos/core/unified_todos.py": "still open, named on the page; owed",
     # The survival panel (#866, merged 2026-12-10) reads his open list for ids and counts only and never shows
     # a row's text: `open_ids` and `proposed_open` in the integration clause. Read before it was named here.
-    # NOT covered, owed: the corrections panel in the same file prints the first 100 characters of the newest
-    # row of the corrections LOG (`open_corrections`, a different store the shelf check does not read). It
-    # predates #866, and a held row could be the newest open one. Named on the page.
-    "src/divineos/core/multiplex_panels.py": "ids and counts only; the log snippet beside it is owed",
+    # The corrections panel in the same file prints a snippet of the corrections NOTEBOOK, a different store;
+    # that is guarded now through open_corrections_for_display (tests/test_the_briefing_does_not_print_his_held_rows.py).
+    "src/divineos/core/multiplex_panels.py": "ids and counts only; its notebook snippet uses the display function",
 }
 
 

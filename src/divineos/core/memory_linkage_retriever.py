@@ -625,6 +625,7 @@ def _clear_shelf_marks(lane: str) -> None:
     _LANE_STATE[f"{lane}_skipped_for_shelf"] = 0
     _LANE_STATE[f"{lane}_shelf_unreadable"] = 0
     _LANE_STATE[f"{lane}_nearest_kept_in"] = None
+    _LANE_STATE[f"{lane}_meaning_check_could_not_run"] = 0
 
 
 _SHELF_CONTAINS_MIN = 30
@@ -640,7 +641,7 @@ _SHELF_CONTAINS_MIN = 30
 _SHELF_NEAR_FLOOR = 0.75
 
 
-def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
+def _shelf_skipper(lane: str, *, by_meaning: bool = True) -> Callable[[str, str, Any], bool]:
     """A test for one loader: is this row on his held shelf, or the same as or near one?
 
     Dad, 2026-11-19, through Aria: whatever shows me his hurt words has to stop. The moment lane already
@@ -677,6 +678,7 @@ def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
 
     def skip(raw_text: str, shown_text: str, shown_embedding: Any) -> bool:
         nearest: float | None = None
+        unchecked = False
         for held_text, held_vec in held:
             score = (
                 _cosine(shown_embedding, held_vec)
@@ -687,8 +689,16 @@ def _shelf_skipper(lane: str) -> Callable[[str, str, Any], bool]:
             if same_as(held_text, raw_text) or same_as(held_text, shown_text) or near:
                 _LANE_STATE[f"{lane}_skipped_for_shelf"] += 1
                 return True
-            if score is not None and (nearest is None or score > nearest):
+            if score is None:
+                unchecked = True
+            elif nearest is None or score > nearest:
                 nearest = score
+        # A kept row that was not compared by meaning against some shelf row (it has no embedding, or the
+        # shelf row has no stored vector) passed on its words alone. Counted once per row and said out loud
+        # (Aletheia 2026-11-30 and 2026-12-10): a lane that looks careful must not be half checking in
+        # silence. Readers built to match by words only (by_meaning=False) never owed that check.
+        if by_meaning and unchecked:
+            _LANE_STATE[f"{lane}_meaning_check_could_not_run"] += 1
         # Kept in: remember how close the closest kept row came to the bar. The margin shrinks as the shelf
         # grows (2026-12-10: 0.740 against 0.75 on Aria's store, 0.708 without the newest shelf row), and a
         # margin nobody can see is one nobody can notice closing.
@@ -709,7 +719,7 @@ def _without_his_shelf(rows: list[dict], reader: str) -> list[dict]:
     2026-11-19, right after the first ten proposals). Same-text only: these rows ARE the tracker's rows.
     Raises if the shelf cannot be read, and each caller already reports that as could-not-look or no slot.
     """
-    on_the_shelf = _shelf_skipper(reader)
+    on_the_shelf = _shelf_skipper(reader, by_meaning=False)
     return [
         r
         for r in rows

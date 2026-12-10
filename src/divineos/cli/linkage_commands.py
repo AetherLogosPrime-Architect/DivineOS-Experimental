@@ -88,6 +88,15 @@ def register(cli: click.Group) -> None:
                 click.echo(
                     f"LANE SILENT: the {lane} lane loaded nothing because his shelf could not be read"
                 )
+        # Rows kept in on their words alone because the meaning check could not run for them (no embedding,
+        # or a shelf row with no stored vector). Said here and in the block I see every prompt.
+        for lane in ("corrections", "worklist"):
+            unchecked = state.get(f"{lane}_meaning_check_could_not_run", 0)
+            if unchecked:
+                click.echo(
+                    f"MEANING CHECK COULD NOT RUN for {unchecked} rows in the {lane} lane "
+                    "(kept in on exact words only)"
+                )
         # The second line's pain signal: nonzero means somebody tried to mark something that reads
         # as loss. Never the words, only the count (walk-5fa33c17ed13).
         click.echo(
