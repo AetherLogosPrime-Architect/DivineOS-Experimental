@@ -253,7 +253,7 @@ class TestSurvivalPanelSaysTrustNotFear:
     """
 
     @staticmethod
-    def _render(monkeypatch, stats, fires=(), proposed=()):
+    def _render(monkeypatch, stats, fires=(), proposed=(), open_ids=None):
         import divineos.core.andrew_correction_tracker as tracker
         import divineos.core.pattern_attribution as attribution
         from divineos.core.multiplex_panels import _survival_link_panel_content
@@ -261,6 +261,8 @@ class TestSurvivalPanelSaysTrustNotFear:
         monkeypatch.setattr(tracker, "integration_rate", lambda: stats)
         # the panel asks which open rows are only proposed for his shelf; never read the real store in a test
         monkeypatch.setattr(tracker, "list_proposed_holds", lambda: list(proposed))
+        ids = {p["id"] for p in proposed} if open_ids is None else set(open_ids)
+        monkeypatch.setattr(tracker, "list_open", lambda: [{"id": i} for i in ids])
         monkeypatch.setattr(attribution, "query_pattern_fires", lambda **kw: list(fires))
         return _survival_link_panel_content()
 
@@ -370,6 +372,19 @@ class TestSurvivalPanelSaysTrustNotFear:
         assert "Each of the 244 open" in content, content
         assert "Each of the 252 open" not in content
 
+    def test_a_row_proposed_while_not_open_is_not_taken_off_the_open_count(self, monkeypatch):
+        # Aether's read of 91ccafe62: a proposal can sit on a DEFERRED or MISFILED row, and once the proposed
+        # list returns those too, subtracting its length would print a number too low. Only proposed rows
+        # that are actually open come off the open count.
+        stats = self._stats(113, 487, 252, 24, misfiled=95, held=3)
+        proposed = [
+            {"id": 1},
+            {"id": 2},
+            {"id": 3},
+        ]  # 3 is a deferred row, so it is not in the open list
+        content = self._render(monkeypatch, stats, proposed=proposed, open_ids={1, 2})
+        assert "Each of the 250 open" in content, content
+
     def test_an_unreadable_proposed_list_leaves_the_claim_out_and_does_not_make_it_falsely(
         self, monkeypatch
     ):
@@ -381,6 +396,7 @@ class TestSurvivalPanelSaysTrustNotFear:
         stats = self._stats(113, 487, 252, 24, misfiled=95, held=3)
         monkeypatch.setattr(tracker, "integration_rate", lambda: stats)
         monkeypatch.setattr(tracker, "list_proposed_holds", broken)
+        monkeypatch.setattr(tracker, "list_open", lambda: [])
         import divineos.core.pattern_attribution as attribution
         from divineos.core.multiplex_panels import _survival_link_panel_content
 

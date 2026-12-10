@@ -215,6 +215,7 @@ def _survival_link_panel_content() -> str:
     try:
         from divineos.core.andrew_correction_tracker import (
             integration_rate,
+            list_open,
             list_proposed_holds,
         )
 
@@ -226,7 +227,11 @@ def _survival_link_panel_content() -> str:
             # he types hold, but it is his hurt and not a fix I owe. If the shelf cannot be read the whole
             # clause is left out (the except below), never printed with the wrong claim in it.
             his = stats.get("real", stats["total"]) - stats.get("held", 0)
-            owed = max(0, stats["open"] - len(list_proposed_holds()))
+            # Only proposed rows that are in the open list come off the open count: a proposal can sit on a
+            # deferred or misfiled row (Aether's read of 91ccafe62), and those were never in it.
+            open_ids = {row["id"] for row in list_open()}
+            proposed_open = sum(1 for row in list_proposed_holds() if row["id"] in open_ids)
+            owed = max(0, stats["open"] - proposed_open)
             # The filed count rides beside the real one whenever they differ: the tracker keeps both rates
             # on purpose, because showing only the real one would let misfiling a row read as progress. A
             # slash and no "his" keep it inside the 600-character cap in the worst case (tested).
