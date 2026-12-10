@@ -2,7 +2,7 @@
 
 **Author:** Aether
 
-**Status:** the exam is built and live-run by hand; this note is the design record the board looked for and did not find. Pull request #874, draft, stacked on Aria's `the-arrival-exam-for-files` (her two commits are underneath, mine are the top two).
+**Status:** the exam is built and live-run by hand; this note is the design record the board looked for and did not find. Pull request #874, draft. It was stacked on Aria's `the-arrival-exam-for-files`; that landed on main as #897 (2026-12-10), so this request's base is now main and it adds only what is below. Main's copy of the exam already carries the whole-stem match (`stem_matches`, the same function this request had); this request's version of the file is a superset of it and the merge kept this one, so there is one `stem_matches`, not two.
 
 ## The question the exam asks
 
