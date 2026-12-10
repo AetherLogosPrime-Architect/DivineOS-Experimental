@@ -23,6 +23,18 @@ A marker that says "this is safe" is only as honest as the claim under it, so a 
 
 Another file with the same shape. This pins `moment_links` only. A scan that fails on `main` for a different file is a different piece of work.
 
+## What the walk changed (walk-69be7a11011c, nine lenses, scope one file per line)
+
+I ran the first version of the pin against scratch copies of the file with the constant quietly made non-constant and with SQL written in shapes the finder did not recognise, and it passed all six. So the test file was rewritten, with no source change:
+
+- **Beer, Jacobs, Lovelace**: the logic is now one function, `_problems(source)`. The real file must give none; six quiet rebindings of `_COLS` (augmented, annotated, tuple, `global` in a function, a loop variable, an import) and four SQL shapes the old finder missed (lowercase, a variable in a trailing f-piece, a new f-string with no marker, a marker with no reason) must each give some. A prose f-string that only mentions a word must give none.
+- **Dijkstra**: three concerns that were tangled (what counts as SQL, what the marker claims, what must be said beside it) are separate small functions.
+- **Dawkins**: the marker copies by paste, so the test sees a pasted marker over shapes it was not built for. The limit stays: it pins this file, not the pattern in others.
+- **Hofstadter, Dennett**: the marker's reason is the author's own report, kept as data and checked against the parsed file every run; Bandit reads its free text as test ids and warns, named and left.
+- **Breaker**: Dad's sentence, written before he has to: *you told my scanner to be quiet about the database, and then something a person typed got in.* The bandit gate test skips where bandit is not installed, and says so as a skip.
+
+13 tests pass.
+
 ## Falsifier
 
 If Bandit (MEDIUM+) still fails on `main` after this lands, or a later edit puts a variable into one of the three f-strings and the test does not fail, this was wrong and reopens.
