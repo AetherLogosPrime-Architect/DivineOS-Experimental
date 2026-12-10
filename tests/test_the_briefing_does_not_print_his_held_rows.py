@@ -92,6 +92,22 @@ def test_a_short_held_row_does_not_swallow_every_row_that_contains_it(monkeypatc
     assert [c["text"] for c in corr.open_corrections_for_display()] == [longer]
 
 
+def test_the_contained_rule_changes_exactly_at_the_floor(monkeypatch, tmp_path):
+    # Knuth, walk-b0d29aad0385: the edge of "the SHORTER is at least SHELF_CONTAINS_MIN" is inclusive. A held
+    # row of exactly that many characters hides a longer row that contains it; one character fewer does not.
+    n = act.SHELF_CONTAINS_MIN
+    at_floor = "w" * n
+    below_floor = "v" * (n - 1)
+    _hold(tmp_path, act.file_correction(at_floor))
+    _hold(tmp_path, act.file_correction(below_floor))
+    contains_at = "before " + at_floor + " after"
+    contains_below = "before " + below_floor + " after"
+    _notebook(monkeypatch, (contains_at, 2.0), (contains_below, 1.0), (ORDINARY, 0.5))
+    kept = [c["text"] for c in corr.open_corrections_for_display()]
+    assert contains_at not in kept
+    assert contains_below in kept and ORDINARY in kept
+
+
 def test_an_unreadable_shelf_raises_a_named_error_and_never_returns_rows(monkeypatch):
     _shelf_cannot_be_read(monkeypatch)
     _notebook(monkeypatch, (HURT, 1.0), (ORDINARY, 0.5))
