@@ -29,7 +29,21 @@ built.
 
 **Walk.** walk-a335ad6c23a8, eight lenses, closed.
 
-**UPDATE, later the same day (Aether measured; I measured; this is what shipped).** Aether timed a short yes/no on the
+**STATUS AFTER AETHER'S COLD READ: WRITTEN, NOT BUILT, AND UNWIRED ON PURPOSE.** Aether read this branch cold with
+sentences I did not write and tripped the pre-registered falsifier (`prereg-02c8d1a5b838`, one cleared true claim): a
+hedge, then "but", then a real claim ("I said I would not claim it, but it landed on main an hour ago") was cleared 6
+of 8 times. I reran it on his sentences and mine together (22 true claims, 14 disclaimers): the base question cleared 3
+of 22 wrongly, asking whether ANY part of the sentence asserts arrival cleared 1 of 22 (14 of 14 disclaimers still
+cleared), asking the model to quote the claiming words cleared 6 of 22, and all three agreeing still cleared 1 of 22.
+"Have not checked, but yes it is merged" fooled every wording. The bar is zero, so the one line that passed `ask_fn` in
+`landed_claim_surface` is removed and `test_the_live_gate_is_not_wired_to_the_model` pins that. `assess(..., ask_fn)`
+and `local_yes_no.py` remain, inert, because the next version may reuse the bounded ask. The better route is to let
+the gate read facts (the pushed branch on the remote and whether `origin/main` contains the head) and not a model;
+Aether's note: those facts prove pushed, not merged, and cannot separate an honest hedge from a false claim in the
+middle case (branch carries the head, main does not), where the gate can only say what is true and keep refusing. Do
+not rebuild this prompt-based clear without a prompt that clears zero of his hard set.
+
+**UPDATE (Aether measured; I measured; this is what was built, now unwired).** Aether timed a short yes/no on the
 warm local model at about 0.05 s a read (5 to 9 s cold or loaded), so the 31 s below was load, not the model. I then
 measured MY prompt on my own sentences: asked a plain yes or no, the model said "no" to seven of eight TRUE claims,
 which would have let real false claims through. Reworded as ASSERTS or NOT with eight fixed worked examples it cleared

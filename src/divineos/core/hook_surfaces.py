@@ -1988,12 +1988,14 @@ def landed_claim_surface(payload: dict) -> SurfaceOutcome | None:
         return SurfaceOutcome(name="landed_claim", state="nothing-to-say")
     try:
         from divineos.core.landed_claim import assess, render_block
-        from divineos.core.local_yes_no import ask
 
         stream = _this_turns_action_stream(payload)
-        # The model may only clear a nominated sentence, and only inside its deadline; a slow, cold or absent model
-        # leaves the gate exactly as strict as it was (prereg-02c8d1a5b838 reviews this on real use).
-        verdict = assess(text, stream, ask_fn=ask)
+        # NOT WIRED to the local model, on purpose (2026-12-11). assess() can take an ask_fn that clears a nominated
+        # sentence on a clean NOT, but Aether's hard sentences fooled it (a hedge, then "but", then a real claim:
+        # "Have not checked, but yes it is merged" cleared under every wording tried), and the pre-registered
+        # falsifier is one cleared true claim. So nothing passes ask_fn here and the gate is exactly as strict as
+        # before. tests/test_landed_claim.py pins this.
+        verdict = assess(text, stream)
         block = render_block(verdict)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(

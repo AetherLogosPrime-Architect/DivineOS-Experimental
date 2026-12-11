@@ -164,6 +164,29 @@ def test_one_cleared_sentence_does_not_clear_a_real_claim_beside_it() -> None:
     assert len(verdict.claimed) == 1 and "committed" in verdict.claimed[0]
 
 
+def test_the_live_gate_is_not_wired_to_the_model(monkeypatch) -> None:
+    """Written, not built (2026-12-11): the pre-registered falsifier fired on Aether's hard sentences.
+
+    A hedge, then "but", then a real claim was cleared under every wording tried, so nothing passes ask_fn to the
+    live gate. If someone wires it back, this fails and says why.
+    """
+    from divineos.core import hook_surfaces, landed_claim
+
+    seen: dict = {}
+
+    def fake_assess(text, stream, **kwargs):
+        seen.update(kwargs)
+        return landed_claim.Verdict(claimed=(), read_the_remote=True)
+
+    monkeypatch.setattr(landed_claim, "assess", fake_assess)
+    monkeypatch.setattr(hook_surfaces, "_last_assistant_text", lambda payload: "It landed.")
+    monkeypatch.setattr(hook_surfaces, "_this_turns_action_stream", lambda payload: "")
+    hook_surfaces.landed_claim_surface({})
+    assert "ask_fn" not in seen, (
+        "the model-clearing step is written, not built; see the draft's UPDATE"
+    )
+
+
 def test_an_unreadable_turn_is_could_not_check_and_not_a_pass() -> None:
     """The three-valued half. None means I could not look."""
     verdict = assess("Everything landed.", None)
