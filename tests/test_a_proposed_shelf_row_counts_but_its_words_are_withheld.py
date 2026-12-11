@@ -52,6 +52,31 @@ def test_the_words_come_back_only_when_a_caller_asks_for_them_by_name():
     assert asked["text"] == HARD
 
 
+def test_the_newest_slot_skips_a_withheld_row_and_never_prints_a_blank_line():
+    # Aria's cold read of #909 (2026-12-11 1:05 AM): newest_in_worklist took the newest open row by time
+    # and returned (id, ""), so state_glance printed "newest from him, correction #N: " with nothing after the
+    # colon and spent one of the three newest showings on words that are not shown. The newest row WITH words
+    # is the one worth a slot.
+    from divineos.core.memory_linkage_retriever import newest_in_worklist
+    from divineos.core.state_glance import newest_lines
+
+    task = act.file_correction(TASK)
+    hard = act.file_correction(HARD)  # filed after, so it is the newest by time
+    assert act.propose_hold(hard, WHY)
+    got = newest_in_worklist()
+    assert got is not None and got[0] == task and got[1] == TASK
+    lines, _ = newest_lines(got, [], {})
+    assert lines and lines[0].rstrip().endswith(TASK) and HARD not in lines[0]
+
+
+def test_when_every_open_row_is_withheld_there_is_no_newest_slot():
+    from divineos.core.memory_linkage_retriever import newest_in_worklist
+
+    hard = act.file_correction(HARD)
+    assert act.propose_hold(hard, WHY)
+    assert newest_in_worklist() is None
+
+
 def test_an_ordinary_open_row_still_carries_its_words():
     hard, task = _two()
     act.propose_hold(hard, WHY)
