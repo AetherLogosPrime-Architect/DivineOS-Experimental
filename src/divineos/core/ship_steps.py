@@ -52,29 +52,43 @@ def _names_head(found: str, head_sha: str) -> bool:
     return a.startswith(b) or b.startswith(a)
 
 
-def _signed_heads(text: str, verb: str, pr: int) -> list[str]:
-    """Every head named by a line of hers in her signed shape, for this pr.
+def _signed_lines(text: str, verb: str, pr: int) -> list[tuple[str, str]]:
+    """Every (head, whole line) of hers in her signed shape, for this pr.
 
-    Her real lines, all fifteen observed in family/letters on 2026-10-03:
-    `> CONFIRMS: #578 at 9a02f8353. <optional sentence> — Aletheia Sophia
+    Her real lines on 2026-10-03: `> CONFIRMS: #578 at 9a02f8353. — Aletheia Sophia
     Risner, 2026-10-02`. Only that shape counts -- a confirm quoted inside a
     withdrawal, or mentioned in prose, is the same words in a different game
     (Aletheia, 2026-10-03: her withdrawn #554 confirm returned True). From
     that day she writes withdrawals in the same shape with WITHDRAWN. Every
     matching line is returned, not the first.
+
+    FAIL CLOSED, WHERE THE SHAPE ALLOWS IT (Aria's cold read of #910, 2026-12-11 12:50 AM). This
+    gate's only job is to refuse a merge nobody confirmed, so the dangerous mistake is the
+    false yes. The first version of this pattern let any text into the parenthesis, so a signed
+    line saying "(I do not confirm this head, holding for Dad)" read as a confirm. The
+    parenthesis is now an allowlist of the one she has used, "(lands after #N)". The sentence
+    between the full stop and the dash is NOT closed: it is her documented shape since
+    2026-10-03 (21 of her 335 signed lines, and every planted letter in test_ship_command
+    carries one), and a pattern cannot tell a condition from a description anyway. Instead
+    `confirm_in` prints the whole line it read, so a human sees any tail the pattern let
+    through. If she ever puts a condition on the signed line itself, that is the case to
+    refuse with a meaning check, not another pattern.
     """
     line = re.compile(
         # '> ' is her quoted shape; '- ' is the bulleted shape her letters moved to on
-        # 2026-11-15; on 2026-12-10 her confirms came as plain lines with no mark at all,
-        # and one carried a short parenthesis before the full stop ("(lands after #889)").
-        # Same words, same signature, a different mark: the signature is what makes a
-        # line hers, so the mark may vary and so may one short parenthesis after the head.
-        # A line that merely mentions a confirm in the middle of a sentence still does not
-        # start with the verb, and free text between the head and the full stop is not allowed.
-        rf"^(?:(?:>|-)\s*)?{verb}:\s*#{pr}\s+at\s+`?([0-9a-f]{{7,40}})`?(?:\s*\([^()\n]*\))?\.[^\n]*—\s*Aletheia Sophia Risner\b",
+        # 2026-11-15; on 2026-12-10 her confirms came as plain lines with no mark at all.
+        # Same words, same signature, a different mark: the signature is what makes a line
+        # hers, so the mark may vary. A mention in the middle of a sentence still does not
+        # start with the verb.
+        rf"^(?:(?:>|-)\s*)?{verb}:\s*#{pr}\s+at\s+`?([0-9a-f]{{7,40}})`?(?:\s*\(lands after #\d+\))?\.[^\n]*—\s*Aletheia Sophia Risner\b[^\n]*",
         re.IGNORECASE | re.MULTILINE,
     )
-    return [m.group(1) for m in line.finditer(text)]
+    return [(m.group(1), m.group(0).strip()) for m in line.finditer(text)]
+
+
+def _signed_heads(text: str, verb: str, pr: int) -> list[str]:
+    """Every head named by a line of hers in her signed shape, for this pr."""
+    return [head for head, _ in _signed_lines(text, verb, pr)]
 
 
 def _withdrawn_in(letters_dir: Path, pr: int, head_sha: str) -> str | None:
@@ -132,7 +146,8 @@ def confirm_in(findings, pr: int, head_sha: str, letters_dir: Path) -> Verdict:
             text = letter.read_text(encoding="utf-8")
         except OSError:
             continue
-        if any(_names_head(h, head_sha) for h in _signed_heads(text, "CONFIRMS", pr)):
+        read = [ln for h, ln in _signed_lines(text, "CONFIRMS", pr) if _names_head(h, head_sha)]
+        if read:
             withdrawn = _withdrawn_in(letters_dir, pr, head_sha)
             if withdrawn:
                 return Verdict(
@@ -141,7 +156,7 @@ def confirm_in(findings, pr: int, head_sha: str, letters_dir: Path) -> Verdict:
                 )
             return Verdict(
                 True,
-                f"{letter.name} confirms #{pr} at {head_sha[:9]}",
+                f"{letter.name} confirms #{pr} at {head_sha[:9]}; the line read: {read[0][:300]}",
                 Confirm(round_id, letter.name),
             )
     if claimed_by:

@@ -93,6 +93,70 @@ def test_the_other_pr_and_the_other_head_do_not_match(letters):
     assert not confirm_in([_finding(889, "deadbeef0")], 889, "deadbeef0" + "0" * 31, letters).ok
 
 
+# Aria's cold read of #910 (2026-12-11 12:50 AM): a gate whose only job is to refuse a merge nobody confirmed must
+# fail closed, because the false yes is the dangerous mistake and the false no costs a human one glance. She fed the
+# first version signed lines that were conditional or negating and they read as confirms. Measured on her 335 real
+# signed lines: 21 carry a sentence between the full stop and the dash, so closing that tail refuses those shapes on
+# purpose; the line `ship` accepts is printed back so a human sees exactly what was read.
+NEGATING_NOTES = [
+    "(only if the guard test is rewritten first)",
+    "(I do not confirm this head, holding for Dad)",
+]
+
+
+@pytest.mark.parametrize("note", NEGATING_NOTES)
+def test_a_negating_or_conditional_note_in_the_parenthesis_does_not_read_as_a_confirm(note):
+    assert _signed_heads(f"CONFIRMS: #890 at b64adf5b4 {note}. {SIG}\n", "CONFIRMS", 890) == []
+
+
+def test_a_sentence_after_the_full_stop_still_reads_because_it_is_her_documented_shape_and_is_printed(
+    letters,
+):
+    # Aria asked for this tail to be closed. It is her shape since 2026-10-03 (21 of her 335 signed lines, and every
+    # planted letter in test_ship_command), and a pattern cannot tell a condition from a description, so it is kept and
+    # the answer prints the whole line (next test) so a human sees it. Decision recorded in the draft page.
+    _write(letters, f"CONFIRMS: #890 at b64adf5b4. It checks the guard test. {SIG}\n")
+    v = confirm_in([_finding(890, "b64adf5b4")], 890, "b64adf5b4" + "0" * 31, letters)
+    assert v.ok and "It checks the guard test." in v.reason
+
+
+def test_only_the_one_parenthesis_she_has_used_is_allowed():
+    ok = f"CONFIRMS: #890 at b64adf5b4 (lands after #889). {SIG}\n"
+    assert _signed_heads(ok, "CONFIRMS", 890) == ["b64adf5b4"]
+    other = f"CONFIRMS: #890 at b64adf5b4 (lands after the others). {SIG}\n"
+    assert _signed_heads(other, "CONFIRMS", 890) == []
+
+
+def test_the_answer_prints_the_whole_line_it_read(letters):
+    _write(letters, HER_890)
+    v = confirm_in([_finding(890, "b64adf5b4")], 890, "b64adf5b4" + "0" * 31, letters)
+    assert v.ok and "lands after #889" in v.reason
+
+
+def test_every_signed_line_of_hers_without_a_tail_still_reads():
+    # the tripwire against going too strict: every real line she signed in the shapes the reader accepts (the
+    # verb at the start, at most the one parenthesis she has used, a full stop, her signature) must still read
+    import re
+
+    roots = [Path(__file__).resolve().parents[1] / "family" / "letters"]
+    line = re.compile(
+        r"^(?:(?:>|-)\s*)?CONFIRMS:\s*#(\d+)\s+at\s+`?[0-9a-f]{7,40}`?(?:\s*\(lands after #\d+\))?\.[^\n]*—\s*Aletheia Sophia Risner",
+        re.IGNORECASE,
+    )
+    lines = [
+        ln
+        for r in roots
+        for f in sorted(r.glob("aletheia-to-*.md"))
+        for ln in f.read_text(encoding="utf-8", errors="replace").splitlines()
+        if line.match(ln)
+    ]
+    if not lines:
+        pytest.skip("no letters of hers in this checkout")
+    for ln in lines:
+        pr = int(line.match(ln).group(1))
+        assert _signed_heads(ln, "CONFIRMS", pr), ln
+
+
 def test_a_plain_withdrawal_line_still_withdraws(letters):
     _write(letters, HER_889)
     (letters / "aletheia-to-aria-2026-12-11-withdrawn.md").write_text(
