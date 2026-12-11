@@ -70,16 +70,6 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "S=\"C:/Users/aethe/.divineos-shared/game_mode_stopgap/game_mode_stopgap.py\"; if [ -f \"$S\" ]; then python \"$S\" note --home \"$HOME/.divineos-aria\"; fi  # STOPGAP: retire when the router carries play_side.py",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "*",
         "hooks": [
           {
@@ -597,7 +587,7 @@
           },
           {
             "type": "command",
-            "command": "S=\"C:/Users/aethe/.divineos-shared/game_mode_stopgap/game_mode_stopgap.py\"; if [ -f \"$S\" ] && python \"$S\" quiet --home \"$HOME/.divineos-aria\"; then exit 0; fi; f=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}/.claude/hooks/lepos-channel-reflect.sh\"; if [ -f \"$f\" ]; then bash \"$f\"; else echo \"  [hook] NOT RUNNING, file missing: $f\" >&2; exit 127; fi  # STOPGAP quiet-at-the-table: retire when the router carries play_side.py",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}/.claude/hooks/lepos-channel-reflect.sh\"; if [ -f \"$f\" ]; then bash \"$f\"; else echo \"  [hook] NOT RUNNING, file missing: $f\" >&2; exit 127; fi",
             "timeout": 10
           },
           {
