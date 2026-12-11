@@ -1002,6 +1002,34 @@ def list_proposed_holds() -> list[dict]:
     return _rows("proposed")
 
 
+# The same-text rule the memory lanes use (memory_linkage_retriever._SHELF_CONTAINS_MIN), kept as a second copy
+# here so a printer outside the lanes needs no embedder; a test pins the two numbers together.
+SHELF_CONTAINS_MIN = 30
+
+
+def rows_not_on_his_shelf(rows: list[dict]) -> list[dict]:
+    """`rows` minus any whose text is the same as a row on his shelf (held, or proposed and waiting on his word).
+
+    For the surfaces that PRINT a row's text unasked from a store that is not the tracker (the corrections
+    notebook, `corrections.jsonl`, holds a copy of every row he says, and holding one here never closes that
+    copy: all 11 shelf rows were also open there on 2026-12-10). Same text, or one contained in the other when
+    the SHORTER is at least SHELF_CONTAINS_MIN characters, so a short held row cannot swallow every row that
+    contains it. Raises if the shelf cannot be read: an unreadable shelf is not a clear shelf, and the caller
+    says so instead of printing.
+    """
+    shelf = [str(r.get("text") or "").strip() for r in list_held() + list_proposed_holds()]
+    shelf = [t for t in shelf if t]
+
+    def on_shelf(text: str) -> bool:
+        for held in shelf:
+            shorter = min(len(held), len(text))
+            if text == held or (shorter >= SHELF_CONTAINS_MIN and (held in text or text in held)):
+                return True
+        return False
+
+    return [r for r in rows if not on_shelf(str(r.get("text") or "").strip())]
+
+
 # Task #115 unblock-condition parsing + evaluation.
 
 _UNBLOCK_CONDITION_PREFIXES: tuple[str, ...] = (
