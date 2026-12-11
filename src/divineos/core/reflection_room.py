@@ -179,8 +179,12 @@ def this_turn(records: list[dict]) -> tuple[bool, list[Stumble], str]:
                 for c in content:
                     if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("is_error"):
                         t = _text(c.get("content"))
-                        if re.fullmatch(r"\s*Exit code 1\s*", t):
-                            continue  # a probe answering no (grep, cmp): 6 of ~900 on 2026-09-26
+                        if re.fullmatch(r"\s*Exit code 1\s*(\(Bash returned no output\)\s*)?", t):
+                            # A probe answering no (grep, cmp, ls-remote): 6 of ~900 on 2026-09-26. The Bash
+                            # tool adds its own no-output notice when the probe printed nothing, so that notice
+                            # is the same answer (three notes in one morning, 2026-12-11). Any printed reason
+                            # line still counts: it fails the match and is read as a stumble.
+                            continue
                         k = _key(t)
                         counts[k] = counts.get(k, 0) + 1
                         examples.setdefault(k, t.strip().splitlines()[0][:160] if t.strip() else "")
