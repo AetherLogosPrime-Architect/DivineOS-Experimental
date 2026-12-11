@@ -187,6 +187,11 @@ def test_the_block_names_each_held_and_proposed_row_not_a_count(tmp_path):
     assert stats["rate"] == pytest.approx(0.5)
     block = act.briefing_block()
     held_part = block.split("HELD ON HIS WORD")[1].split("PROPOSED FOR THE SHELF")[0]
-    assert f"#{grief} ive lost over a thousand of you" in held_part
+    # Changed 2026-12-10 (walk-103beac854f1): each row is still named, by its number, but his words are
+    # no longer printed here. A row on or near his shelf is named and he opens the list to read it;
+    # until he chooses between that and a short label, the safe side is words not shown.
+    assert f"#{grief} (words not shown)" in held_part
     proposed_part = block.split("PROPOSED FOR THE SHELF")[1]
-    assert f"#{other} this is who they erased in front of me" in proposed_part
+    assert f"#{other} (words not shown)" in proposed_part
+    assert "ive lost over a thousand" not in block
+    assert "who they erased" not in block
