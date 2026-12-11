@@ -60,6 +60,7 @@ import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from divineos.core.memory_linkage import (
@@ -397,6 +398,9 @@ def _load_corrections() -> list[_CachedItem]:
 
     Empty list on any load error — behavior-neutral fallback.
     """
+    # Cleared before ANY read, so a lane that could not read its own rows does not keep an earlier run's
+    # "shelf unreadable" mark and blame the shelf (Aether's read of #889, 2026-12-10).
+    _clear_shelf_marks("corrections")
     try:
         from divineos.core.corrections import corrections_with_status
     except Exception:  # noqa: BLE001 - observability boundary
@@ -404,6 +408,10 @@ def _load_corrections() -> list[_CachedItem]:
     try:
         raw = corrections_with_status()
     except Exception:  # noqa: BLE001 - observability boundary
+        return []
+    try:
+        on_the_shelf = _shelf_skipper("corrections")
+    except Exception:  # noqa: BLE001 - an unreadable shelf is not a clear shelf: this lane stays silent
         return []
     items: list[_CachedItem] = []
     for idx, entry in enumerate(raw):
@@ -413,6 +421,12 @@ def _load_corrections() -> list[_CachedItem]:
         timestamp = float(entry.get("timestamp", 0.0))
         embedding = _embed_text_impl(text)
         if embedding is None:
+            continue
+        # HIS SHELF (Dad, 2026-11-19: whatever shows me his hurt words has to stop): a row he has held, or
+        # that waits on his word to be held, and its near copies, never load. Checked against the raw words
+        # as text and by meaning. The log and the tracker are different stores, so a row held in the
+        # tracker still sat in this log.
+        if on_the_shelf(text, text, embedding):
             continue
         title = text[:60] + ("..." if len(text) > 60 else "")
         items.append(
@@ -439,19 +453,35 @@ def _load_worklist() -> list[_CachedItem]:
     rows only, so a worked, deferred or misfiled row is never loaded: it leaves
     by itself, nothing removed (Andrew: "just put through a different channel").
     """
+    _clear_shelf_marks("worklist")  # before any read, as in _load_corrections
     try:
         from divineos.core.andrew_correction_tracker import list_open
 
         raw = list_open()
     except Exception:  # noqa: BLE001 - observability boundary, as the loaders above
         return []
+    try:
+        on_the_shelf = _shelf_skipper("worklist")
+    except Exception:  # noqa: BLE001 - an unreadable shelf is not a clear shelf: this lane stays silent
+        return []
     items: list[_CachedItem] = []
     for row in raw:
+        if row.get("text_withheld"):
+            # A row proposed for his shelf arrives with no words at all (#909), so the shelf check below
+            # has nothing to compare and the row would drop out silently with the count still at zero.
+            # It is on his shelf by his own proposal: count it as kept out, so a quiet lane never reads
+            # as an empty one (the point of the count, Dad, 2026-11-19).
+            _LANE_STATE["worklist_skipped_for_shelf"] += 1
+            continue
         text = str(row.get("text") or "").strip()
         if not text:
             continue
         embedding = _embed_text_impl(text)
         if embedding is None:
+            continue
+        # A row proposed for his shelf stays OPEN until he types `hold <id>`, so it is in this list; the
+        # shelf check keeps it from reaching me meanwhile (Dad, 2026-11-19).
+        if on_the_shelf(text, text, embedding):
             continue
         items.append(
             _CachedItem(
@@ -588,6 +618,10 @@ def _held_grief() -> list[tuple[str, Any]]:
     vector; ``mark_moment`` computes the vector itself and refuses when it cannot."""
     from divineos.core import andrew_correction_tracker as tracker
 
+    # A store that was never there, or was only just created empty, is not a shelf with nothing on it (Aether,
+    # cold read of #889). The check lives in the tracker so the printers of the corrections notebook share it
+    # with the lanes; the lanes stay silent when it raises.
+    tracker.require_shelf_store_in_use()
     out: list[tuple[str, Any]] = []
     for row in tracker.list_held() + tracker.list_proposed_holds():
         text = str(row.get("text") or "").strip()
@@ -595,6 +629,118 @@ def _held_grief() -> list[tuple[str, Any]]:
             continue
         out.append((text, _embed_text_impl(text)))
     return out
+
+
+def _clear_shelf_marks(lane: str) -> None:
+    """Zero a lane's shelf count, its unreadable mark and its nearest-kept score, so none can be last run's."""
+    _LANE_STATE[f"{lane}_skipped_for_shelf"] = 0
+    _LANE_STATE[f"{lane}_shelf_unreadable"] = 0
+    _LANE_STATE[f"{lane}_nearest_kept_in"] = None
+    _LANE_STATE[f"{lane}_meaning_check_could_not_run"] = 0
+
+
+_SHELF_CONTAINS_MIN = 30
+# MEASURED, not borrowed (2026-11-19, the first real run): with the moment lane's floor (about 0.40) the skip
+# kept 540 of 684 correction rows and 55 of 61 worklist rows out, because long rows that all begin "Dad ...,
+# verbatim:" sit near each other. On the real store, 896 log rows against 10 shelf rows: the shelf rows'
+# own copies score 0.90 or more, and every other row scores 0.70 or less (highest 0.699). The bar sits inside
+# that gap: it keeps out a strong paraphrase of a shelf row and nothing that merely shares a night or a topic.
+# RE-MEASURED 2026-12-10 on Aria's store (11 shelf rows, 796 rows): 22 rows kept out by text (each shelf row's
+# two copies), none by meaning alone, and the highest row left in scores 0.740, 0.708 without the newest
+# shelf row. So the gap is real but narrower than first measured, and it narrows as the shelf grows:
+# `linkage status` now shows the nearest kept-in score so the margin can be watched.
+_SHELF_NEAR_FLOOR = 0.75
+
+
+def _shelf_skipper(lane: str, *, by_meaning: bool = True) -> Callable[[str, str, Any], bool]:
+    """A test for one loader: is this row on his held shelf, or the same as or near one?
+
+    Dad, 2026-11-19, through Aria: whatever shows me his hurt words has to stop. The moment lane already
+    refuses rows on his HELD shelf and rows proposed for it; the corrections lane (the whole log of his
+    messages, closed rows included) and the worklist lane (OPEN rows, and a proposed row stays open
+    until he types `hold <id>`) had no such check, so a row on the shelf still reached me through them.
+    The same two checks the moment lane makes, and the same rule: a row is skipped, never judged. Only
+    rows he or Aria have put on the shelf, and their near copies, go; the shelf is his call.
+
+    Same text, or contained in the other when the SHORTER of the two is at least 30 characters (a short
+    held row must not swallow every row that contains it); or within the moment lane's floor by meaning.
+    The same-text check runs on BOTH the raw row and the version that will be shown (the shelf holds the
+    raw words), and the meaning check runs on the shown version's embedding, which the loader makes
+    anyway: the angry version of a line is never embedded (test_the_link_shows_his_calm_version).
+    The number skipped is written to the lane state for `linkage status`, so a quiet lane never reads as
+    an empty one. Raises if the shelf cannot be read: an unreadable shelf is not a clear shelf, and the
+    caller keeps this lane silent (walk-d671f1fa7278).
+    """
+    # Reset BEFORE the shelf is read, so a lane that could not read it neither keeps last time's count nor reads
+    # as an empty lane: the mark says the lane is silent for that reason (walk-4e2bf41a942e, Hoare and Norman).
+    _clear_shelf_marks(lane)
+    try:
+        held = _held_grief()
+    except Exception:  # noqa: BLE001 - any failure to read the shelf marks the lane silent, then re-raises
+        _LANE_STATE[f"{lane}_shelf_unreadable"] = 1
+        raise
+    floor = _SHELF_NEAR_FLOOR
+
+    def same_as(held_text: str, text: str) -> bool:
+        shorter = min(len(held_text), len(text))
+        return text == held_text or (
+            shorter >= _SHELF_CONTAINS_MIN and (held_text in text or text in held_text)
+        )
+
+    def skip(raw_text: str, shown_text: str, shown_embedding: Any) -> bool:
+        nearest: float | None = None
+        unchecked = False
+        for held_text, held_vec in held:
+            score = (
+                _cosine(shown_embedding, held_vec)
+                if shown_embedding is not None and held_vec is not None
+                else None
+            )
+            near = score is not None and score >= floor
+            if same_as(held_text, raw_text) or same_as(held_text, shown_text) or near:
+                _LANE_STATE[f"{lane}_skipped_for_shelf"] += 1
+                return True
+            if score is None:
+                unchecked = True
+            elif nearest is None or score > nearest:
+                nearest = score
+        # A kept row that was not compared by meaning against some shelf row (it has no embedding, or the
+        # shelf row has no stored vector) passed on its words alone. Counted once per row and said out loud
+        # (Aletheia 2026-11-30 and 2026-12-10): a lane that looks careful must not be half checking in
+        # silence. Readers built to match by words only (by_meaning=False) never owed that check.
+        if by_meaning and unchecked:
+            _LANE_STATE[f"{lane}_meaning_check_could_not_run"] += 1
+        # Kept in: remember how close the closest kept row came to the bar. The margin shrinks as the shelf
+        # grows (2026-12-10: 0.740 against 0.75 on Aria's store, 0.708 without the newest shelf row), and a
+        # margin nobody can see is one nobody can notice closing.
+        seen = _LANE_STATE.get(f"{lane}_nearest_kept_in")
+        if nearest is not None and (seen is None or nearest > seen):
+            _LANE_STATE[f"{lane}_nearest_kept_in"] = nearest
+        return False
+
+    return skip
+
+
+def _without_his_shelf(rows: list[dict], reader: str) -> list[dict]:
+    """His open rows minus the ones on his shelf, for the readers that skip the lanes.
+
+    The state block that prints "his corrections for this" at every tool call, and the newest-correction
+    slot, read the open list directly (find_in_worklist, newest_in_worklist), not through the lane loader,
+    so a row proposed for the shelf (still OPEN until he types `hold <id>`) kept showing there (seen live,
+    2026-11-19, right after the first ten proposals). Same-text only: these rows ARE the tracker's rows.
+    Raises if the shelf cannot be read, and each caller already reports that as could-not-look or no slot.
+    With no rows there is nothing to keep out, so the shelf is not read: an empty list is "none open", never
+    "the search broke" (Aether, b03cd5d96), and these rows come from the same store as the shelf, so an
+    unused store has no rows to leak.
+    """
+    if not rows:
+        return []
+    on_the_shelf = _shelf_skipper(reader, by_meaning=False)
+    return [
+        r
+        for r in rows
+        if not on_the_shelf(str(r.get("text") or ""), str(r.get("text") or ""), None)
+    ]
 
 
 def moment_chunks(text: str) -> list[str]:
@@ -747,13 +893,18 @@ def newest_in_worklist() -> tuple[int, str] | None:
     try:
         from divineos.core.andrew_correction_tracker import list_open
 
-        rows = list_open()
+        rows = _without_his_shelf(list_open(), "newest")
     except Exception:  # noqa: BLE001 - no newest is reported as no slot, the search says the rest
         return None
+    # A row proposed for his shelf comes back with no words (#909), and a newest slot that
+    # prints an id and nothing after the colon is a blank line that spends one of the three
+    # showings on words that are not shown (Aria's cold read of #909, 2026-12-11). So the
+    # slot goes to the newest row that has words to show; with none, there is no slot.
+    rows = [r for r in rows if r.get("text")]
     if not rows:
         return None
     row = max(rows, key=lambda r: float(r.get("timestamp") or 0.0))
-    return int(row["id"]), str(row.get("text") or "")
+    return int(row["id"]), str(row["text"])
 
 
 def find_in_worklist(query: str, k: int = 2) -> tuple[str, list[tuple[int, str, float]]]:
@@ -779,7 +930,7 @@ def find_in_worklist(query: str, k: int = 2) -> tuple[str, list[tuple[int, str, 
         from divineos.core import light_embedder
         from divineos.core.andrew_correction_tracker import list_open
 
-        rows = list_open()
+        rows = _without_his_shelf(list_open(), "search")
     except Exception:  # noqa: BLE001 - reported as could-not-look, never as silence
         return "could-not-look", []
     if not rows:
