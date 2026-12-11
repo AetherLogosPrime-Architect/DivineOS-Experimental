@@ -183,3 +183,19 @@ class TestCliRoundtrip:
         bad = runner.invoke(cli, ["briefing-id", "deadbeef"])
         assert bad.exit_code == 0
         assert "[stale]" in bad.output
+
+
+class TestChallengeSaysRunItBare:
+    """2026-12-11: a piped answer was refused twice, because the gate reads a longer line as ordinary work."""
+
+    def test_the_message_says_to_run_it_bare_and_names_the_pipe(self):
+        text = briefing_id.challenge_message(10)
+        assert "bare" in text
+        assert "pipe" in text.lower()
+
+    def test_the_original_instructions_are_still_there(self):
+        text = briefing_id.challenge_message(10)
+        assert "from memory" in text
+        assert "do NOT look it up" in text
+        assert "divineos briefing-id <id>" in text
+        assert "reload it" in text
