@@ -2,7 +2,7 @@
 
 **Author:** Aether
 **Date:** 2026-12-11
-**Status:** DRAFT. Written, tested, not merged. Walk: walk-63e6fe873521.
+**Status:** DRAFT. Written, tested, not merged. Walks: walk-63e6fe873521 (before the port), walk-22a596ba0507 (on the finished diff).
 
 ## What was wrong
 
@@ -53,10 +53,27 @@ in `shell_code_only`, so a fix in one reader would not have reached the other.
   an odd-looking target. The 3 losses are junk: the literal placeholder
   `QUOTEDOP` twice, and two Python code fragments read as filenames. This is the
   same result as Aria's replay on the original chain (79 gained, 3 lost).
+- **Replay at the doorman's own decision** (the walk's Kahneman lens: the reader
+  replay answered an easier question). The same 88,191 commands through
+  `paths_from_tool_call`, main's doorman with main's reader against the port:
+  88,179 identical; 7 commands gain paths (real writes through heredocs); 5 lose
+  paths. I opened all five losses: `}` from a Python dict, `start` from an option
+  block, `/tmp/pipe_proo` (a truncated fragment; the real `pipe_proof.sh` and
+  `pipe_proof_fixed.sh` are still returned), and two truncated fragments of a
+  double-quoted scratchpad path. **No real file is lost.**
+- **An older hole this does not fix, found while checking those losses:** the
+  doorman cannot see a write to a double-quoted destination. `echo x > "tests/x.py"`,
+  `cp a "tests/y.py"`, `tee "tests/z.py"` and `cat > "tests/x.py" <<'EOF'` all
+  return nothing, on main and on the port alike, because quoted spans are replaced
+  by a placeholder before the write patterns run (a trade-off recorded in
+  `shell_code_only`'s own docstring). Out of scope for this slice; named for Aria.
 - **Not shown:** I did not execute the pin commands in a real shell to compare
   with what the reader claims (Pearl's check); the pins encode their author's
-  model of the shell. I did not read every one of the 78 gains, only a sample.
-  The replay population is MY commands, not Dad's or Aria's.
+  model of the shell. I did not read every one of the 78 reader gains or 7
+  doorman gains, only a sample. The replay population is MY commands, not Dad's
+  or Aria's. The walk's finding-distinctness score was 0.42 (real walks 0.21 to
+  0.27), because every lens was looking at one change; read the findings, not the
+  number.
 
 ## Known edges, named and left
 
