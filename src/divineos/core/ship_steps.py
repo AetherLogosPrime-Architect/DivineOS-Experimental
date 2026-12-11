@@ -156,7 +156,7 @@ def confirm_in(findings, pr: int, head_sha: str, letters_dir: Path) -> Verdict:
                 )
             return Verdict(
                 True,
-                f"{letter.name} confirms #{pr} at {head_sha[:9]}; the line read: {read[0][:300]}",
+                f"{letter.name} confirms #{pr} at {head_sha[:9]}; the line read: {read[0]}",
                 Confirm(round_id, letter.name),
             )
     if claimed_by:

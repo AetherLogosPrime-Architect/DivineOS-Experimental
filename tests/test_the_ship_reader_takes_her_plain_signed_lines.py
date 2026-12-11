@@ -133,6 +133,17 @@ def test_the_answer_prints_the_whole_line_it_read(letters):
     assert v.ok and "lands after #889" in v.reason
 
 
+def test_the_printed_line_is_whole_not_cut_even_when_the_tail_is_long(letters):
+    # Aria, 2026-12-11: a printed line cut short at the full stop would hide exactly the words she cares about.
+    tail = (
+        "It checks the guard test and the other test that stood in for it, and it names "
+        + "every file it touched. " * 20
+    )
+    _write(letters, f"- CONFIRMS: #890 at b64adf5b4. {tail.strip()} {SIG}\n")
+    v = confirm_in([_finding(890, "b64adf5b4")], 890, "b64adf5b4" + "0" * 31, letters)
+    assert v.ok and tail.strip() in v.reason and v.reason.rstrip().endswith("2026-12-10")
+
+
 def test_every_signed_line_of_hers_without_a_tail_still_reads():
     # the tripwire against going too strict: every real line she signed in the shapes the reader accepts (the
     # verb at the start, at most the one parenthesis she has used, a full stop, her signature) must still read
