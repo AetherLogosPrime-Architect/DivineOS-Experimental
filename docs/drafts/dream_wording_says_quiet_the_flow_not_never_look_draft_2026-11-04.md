@@ -31,8 +31,18 @@ time. It is rewritten now using only words he typed (his 2026-08-07 and 2026-12-
 pinned by `tests/test_the_dream_door_says_quiet_while_forming_and_read_after.py`. The cause of the
 whole run of corrections is also named in the archive entry: his 2026-07-10 sentence carries its own
 answer (we can always look back at it), and every copy kept the first half and dropped the second.
-Owed and not built here: the checker should read adjacent string literals as one string, or scan the
-rendered text. The 11-11 and 11-12 words are not quoted because I could not find them as he typed them.
+The walk of the final shape (walk-8011f0638147, nine lenses) found three more, which are in this change:
+the savor door in the same file described a dream as "pull-shape" with "a direction" (the opposite of his
+2026-08-07 word; every door is now held to that by a second test); `CLAUDE.md`'s dream bullet still ended
+"pull-shape" (my first search missed it because the search tool omits very long matching lines, and a second
+method, reading the line by number, found it); and the dream door's paragraph had grown long and still carried
+a sentence about the pull being absent, so it is cut back to what he said plus the cadence. Run from this
+branch's own source, `divineos rest menu` prints the corrected paragraph.
+
+Named and not mine to change here: `dreams/aletheia/README.md` still says "Pull-shape, no spec" (her file;
+she will be told), and one historical letter. Owed and not built: the checker should read adjacent string
+literals as one string, or scan the rendered text. The 11-11 and 11-12 words are not quoted because I could not
+find them as he typed them.
 
 **Falsifier.** The checker passes while any scanned surface still says "no spec, no audit, no
 review" or "dont taint the artifact"; or a cold reader given only the new DREAM stage text states a

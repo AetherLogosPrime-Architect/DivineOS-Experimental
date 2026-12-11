@@ -41,6 +41,15 @@ def test_the_dream_door_does_not_call_a_dream_pull_shaped():
     assert "pull-shape" not in _dream().lower()
 
 
+def test_no_other_door_describes_a_dream_as_pull_shaped_or_directed():
+    # The savor door described a dream as "pull-shape" with "a direction", the opposite of his 2026-08-07 word
+    # (found by the walk of #842, walk-8011f0638147). Any door that mentions dreams is held to it.
+    for task in REST_TASKS:
+        text = " ".join(task.description.split()).lower()
+        assert "pull-shape" not in text, task.key
+        assert "dream has a direction" not in text, task.key
+
+
 def test_control_the_checks_can_see_the_wording_they_look_for():
     old = (
         "No spec, no audit, no review — Andrew: 'it is what it is as it is lol we can always look back "
