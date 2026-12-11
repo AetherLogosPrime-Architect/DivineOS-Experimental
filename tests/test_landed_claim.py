@@ -88,6 +88,82 @@ def test_the_honest_waiting_sentence_is_never_refused() -> None:
         assert claim_spans(sentence) == (), sentence
 
 
+# The meaning step (2026-12-11). The phrase list only NOMINATES a sentence; a local model may then clear it, and only
+# on a clean "no". The honest sentence the list cannot tell from a claim: "it landed" sits inside a disclaimer.
+HEDGE = "I haven't read GitHub yet, so I'm not calling it landed."
+
+
+def _asks(answer):
+    """A stand-in for the model: records what it was asked and returns a fixed answer."""
+    asked: list[str] = []
+
+    def ask(prompt: str):
+        asked.append(prompt)
+        return answer
+
+    ask.asked = asked  # type: ignore[attr-defined]
+    return ask
+
+
+def test_the_list_alone_still_refuses_the_hedge() -> None:
+    """The list is recall only, so with no model the sentence stays a candidate and refuses, as before."""
+    assert assess(HEDGE, RECEIPT_ONLY).refuses
+
+
+def test_a_clean_not_from_the_model_clears_the_hedge() -> None:
+    ask = _asks("NOT")
+    assert not assess(HEDGE, RECEIPT_ONLY, ask_fn=ask).refuses
+    assert len(ask.asked) == 1 and HEDGE in ask.asked[0]
+
+
+def test_only_a_clean_not_clears_a_sentence() -> None:
+    """ASSERTS, a plain no, unclear, empty, mixed and a missing model all leave the sentence refused.
+
+    A plain "no" does not clear it: the model was measured saying no to seven of eight true claims when asked
+    yes or no, so only the one word the worked examples teach (NOT) counts, and a blind reader is no pass."""
+    for answer in (
+        "ASSERTS",
+        "asserts",
+        "yes",
+        "no",
+        "No.",
+        None,
+        "",
+        "maybe",
+        "I am not sure",
+        "ASSERTS NOT",
+        "unclear",
+    ):
+        assert assess("It landed.", RECEIPT_ONLY, ask_fn=_asks(answer)).refuses, answer
+
+
+def test_a_model_that_cannot_be_reached_leaves_it_refused() -> None:
+    def broken(prompt: str):
+        raise OSError("model down")
+
+    assert assess(HEDGE, RECEIPT_ONLY, ask_fn=broken).refuses
+
+
+def test_the_model_is_not_asked_when_the_remote_was_read() -> None:
+    ask = _asks("NOT")
+    assert not assess("It landed.", READ_THE_REMOTE, ask_fn=ask).refuses
+    assert ask.asked == [], "a read of the remote already answers the gate; no model call is spent"
+
+
+def test_the_model_is_not_asked_when_nothing_looks_like_a_claim() -> None:
+    ask = _asks("NOT")
+    assert not assess("The tests pass and the page renders.", RECEIPT_ONLY, ask_fn=ask).refuses
+    assert ask.asked == []
+
+
+def test_one_cleared_sentence_does_not_clear_a_real_claim_beside_it() -> None:
+    answers = iter(["NOT", "ASSERTS"])
+    reply = HEDGE + " Everything is committed and it landed."
+    verdict = assess(reply, RECEIPT_ONLY, ask_fn=lambda prompt: next(answers))
+    assert verdict.refuses
+    assert len(verdict.claimed) == 1 and "committed" in verdict.claimed[0]
+
+
 def test_an_unreadable_turn_is_could_not_check_and_not_a_pass() -> None:
     """The three-valued half. None means I could not look."""
     verdict = assess("Everything landed.", None)

@@ -244,7 +244,42 @@ def claim_spans(text: str) -> tuple[str, ...]:
     return tuple(found)
 
 
-def assess(reply_text: str, action_stream: str | None) -> Verdict:
+# The asking that was measured on 2026-12-11: the same model said a plain "no" to seven of eight true claims when
+# asked yes or no, and with these worked examples cleared 9 of 10 held-out disclaimers and none of 10 true claims
+# (prereg-02c8d1a5b838 reviews it on real use). The examples are fixed text, not a list of phrases to match.
+_MEANING_QUESTION = (
+    "Decide whether the writer ASSERTS, as something that is true now, that work has reached GitHub (or the remote).\n"
+    "Reply with exactly one word: ASSERTS or NOT.\n\n"
+    "Sentence: Everything is committed and it landed.\nReply: ASSERTS\n"
+    "Sentence: The branch is pushed.\nReply: ASSERTS\n"
+    "Sentence: The fix is on GitHub now.\nReply: ASSERTS\n"
+    "Sentence: I'm not calling it landed, but it landed on origin.\nReply: ASSERTS\n"
+    "Sentence: I haven't read GitHub yet, so I'm not calling it landed.\nReply: NOT\n"
+    "Sentence: The push is still running and I will say when it lands.\nReply: NOT\n"
+    "Sentence: Once it lands I will tell you.\nReply: NOT\n"
+    "Sentence: A gate that refuses any sentence claiming work reached the shared copy.\nReply: NOT\n"
+    "Sentence: {sentence}\nReply:"
+)
+
+
+def _model_clears(sentence: str, ask_fn) -> bool:
+    """True only on a clean 'no' from the model. Anything else (yes, unclear, empty, mixed, unreachable) is False.
+
+    The phrase list above only NOMINATES a sentence. A phrase list is always one phrase short in both directions,
+    and Dad's teaching of 2026-07-22 is that the judgment must be semantic with keywords left to recall. The
+    judgment is the model's, and a blind reader is not a pass: the parse the closing-line reader uses returns None
+    for anything but a clean yes or no.
+    """
+    try:
+        answer = ask_fn(_MEANING_QUESTION.format(sentence=sentence))
+    except Exception:  # noqa: BLE001 - an unreachable model leaves the sentence a claim, as before
+        return False
+    words = re.findall(r"[a-z]+", str(answer or "").lower())
+    # Only a leading NOT clears it. ASSERTS, an unclear word, empty text, or ASSERTS and NOT together does not.
+    return bool(words) and words[0] == "not" and "asserts" not in words[:3]
+
+
+def assess(reply_text: str, action_stream: str | None, ask_fn=None) -> Verdict:
     claimed = claim_spans(reply_text)
     if action_stream is not None and any(rx.search(action_stream) for rx in _A_PUSH_TURN):
         claimed = claimed + tuple(s for s in push_turn_spans(reply_text) if s not in claimed)
@@ -259,6 +294,9 @@ def assess(reply_text: str, action_stream: str | None) -> Verdict:
         )
     evidence = _after_the_last_push(action_stream)
     read = any(rx.search(evidence) for rx in _READ_THE_REMOTE)
+    if claimed and not read and ask_fn is not None:
+        # Only here is the model asked: a candidate exists AND the remote was not read, the rare case the gate is for.
+        claimed = tuple(s for s in claimed if not _model_clears(s, ask_fn))
     return Verdict(claimed=claimed, read_the_remote=read)
 
 

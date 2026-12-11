@@ -1988,9 +1988,12 @@ def landed_claim_surface(payload: dict) -> SurfaceOutcome | None:
         return SurfaceOutcome(name="landed_claim", state="nothing-to-say")
     try:
         from divineos.core.landed_claim import assess, render_block
+        from divineos.core.local_yes_no import ask
 
         stream = _this_turns_action_stream(payload)
-        verdict = assess(text, stream)
+        # The model may only clear a nominated sentence, and only inside its deadline; a slow, cold or absent model
+        # leaves the gate exactly as strict as it was (prereg-02c8d1a5b838 reviews this on real use).
+        verdict = assess(text, stream, ask_fn=ask)
         block = render_block(verdict)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
