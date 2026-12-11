@@ -74,16 +74,19 @@ def _signed_lines(text: str, verb: str, pr: int) -> list[tuple[str, str]]:
     through. If she ever puts a condition on the signed line itself, that is the case to
     refuse with a meaning check, not another pattern.
     """
-    line = re.compile(
-        # '> ' is her quoted shape; '- ' is the bulleted shape her letters moved to on
-        # 2026-11-15; on 2026-12-10 her confirms came as plain lines with no mark at all.
-        # Same words, same signature, a different mark: the signature is what makes a line
-        # hers, so the mark may vary. A mention in the middle of a sentence still does not
-        # start with the verb.
+    return [(m.group(1), m.group(0).strip()) for m in _signed_line(verb, pr).finditer(text)]
+
+
+def _signed_line(verb: str, pr: int) -> re.Pattern[str]:
+    # '> ' is her quoted shape; '- ' is the bulleted shape her letters moved to on
+    # 2026-11-15; on 2026-12-10 her confirms came as plain lines with no mark at all.
+    # Same words, same signature, a different mark: the signature is what makes a line
+    # hers, so the mark may vary. A mention in the middle of a sentence still does not
+    # start with the verb.
+    return re.compile(
         rf"^(?:(?:>|-)\s*)?{verb}:\s*#{pr}\s+at\s+`?([0-9a-f]{{7,40}})`?(?:\s*\(lands after #\d+\))?\.[^\n]*—\s*Aletheia Sophia Risner\b[^\n]*",
         re.IGNORECASE | re.MULTILINE,
     )
-    return [(m.group(1), m.group(0).strip()) for m in line.finditer(text)]
 
 
 def _signed_heads(text: str, verb: str, pr: int) -> list[str]:
@@ -91,16 +94,71 @@ def _signed_heads(text: str, verb: str, pr: int) -> list[str]:
     return [head for head, _ in _signed_lines(text, verb, pr)]
 
 
-def _withdrawn_in(letters_dir: Path, pr: int, head_sha: str) -> str | None:
-    """The name of a letter of hers that withdraws this pr at this head."""
+_LETTER_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
+
+# An undated letter cannot be placed, so it is placed against the confirm: a hold or withdrawal
+# in it counts as the latest word, a confirm in it as the earliest.
+_LATEST = "9999-99-99"
+_EARLIEST = "0000-00-00"
+
+
+def _stopping_line(verb: str, pr: int) -> re.Pattern[str]:
+    # A HOLD or WITHDRAWN only ever refuses, so it is read from any line that STARTS with it, signed
+    # or not: she writes holds as `HOLD: #909 at 57eda17e4. Receipt only...` with no signature, and
+    # withdrawals in prose plus a HOLD line, never in the signed WITHDRAWN shape (Aletheia,
+    # 2026-12-11). Reading the refusing side loosely is the fail-closed direction; a mention in the
+    # middle of a sentence still does not start with the verb.
+    return re.compile(
+        rf"^(?:(?:>|-)\s*)?{verb}:\s*#{pr}\s+at\s+`?([0-9a-f]{{7,40}})`?",
+        re.IGNORECASE | re.MULTILINE,
+    )
+
+
+def _last_word_in(text: str, pr: int, head_sha: str) -> str | None:
+    """Her last line in one letter about this pr at this head: CONFIRMS, HOLD or WITHDRAWN, or None."""
+    found: list[tuple[int, str]] = []
+    patterns = (
+        ("CONFIRMS", _signed_line("CONFIRMS", pr)),
+        ("HOLD", _stopping_line("HOLD", pr)),
+        ("WITHDRAWN", _stopping_line("WITHDRAWN", pr)),
+    )
+    for verb, pattern in patterns:
+        for m in pattern.finditer(text):
+            if _names_head(m.group(1), head_sha):
+                found.append((m.start(), verb))
+    return max(found)[1] if found else None
+
+
+def _latest_word(letters_dir: Path, pr: int, head_sha: str) -> tuple[str, str] | None:
+    """(verb, letter name) of her latest word on this pr at this head, across all her letters.
+
+    Aletheia, 2026-12-11, holding #910: the old check treated her CONFIRMS as standing unless a
+    letter carried a signed `WITHDRAWN:` line, a form she has never written; she takes a confirm
+    back in prose plus a HOLD line (#807, 2026-12-03). Her latest line decides. Order is the date
+    in the letter's file name, then line order inside a letter. Letters of the same date cannot
+    be ordered, so a HOLD or WITHDRAWN in any of them wins the tie: this gate exists to refuse a
+    merge nobody confirmed, and a tie goes to refusing.
+    """
+    last: list[tuple[str, str, str]] = []  # (date, verb, letter name)
     for letter in sorted(letters_dir.glob("aletheia-to-*.md")):
         try:
             text = letter.read_text(encoding="utf-8")
         except OSError:
             continue
-        if any(_names_head(h, head_sha) for h in _signed_heads(text, "WITHDRAWN", pr)):
-            return letter.name
-    return None
+        verb = _last_word_in(text, pr, head_sha)
+        if verb is None:
+            continue
+        d = _LETTER_DATE.search(letter.name)
+        date = d.group(1) if d else (_EARLIEST if verb == "CONFIRMS" else _LATEST)
+        last.append((date, verb, letter.name))
+    if not last:
+        return None
+    newest = max(date for date, _, _ in last)
+    on_that_day = [(verb, name) for date, verb, name in last if date == newest]
+    for verb, name in on_that_day:
+        if verb != "CONFIRMS":
+            return verb, name
+    return on_that_day[0]
 
 
 @dataclass(frozen=True)
@@ -148,11 +206,14 @@ def confirm_in(findings, pr: int, head_sha: str, letters_dir: Path) -> Verdict:
             continue
         read = [ln for h, ln in _signed_lines(text, "CONFIRMS", pr) if _names_head(h, head_sha)]
         if read:
-            withdrawn = _withdrawn_in(letters_dir, pr, head_sha)
-            if withdrawn:
+            latest = _latest_word(letters_dir, pr, head_sha)
+            if latest and latest[0] != "CONFIRMS":
+                verb, name = latest
+                said = "withdraws her confirm of" if verb == "WITHDRAWN" else "holds"
                 return Verdict(
                     False,
-                    f"{withdrawn} withdraws her confirm of #{pr} at {head_sha[:9]}",
+                    f"{name} {said} #{pr} at {head_sha[:9]}: her latest line there is a {verb}, "
+                    "not a confirm",
                 )
             return Verdict(
                 True,
