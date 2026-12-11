@@ -270,17 +270,14 @@ def shell_code_only(cmd: str) -> str:
     has never occurred at the cost of an error happening six times a day -- and
     the attacker it feared is me, so the defence was never structural anyway.
     """
-    out = cmd
-    for match in list(_HEREDOC_OPEN.finditer(cmd)):
-        quote, word = match.group(1), match.group(2)
-        if not quote:
-            continue  # the shell expands here; a redirect inside is real
-        terminator = re.search(rf"^\s*{re.escape(word)}\s*$", out[match.end() :], re.MULTILINE)
-        if terminator is None:
-            continue  # malformed: scan it all rather than assume it is data
-        body_start = match.end()
-        out = out[:body_start] + " " + out[body_start + terminator.end() :]
-    return _QUOTED_SPAN.sub(_QUOTED_PLACEHOLDER, out)
+    # Heredoc bodies are removed by the shell reader, not by a second copy of
+    # its logic here: two instruments with one ancestor agreed on their blind
+    # spot (a redirect on the opener's own line, a repeated delimiter, a
+    # continuation), which is how main's doorman came to miss
+    # `cat <<'EOF' > tests/x.py`. 2026-12-11, ported from Aria's 2026-09-24 fix.
+    from divineos.core.command_parsing import strip_quoted_heredocs
+
+    return _QUOTED_SPAN.sub(_QUOTED_PLACEHOLDER, strip_quoted_heredocs(cmd))
 
 
 def paths_from_tool_call(tool_name: str, tool_input: dict) -> list[str]:
