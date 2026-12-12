@@ -73,10 +73,17 @@ def _identity() -> str:
 def _open_corrections(limit: int = 8) -> list[str]:
     """The unintegrated-correction queue — easy to lose in a summary."""
     try:
-        from divineos.core.corrections import open_corrections
+        from divineos.core.corrections import HeldShelfUnreadable, open_corrections_for_display
 
         out = []
-        for c in open_corrections()[:limit]:
+        try:
+            rows = open_corrections_for_display()
+        except HeldShelfUnreadable:
+            # An unreadable shelf is not a clear one: say so, and list none of his words.
+            return [
+                "(his held shelf could not be read, so none of his corrections are listed here)"
+            ]
+        for c in rows[:limit]:
             text = str(c.get("text", "")).strip().replace("\n", " ")
             if text:
                 out.append(text[:240])
