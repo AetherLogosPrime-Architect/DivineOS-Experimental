@@ -24,6 +24,14 @@ import numpy as np
 import pytest
 
 from divineos.core import memory_linkage_retriever as mlr
+from tests._used_store import make_a_used_store
+
+
+@pytest.fixture(autouse=True)
+def a_seats_store_has_been_used():
+    """A real seat's store has been used and has nothing held; a missing or empty store is not a shelf,
+    and the corrections lane stays silent without one (the shelf check, #889)."""
+    make_a_used_store()
 
 
 # ---------------------------------------------------------------------------

@@ -41,50 +41,24 @@ PYTHON_BIN="$(find_divineos_python)" || exit 0
 # session don't fire this prime spuriously.
 WINDOW_SECONDS=900
 
+# The newest correction comes from ONE function that also checks his held shelf, so a hurt row is never
+# printed back here; an unreadable shelf or file is silence, never his words (2026-12-10, walk-b0d29aad0385).
 RESULT="$("$PYTHON_BIN" - <<PYEOF 2>/dev/null
-import json
 import time
 
 try:
-    from divineos.core._hud_io import _ensure_hud_dir
-    corrections_file = _ensure_hud_dir() / "corrections.jsonl"
+    from divineos.core.corrections import newest_recent_correction_off_his_shelf
+
+    found = newest_recent_correction_off_his_shelf($WINDOW_SECONDS)
 except Exception:
     raise SystemExit(0)
 
-if not corrections_file.exists():
+if found is None:
     raise SystemExit(0)
 
-now = time.time()
-window = $WINDOW_SECONDS
-most_recent = None
-most_recent_text = ""
-
-try:
-    for line in corrections_file.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        ts = rec.get("timestamp", 0)
-        if not isinstance(ts, (int, float)):
-            continue
-        age = now - ts
-        if age < 0 or age > window:
-            continue
-        if most_recent is None or ts > most_recent:
-            most_recent = ts
-            most_recent_text = (rec.get("text") or "")[:200]
-except Exception:
-    raise SystemExit(0)
-
-if most_recent is None:
-    raise SystemExit(0)
-
-age_minutes = int((now - most_recent) / 60)
-print(f"{age_minutes}|{most_recent_text}")
+ts, text = found
+age_minutes = int((time.time() - ts) / 60)
+print(f"{age_minutes}|{text[:200]}")
 PYEOF
 )"
 
