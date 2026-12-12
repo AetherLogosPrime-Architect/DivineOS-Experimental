@@ -346,6 +346,22 @@ def main() -> int:
         print(f"[clock] could not read the time: {exc}", file=sys.stderr)
     sys.stdout.flush()
 
+    # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
+    # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
+    # reason as the clock: it must never cost him his words. The table is a thin door onto one function.
+    try:
+        if transcript:
+            sys.path.insert(0, str(ROOT / "src"))
+            from divineos.core.my_posts_since_his_last import table_text
+
+            # The same decision the table already made above about who opened this turn: _HIS_TURN is False for a
+            # notice or a scheduled wake, including the case where the record carried no stamp.
+            print(table_text(str(transcript), began_from=opened if _HIS_TURN else "notice"))
+            print()
+    except Exception as exc:  # noqa: BLE001 -- losing the count must never cost him his words
+        print(f"[my posts since his last message] could not count: {exc}", file=sys.stderr)
+    sys.stdout.flush()
+
     try:
         return _the_rest(payload)
     except Exception as exc:
