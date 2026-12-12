@@ -93,15 +93,10 @@ _MARKDOWN_SHAPES = [
 ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="KNOWN, the union with #875 (Aether's cold read, 2026-12-10): #875 found that a held phrase "
-    "slips through when markdown reshapes it (block quote over two lines, bold, italics, hyphen, comma) "
-    "and fixed it in its own `_normalize`. This branch carries its own pain_hold.py, which still "
-    "collapses whitespace only. Dreams, letters and evenings are markdown, so the writing lane needs "
-    "the fix too. Strict: the day the union brings #875's normalization this passes, the mark comes "
-    "off, and a wrong resolution of that conflict is loud and not silent.",
-)
+# Aether's cold read of #875 (2026-12-10) found that a held phrase slips through when markdown reshapes it (block
+# quote over two lines, bold, italics, hyphen, comma). Main's `_normalize` now carries that fix, and the writing
+# lane reads markdown (dreams, letters, evenings), so this holds for it too. This test was marked as a known
+# failure until the union with #875; the mark came off the day the union brought the fix.
 @pytest.mark.parametrize("shape", _MARKDOWN_SHAPES)
 def test_a_held_phrase_in_a_markdown_shape_is_still_held_for_the_writing_source(shape):
     assert pain_hold.is_held(WRITING, shape)

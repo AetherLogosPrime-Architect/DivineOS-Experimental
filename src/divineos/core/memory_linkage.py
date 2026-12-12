@@ -295,6 +295,24 @@ def compose_block(prompt: str, transcript_path: str | None = None) -> ComposeBlo
             f"[memory link] {state['missing']} items have no stored vector yet and were "
             "not searched. Refill: divineos linkage warm"
         )
+    # Two quiet failures of his held shelf, said where I see them every prompt (Aletheia 2026-12-10; Aether's
+    # #495: the only reader of these marks was `linkage status`, a command that has to be run). A lane that
+    # loaded nothing because the shelf could not be read is not an empty lane, and a lane whose meaning check
+    # could not run passed rows on their words alone.
+    for lane in ("corrections", "worklist"):
+        if state.get(f"{lane}_shelf_unreadable"):
+            notes.append(
+                f"[memory link] the {lane} lane loaded nothing because his held shelf could not be read"
+            )
+        unchecked = state.get(f"{lane}_meaning_check_could_not_run", 0)
+        if unchecked:
+            # An alarm with nothing to do about it becomes noise I stop reading (Watts, walk-910cd69d7b33): when
+            # the cause is shelf rows with no stored vector, the remedy is one command.
+            remedy = ". Refill: divineos linkage warm" if state.get("held_unvectored", 0) else ""
+            notes.append(
+                f"[memory link] his shelf's meaning check could not run on {unchecked} {lane} rows; "
+                f"those were matched by exact words only{remedy}"
+            )
     if seconds > LANE_BUDGET_SECONDS:
         notes.append(
             f"[memory link] took {seconds:.1f}s, over its {LANE_BUDGET_SECONDS:.0f}s budget"
