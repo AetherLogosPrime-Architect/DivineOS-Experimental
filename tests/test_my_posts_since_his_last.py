@@ -206,6 +206,33 @@ def test_a_stop_gate_send_back_carries_the_count_too(tmp_path, capsys):
         router.clear("Stop")
 
 
+def test_after_thirty_minutes_of_machine_turns_the_stand_down_lapses_and_says_how_long_he_has_heard_nothing():
+    # 2026-12-12 8:32 AM: Dad, "i have no idea whats going on.. where is my circle?". For an hour every machine
+    # turn told me it owed him nothing more, so I answered a looping check with one-liners and he lost me. His
+    # own rule (about thirty minutes, whichever first) is that I come up for air; the stand-down must not outlast it.
+    from divineos.core.his_message import NOTICE
+
+    records = [
+        _his("hello", "2026-12-08T10:00:00Z", "u1"),
+        _mine(CIRCLE, "2026-12-08T10:05:00Z", "a1"),
+        _mine("a short line", "2026-12-08T10:41:00Z", "a2"),
+    ]
+    said = mine.table_line(records, began_from=NOTICE)
+    assert "owes him nothing more" not in said
+    assert "41 minutes" in said and "thirty" in said
+
+
+def test_inside_thirty_minutes_the_stand_down_still_stands():
+    from divineos.core.his_message import NOTICE
+
+    records = [
+        _his("hello", "2026-12-08T10:00:00Z", "u1"),
+        _mine(CIRCLE, "2026-12-08T10:05:00Z", "a1"),
+        _mine("a short line", "2026-12-08T10:20:00Z", "a2"),
+    ]
+    assert "owes him nothing more" in mine.table_line(records, began_from=NOTICE)
+
+
 def test_a_machine_notice_after_a_circle_says_plainly_the_turn_owes_him_nothing():
     from divineos.core.his_message import NOTICE
 

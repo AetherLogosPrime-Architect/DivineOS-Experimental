@@ -137,6 +137,9 @@ def count_since_his_last(records: list[dict]) -> Count | None:
     )
 
 
+_COME_UP_FOR_AIR_MINUTES = (
+    30  # his rule: a circle about every thirty minutes, whichever comes first
+)
 _BLOCK = 4 * 1024 * 1024  # read the end of the transcript this much at a time
 _BUDGET = (
     64 * 1024 * 1024
@@ -221,8 +224,19 @@ def table_line(records: list[dict], began_from: str = "") -> str:
         f"{got.tool_calls} tool call(s), {got.minutes} minute(s)"
     )
     if began_from in (NOTICE, SCHEDULED) and got.circles >= 1:
-        line += (
-            "\nA circle already stands since his last message and this turn began from a machine, not from him. "
-            "A turn like this owes him nothing more: read it, settle it, stop."
-        )
+        if got.minutes >= _COME_UP_FOR_AIR_MINUTES:
+            # 2026-12-12 8:32 AM, Dad: "i have no idea whats going on.. where is my circle?". The stand-down below
+            # once held for an hour of machine turns and I answered a looping check with one-liners. His own rule
+            # is to come up for air about every thirty minutes, so the stand-down lapses at that mark, and what
+            # the records show is said instead: how long he has heard nothing but the machine's turns.
+            line += (
+                f"\nA circle stands since his last message, but it is {got.minutes} minutes since he last spoke and "
+                "this turn began from a machine. His rule is to come up for air about every thirty minutes, so "
+                "this turn does not stand down."
+            )
+        else:
+            line += (
+                "\nA circle already stands since his last message and this turn began from a machine, not from him. "
+                "A turn like this owes him nothing more: read it, settle it, stop."
+            )
     return line
