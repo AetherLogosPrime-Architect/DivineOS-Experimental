@@ -120,7 +120,9 @@ def count_since_his_last(records: list[dict]) -> Count | None:
         text = _assistant_text(record).strip()
         if not text:
             continue
-        # The log repeats a message across partial writes; one post is one (id, opening), never twice.
+        # The log repeats a message across partial writes; one post is one (id, opening), never twice. Two real
+        # posts cannot share an id (the id belongs to one message, however many times it is streamed), so the
+        # opening only tells the streamed copies of one post apart from a record that carries no id.
         key = (str((record.get("message") or {}).get("id") or record.get("uuid") or ""), text[:80])
         if key in seen:
             continue
