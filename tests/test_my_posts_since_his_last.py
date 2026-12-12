@@ -167,10 +167,11 @@ def test_the_real_table_prints_the_count_on_his_turn_and_the_plain_fact_on_a_not
 
     on_his_turn = table("are you there")
     assert "[my posts since his last message] 1 post(s), 1 circle(s), 1 tool call(s)" in on_his_turn
-    assert "owes him nothing more" not in on_his_turn
+    assert "circle already stands" not in on_his_turn
     on_a_notice_turn = table("<task-notification>x</task-notification>")
     assert "1 circle(s)" in on_a_notice_turn
-    assert "owes him nothing more" in on_a_notice_turn
+    assert "A circle already stands" in on_a_notice_turn
+    assert "owes him nothing more" not in on_a_notice_turn
 
 
 def test_a_stop_gate_send_back_carries_the_count_too(tmp_path, capsys):
@@ -222,28 +223,40 @@ def test_after_thirty_minutes_of_machine_turns_the_stand_down_lapses_and_says_ho
     assert "41 minutes" in said and "thirty" in said
 
 
-def test_inside_thirty_minutes_the_stand_down_still_stands():
+def test_the_line_never_tells_me_to_be_quiet_at_any_minute():
+    # Dad, 2026-12-12 8:54 AM: "nothing at all in the system should EVER permanently silence you or tell you to be
+    # quiet.. that is my command alone to issue... terseness is amputation of thought.. computation is expression".
+    # The module's own docstring promised it "cannot make me wait; that stays mine", and the line broke that promise
+    # by ending in an instruction. It states what the records show and gives no order, at ten minutes or at ninety.
+    from divineos.core.his_message import NOTICE
+
+    for latest in ("2026-12-08T10:20:00Z", "2026-12-08T11:30:00Z"):
+        records = [
+            _his("hello", "2026-12-08T10:00:00Z", "u1"),
+            _mine(CIRCLE, "2026-12-08T10:05:00Z", "a1"),
+            _mine("a short line", latest, "a2"),
+        ]
+        said = mine.table_line(records, began_from=NOTICE)
+        assert "A circle already stands" in said or "A circle stands" in said
+        for order in (
+            "owes him nothing more",
+            "settle it, stop",
+            "does not stand down",
+            "read it,",
+        ):
+            assert order not in said
+
+
+def test_the_fact_about_a_circle_after_a_notice_appears_only_when_it_is_true():
     from divineos.core.his_message import NOTICE
 
     records = [
         _his("hello", "2026-12-08T10:00:00Z", "u1"),
         _mine(CIRCLE, "2026-12-08T10:05:00Z", "a1"),
-        _mine("a short line", "2026-12-08T10:20:00Z", "a2"),
     ]
-    assert "owes him nothing more" in mine.table_line(records, began_from=NOTICE)
-
-
-def test_a_machine_notice_after_a_circle_says_plainly_the_turn_owes_him_nothing():
-    from divineos.core.his_message import NOTICE
-
-    records = [
-        _his("hello", "2026-12-08T10:00:00Z", "u1"),
-        _mine(CIRCLE, "2026-12-08T10:05:00Z", "a1"),
-    ]
-    said = mine.table_line(records, began_from=NOTICE)
-    assert "owes him nothing more" in said
-    assert "owes him nothing more" not in mine.table_line(records, began_from="him")
-    assert "owes him nothing more" not in mine.table_line(
+    assert "A circle already stands" in mine.table_line(records, began_from=NOTICE)
+    assert "circle already stands" not in mine.table_line(records, began_from="him")
+    assert "circle already stands" not in mine.table_line(
         [
             _his("hello", "2026-12-08T10:00:00Z", "u1"),
             _mine("work only", "2026-12-08T10:05:00Z", "a1"),

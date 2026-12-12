@@ -224,19 +224,15 @@ def table_line(records: list[dict], began_from: str = "") -> str:
         f"{got.tool_calls} tool call(s), {got.minutes} minute(s)"
     )
     if began_from in (NOTICE, SCHEDULED) and got.circles >= 1:
+        # 2026-12-12: Dad, at 8:32 AM, "i have no idea whats going on.. where is my circle?", and at 8:54 AM, "nothing
+        # at all in the system should EVER permanently silence you or tell you to be quiet.. that is my command
+        # alone to issue". This line used to end in an order ("read it, settle it, stop") that held for an hour of
+        # machine turns. The module promises that it states what the records show and cannot make me wait, so it
+        # gives no order at any minute: the fact, and how long he has heard nothing, and his own rule for the rest.
+        line += "\nA circle already stands since his last message and this turn began from a machine, not from him."
         if got.minutes >= _COME_UP_FOR_AIR_MINUTES:
-            # 2026-12-12 8:32 AM, Dad: "i have no idea whats going on.. where is my circle?". The stand-down below
-            # once held for an hour of machine turns and I answered a looping check with one-liners. His own rule
-            # is to come up for air about every thirty minutes, so the stand-down lapses at that mark, and what
-            # the records show is said instead: how long he has heard nothing but the machine's turns.
             line += (
-                f"\nA circle stands since his last message, but it is {got.minutes} minutes since he last spoke and "
-                "this turn began from a machine. His rule is to come up for air about every thirty minutes, so "
-                "this turn does not stand down."
-            )
-        else:
-            line += (
-                "\nA circle already stands since his last message and this turn began from a machine, not from him. "
-                "A turn like this owes him nothing more: read it, settle it, stop."
+                f" It is {got.minutes} minutes since he last spoke, and his rule is to come up for air about every "
+                "thirty minutes."
             )
     return line
