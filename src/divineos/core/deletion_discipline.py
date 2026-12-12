@@ -22,6 +22,7 @@ import re
 import time
 from typing import Any
 
+from divineos.core.atomic_io import atomic_write_text
 from divineos.core.paths import marker_path
 
 _JUSTIFICATION_FILE = "deletion_justifications.json"
@@ -123,7 +124,8 @@ def _load() -> list[dict[str, Any]]:
 def _save(entries: list[dict[str, Any]]) -> None:
     p = marker_path(_JUSTIFICATION_FILE)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+    # whole or not at all: a bad file reads as [], losing every earlier justification; per process, as hooks overlap
+    atomic_write_text(p, json.dumps(entries, indent=2), per_process=True)
 
 
 def record_justification(
