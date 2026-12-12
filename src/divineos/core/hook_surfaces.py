@@ -378,6 +378,45 @@ def no_verify_cost_surface(payload: dict) -> SurfaceOutcome | None:
     )
 
 
+def pre_tool_use_gate_surface(payload: dict) -> SurfaceOutcome | None:
+    """The whole pre-tool-use gate (goal, ownership, overdue pre-registration, and every gate in
+    ``hooks/pre_tool_use_gate.py``) run in-process, replacing the require-goal.sh shell hook.
+
+    The shell hook started a shell and an interpreter on every Edit, Write, NotebookEdit and Bash call
+    (1,300 s over 702 runs, median 1.4 s) to run this one module, with stderr discarded and every internal
+    error failing open silently. Here a gate that cannot run is reported by name (could-not-run) and arms the
+    must-read; a denial keeps the permission-decision wire protocol it always used (``json_deny``).
+
+    ONE DELIBERATE WIRE DIFFERENCE, said here: the module's soft advisory returned ``permissionDecision:
+    allow`` with context, which auto-approves the call. The router carries spoken text as context only, so
+    the permission flow is left alone. That is a tightening, named in the walk (walk-32be3745c10b).
+    """
+    name = "pre_tool_use_gate"
+    from divineos.hooks import pre_tool_use_gate as gate
+
+    try:
+        decision = gate.decide(payload)
+    except Exception as exc:  # noqa: BLE001 — loud, never a quiet pass
+        return SurfaceOutcome(
+            name=name, error=f"{type(exc).__name__}: {exc}", state="could-not-run"
+        )
+    if decision is None:
+        return None
+    shape = decision.get("hookSpecificOutput") or {}
+    if shape.get("permissionDecision") == "deny":
+        return SurfaceOutcome(
+            name=name,
+            refused=True,
+            reason=str(shape.get("permissionDecisionReason") or ""),
+            json_deny=True,
+            state="spoke",
+        )
+    text = str(shape.get("additionalContext") or "")
+    if text:
+        return SurfaceOutcome(name=name, output=text, state="spoke")
+    return None
+
+
 def require_briefing_surface(payload: dict) -> SurfaceOutcome | None:
     """Refuse substantive tools while the briefing is stale or never loaded.
 
@@ -2331,6 +2370,55 @@ def his_words_surface(payload: dict) -> SurfaceOutcome | None:
     )
 
 
+_HIS_VOICE_REMEDY = (
+    "\n\nRemedy: answer him in a reply with no tool call and end the turn.\n"
+    "Before you stop, make sure your letter doorbell is listening: "
+    "bash scripts/letter_doorbell.sh <seat>, in the background\n"
+)
+
+
+def his_voice_ends_the_turn_surface(payload: dict) -> SurfaceOutcome | None:
+    """Refuse a tool call while he has spoken into the running turn and not yet been answered.
+
+    Moved here from his-voice-ends-the-turn.sh (2026-11-28): a shell plus Python on every
+    tool call, the fourth-largest PreToolUse cost in the timing log. The decision is the same
+    one the shell wrapper made through ``divineos.hooks.his_voice_hook``; the words are the
+    same. A could-not-look is reported as could-not-run, never as "he did not speak".
+    """
+    from divineos.core import his_voice_ends_the_turn as hv
+
+    name = "his_voice_ends_the_turn"
+    if payload.get("agent_id"):
+        # A helper I started was not spoken to; my own next call is the one that waits.
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    tool_name = str(payload.get("tool_name") or "")
+    tool_input = payload.get("tool_input") or {}
+    path = payload.get("transcript_path")
+    if hv.let_through(tool_name, tool_input, path):
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    if not path:
+        return SurfaceOutcome(
+            name=name,
+            error="no transcript path in the payload; could not look whether he spoke",
+            state="could-not-run",
+        )
+    verdict = hv.spoke_mid_turn(path)
+    if verdict.state == hv.UNREADABLE:
+        return SurfaceOutcome(
+            name=name,
+            error=f"could not read {path}; could not look whether he spoke",
+            state="could-not-run",
+        )
+    if verdict.state != hv.SPOKE:
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    return SurfaceOutcome(
+        name=name,
+        refused=True,
+        reason=hv.refusal(verdict.his_words) + _HIS_VOICE_REMEDY,
+        state="spoke",
+    )
+
+
 def slashed_ref_path_surface(payload: dict) -> SurfaceOutcome | None:
     """Refuse a git argument the Windows shell rewrites before git sees it.
 
@@ -2782,6 +2870,17 @@ def install() -> None:
         register("PreToolUse", "require_briefing", require_briefing_surface)
     if "must_read" not in registered("PreToolUse"):
         register("PreToolUse", "must_read", must_read_surface)
+    # 2026-11-28, registered in the same change as the surface: moved from require-goal.sh, which ran this
+    # whole gate from a shell and an interpreter on every call. tools = exactly what the shell hook's matcher
+    # watched (Edit|Write|NotebookEdit|Bash), because a surface defaults to the doorbell's eight tools and an
+    # unscoped fold would have started refusing Read, Glob, Grep and PowerShell.
+    if "pre_tool_use_gate" not in registered("PreToolUse"):
+        register(
+            "PreToolUse",
+            "pre_tool_use_gate",
+            pre_tool_use_gate_surface,
+            tools=("Edit", "Write", "NotebookEdit", "Bash"),
+        )
     # Beside must_read, which it mirrors: that one holds work for a file a surface handed me;
     # this one holds it for a letter the bell rang for (prereg-4ae408966aed).
     if "unread_letter" not in registered("PreToolUse"):
@@ -2834,6 +2933,13 @@ def install() -> None:
     # weeks. This is the door on every path a quote of him is written through.
     if "his_words" not in registered("PreToolUse"):
         register("PreToolUse", "his_words", his_words_surface)
+    # 2026-11-28, registered in the same change as the surface: moved from his-voice-ends-the-turn.sh
+    # (a shell and Python on every tool call; 1,033 runs, median 1.4 s in the timing log).
+    if "his_voice_ends_the_turn" not in registered("PreToolUse"):
+        # tools="*": the shell hook watched every tool, so the surface asks for every tool.
+        register(
+            "PreToolUse", "his_voice_ends_the_turn", his_voice_ends_the_turn_surface, tools="*"
+        )
     # 2026-10-21, registered in the same change as the surface (a surface nothing dispatches is an
     # alarm with the cable coiled beside it): Dad's fourth statement that trials are counted in uses.
     if "trial_in_days" not in registered("PreToolUse"):

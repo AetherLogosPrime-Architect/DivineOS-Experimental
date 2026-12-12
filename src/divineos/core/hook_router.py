@@ -290,14 +290,100 @@ def _arm_must_read_for_errors(result: "RouterResult", event: str) -> None:
 
 _REGISTRY: dict[str, list[tuple[str, _Surface]]] = {e: [] for e in EVENTS}
 
+#: The tools the PreToolUse doorbell watched when it was the narrow one (the matcher in settings.json,
+#: until 2026-11-28). A PreToolUse surface that does not say otherwise keeps exactly this scope, so
+#: widening the doorbell to every tool changes nothing a surface was already doing.
+DEFAULT_PRETOOL_TOOLS: frozenset[str] = frozenset(
+    {"Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "Read", "Glob", "Grep"}
+)
 
-def register(event: str, name: str, fn: _Surface) -> None:
-    """Attach a surface to an event. Order of registration is order of run."""
+#: (event, surface name) -> the tool names the surface acts on, or None for every tool. Only PreToolUse
+#: is scoped; the other events carry no tool.
+_SCOPE: dict[tuple[str, str], frozenset[str] | None] = {}
+
+
+def _scope_of_request(tools: object) -> frozenset[str] | None:
+    """Validate a registration's ``tools``: "*" (every tool) or a non-empty set of tool names."""
+    if tools == "*":
+        return None
+    if isinstance(tools, (tuple, list, set, frozenset)) and tools:
+        names = frozenset(tools)
+        if all(isinstance(n, str) and n for n in names):
+            return names
+    raise ValueError(f"tools must be '*' or a non-empty collection of tool names, got {tools!r}")
+
+
+#: Surfaces that run BEFORE every other surface of their event, whatever order they were registered in
+#: (Dad, 2026-12-08: the circle keeps dropping and he is done asking). The doorbell runs its surfaces one
+#: after another inside one budget and reports the ones it ran out of time for as "not reached", so the
+#: surface registered last is the first one a busy machine drops, and a dropped check looks to him like a
+#: reply that passed. The circle's check and the reply-shape check are the two whose silence costs him the
+#: most, so they are first; the order of everything else is exactly what it was.
+RUN_FIRST: dict[str, tuple[str, ...]] = {
+    "Stop": ("dads_room", "summary_room"),
+    # Before a tool call: his-voice first, then the gates whose silence cannot be taken back. A call that
+    # goes through unchecked is the one failure the doorbell cannot undo (Aletheia, 2026-12-08, on #905).
+    "PreToolUse": (
+        "his_voice_ends_the_turn",
+        "pr_merge_gate",
+        "pr_merge_freshness",
+        "pr_create_gate",
+    ),
+}
+
+#: The gates where "could not check this in time" is a REFUSAL, not a pass. For most surfaces a late or broken
+#: check is reported by name and the call goes ahead, which costs a missed catch and nothing more. These
+#: three guard a merge or a pull request being opened: once it has happened it cannot be taken back, and
+#: "I could not check this merge, run it again" costs one retry. A merge that went through unchecked costs
+#: main. The list is short and named here, in code the reviewers read, so the guard does not set its own list.
+DENY_IF_NOT_REACHED: dict[str, frozenset[str]] = {
+    "PreToolUse": frozenset({"pr_merge_gate", "pr_merge_freshness", "pr_create_gate"}),
+}
+
+
+def _could_not_check(event: str, name: str, why: str) -> SurfaceOutcome:
+    """What a surface that could not run becomes: a refusal if it guards something irreversible, else a report."""
+    if name in DENY_IF_NOT_REACHED.get(event, frozenset()):
+        return SurfaceOutcome(
+            name=name,
+            refused=True,
+            state="spoke",
+            reason=(
+                f"{name} could not check this call ({why}), and it guards something that cannot be taken "
+                "back, so the call was held rather than passed. Nothing was run. Run the same command again."
+            ),
+        )
+    return SurfaceOutcome(name=name, error=why, state="could-not-run")
+
+
+def register(event: str, name: str, fn: _Surface, tools: object = None) -> None:
+    """Attach a surface to an event. Order of registration is order of run, except for ``RUN_FIRST``.
+
+    ``tools`` (PreToolUse only) says which tools the surface is about: "*" for every tool, or a
+    collection of names. Left out, it is the eight tools the doorbell always watched.
+    """
     if event not in _REGISTRY:
         raise ValueError(f"unknown hook event {event!r}; known: {', '.join(EVENTS)}")
     if any(n == name for n, _ in _REGISTRY[event]):
         raise ValueError(f"surface {name!r} already registered for {event}")
-    _REGISTRY[event].append((name, fn))
+    if event == "PreToolUse":
+        _SCOPE[(event, name)] = DEFAULT_PRETOOL_TOOLS if tools is None else _scope_of_request(tools)
+    elif tools is not None:
+        raise ValueError(f"tools is a PreToolUse scope; {event} carries no tool")
+    first = RUN_FIRST.get(event, ())
+    if name in first:
+        # Behind the priority surfaces that stand before it in the list, ahead of everything else.
+        ahead = sum(
+            1 for n, _ in _REGISTRY[event] if n in first and first.index(n) < first.index(name)
+        )
+        _REGISTRY[event].insert(ahead, (name, fn))
+    else:
+        _REGISTRY[event].append((name, fn))
+
+
+def scope_of(event: str, name: str) -> frozenset[str] | None:
+    """The tools a PreToolUse surface acts on (None means every tool)."""
+    return _SCOPE[(event, name)]
 
 
 def registered(event: str) -> list[str]:
@@ -310,18 +396,95 @@ def clear(event: str | None = None) -> None:
     if event is None:
         for e in _REGISTRY:
             _REGISTRY[e] = []
+        _SCOPE.clear()
     else:
         _REGISTRY[event] = []
+        for key in [k for k in _SCOPE if k[0] == event]:
+            del _SCOPE[key]
 
 
-def dispatch(event: str, payload: dict) -> RouterResult:
+#: Seconds the whole doorbell for an event may spend before it stops starting surfaces and SAYS which it
+#: did not reach. Each is smaller than that event's doorbell limit in .claude/settings.json (a test holds
+#: the two apart), so the doorbell finishes and reports instead of being cut dead with nothing said. A
+#: surface the harness cut was reported only as "a hook didn't answer in time" (measured 2026-11-28: the
+#: Stop doorbell ran past its 10 s limit on 13 of 39 stops, up to 105 s).
+#:
+#: CALIBRATED FROM THE TIMING LOG, NOT GUESSED (corrected 2026-11-28, the hour the first guess went live). The
+#: first numbers (4 s a surface, 7 s an event) cut checks that used to run: every doorbell is a fresh process
+#: where imports are cold, the PreToolUse doorbell's own p99 is 8 s, and the Stop doorbell's MEDIAN is 8.6 s
+#: against its 10 s limit. A budget exists to make the harness's cut visible, never to shorten the window the
+#: harness already gave, so each event budget sits one second under its doorbell's limit.
+EVENT_BUDGET_S: dict[str, float] = {
+    "SessionStart": 4.0,
+    "UserPromptSubmit": 9.0,
+    "PreCompact": 240.0,
+    "PostCompact": 8.0,
+    "PreToolUse": 9.0,
+    "PostToolUse": 18.0,
+    "Stop": 9.0,
+}
+
+#: Seconds one surface may take. A surface that overruns is reported could-not-run, never a pass, and the
+#: ones after it still run (Aria's 2026-08-24 invariants: deny is not fail-open; one failure takes no other).
+#: Six seconds leaves three for the rest of a nine-second doorbell; a surface that needs longer than that is
+#: itself the finding.
+SURFACE_BUDGET_S: dict[str, float] = {event: 6.0 for event in EVENTS} | {
+    "SessionStart": 4.0,
+    "PreCompact": 240.0,
+    "PostToolUse": 10.0,
+}
+
+
+def _run_within(fn: _Surface, payload: dict, seconds: float):
+    """Run one surface in a worker thread. Returns ("ok", outcome), ("raised", exc) or ("late", None).
+
+    A thread cannot be killed, so a late surface is abandoned (daemon: it cannot hold the process open).
+    That is the honest limit: the doorbell stops waiting and says so; whatever the surface was doing may
+    still finish in the background.
+    """
+    import threading
+
+    box: dict = {}
+
+    def target() -> None:
+        try:
+            box["outcome"] = fn(payload)
+        except Exception as exc:  # noqa: BLE001 — isolation IS the design
+            box["raised"] = exc
+
+    worker = threading.Thread(target=target, daemon=True)
+    worker.start()
+    worker.join(max(seconds, 0.0))
+    if worker.is_alive():
+        return "late", None
+    if "raised" in box:
+        return "raised", box["raised"]
+    return "ok", box.get("outcome")
+
+
+def dispatch(
+    event: str,
+    payload: dict,
+    *,
+    surface_budget: float | None = None,
+    event_budget: float | None = None,
+) -> RouterResult:
     """Run every surface for ``event``. One failure never stops the rest.
 
     This function is the load-bearing piece the whole consolidation rests on,
     so it does the least possible: iterate, isolate, collect. No surface can
     see another's result, and none can prevent another from running.
+
+    Each surface has a time budget and the doorbell has one for the whole event. A surface that overruns,
+    and every surface the doorbell ran out of time for, is reported could-not-run BY NAME: late is never
+    a pass, and never silent.
     """
+    import time
+
     result = RouterResult(event=event)
+    per_surface = SURFACE_BUDGET_S.get(event, 4.0) if surface_budget is None else surface_budget
+    total = EVENT_BUDGET_S.get(event, 7.0) if event_budget is None else event_budget
+    deadline = time.monotonic() + total
     if event not in _REGISTRY:
         result.errored.append(SurfaceOutcome(name="<router>", error=f"unknown event {event!r}"))
         return result
@@ -346,17 +509,46 @@ def dispatch(event: str, payload: dict) -> RouterResult:
         except Exception:  # noqa: BLE001 — fail toward gates-behave-normally
             remedy = False
 
+    tool = str(payload.get("tool_name") or "")
     for name, fn in _REGISTRY[event]:
-        try:
-            outcome = fn(payload)
-        except Exception as exc:  # noqa: BLE001 — isolation IS the design
-            result.errored.append(
-                SurfaceOutcome(
-                    name=name,
-                    error=f"{type(exc).__name__}: {exc}",
-                )
+        if event == "PreToolUse":
+            scope = _SCOPE.get((event, name), DEFAULT_PRETOOL_TOOLS)
+            # A payload that does not name its tool keeps every gate on: a check that cannot tell
+            # which tool this is must not read that as "not mine" (could-not-look is never a pass).
+            if tool and scope is not None and tool not in scope:
+                continue  # not this surface's tool: it was never asked, so it cannot refuse
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            cannot = _could_not_check(
+                event,
+                name,
+                f"not run: the {event} doorbell was out of time ({total:g} s) before it reached this surface",
             )
+            (result.refusals if cannot.refused else result.errored).append(cannot)
             continue
+        how, value = _run_within(fn, payload, min(per_surface, remaining))
+        if how == "late":
+            cannot = _could_not_check(
+                event,
+                name,
+                f"exceeded its time budget ({min(per_surface, remaining):g} s) and was left behind",
+            )
+            (result.refusals if cannot.refused else result.errored).append(cannot)
+            continue
+        if how == "raised":
+            if name in DENY_IF_NOT_REACHED.get(event, frozenset()):
+                result.refusals.append(
+                    _could_not_check(event, name, f"{type(value).__name__}: {value}")
+                )
+            else:
+                result.errored.append(
+                    SurfaceOutcome(
+                        name=name,
+                        error=f"{type(value).__name__}: {value}",
+                    )
+                )
+            continue
+        outcome = value
         if outcome is None:
             continue
         if outcome.error is not None:
@@ -552,10 +744,36 @@ def main(event: str, payload: dict) -> int:
         print(traceback.format_exc()[:800], file=sys.stderr)
         return 0
 
-    if event == "UserPromptSubmit":
+    if event in ("UserPromptSubmit", "PostToolUse"):
+        # PostToolUse joined 2026-11-28, the hour its text first reached me: a page that arrives on every tool
+        # call and says the same thing is the wallpaper he has named, so unchanged text collapses to a pointer.
         _collapse_repeats(result)
     out, withheld = result.deliverable()
-    if out:
+    # WHERE PLAIN STDOUT ARRIVES AND WHERE IT DOES NOT (measured 2026-11-28 in a 522 MB transcript: the
+    # commit-time prime, spoken as plain stdout through this router, was recorded 1,062 times as a hook that
+    # succeeded and 0 times as context the model received; the state gate, which prints the JSON form, arrived
+    # 239 of 239). The hooks reference documents plain stdout reaching the model on UserPromptSubmit and
+    # SessionStart and documents hookSpecificOutput.additionalContext for PreToolUse, and is silent on plain
+    # stdout there. So PreToolUse text travels in the documented JSON; every other event is left as it was.
+    # With an exit-2 refusal the harness ignores stdout, so the plain print stays for that one case.
+    # PostToolUse is the same: the refusal-stretch page and letter-claims note, spoken as plain stdout, were
+    # recorded as succeeded 9,730 times and arrived 0 times, and the reference documents the nested form there too.
+    as_context = event in ("PreToolUse", "PostToolUse") and bool(out)
+    exit_two_refusal = bool(result.refusals) and not any(o.json_deny for o in result.refusals)
+    if as_context and not result.refusals:
+        import json as _json
+
+        print(
+            _json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": event,
+                        "additionalContext": out,
+                    }
+                }
+            )
+        )
+    elif out and not (as_context and not exit_two_refusal):
         print(out)
     if withheld:
         # NAMED, never silently dropped. An absent surface that says its own
@@ -581,17 +799,16 @@ def main(event: str, payload: dict) -> int:
         import json as _json
 
         reasons = "\n\n".join(f"{o.name}: {o.reason}" for o in result.refusals)
-        print(
-            _json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": event,
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reasons,
-                    }
-                }
+        decision = {
+            "hookEventName": event,
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reasons,
+        }
+        if as_context:
+            decision["additionalContext"] = (
+                out  # the spoken text rides with the refusal, never lost
             )
-        )
+        print(_json.dumps({"hookSpecificOutput": decision}))
         # Errors still reported; they never block.
         errs = "\n".join(
             f"[router] surface {o.name} COULD NOT RUN: {o.error} "
