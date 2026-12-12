@@ -232,8 +232,52 @@ def test_a_push_with_a_trailing_clause_cannot_ride_the_refund(world) -> None:
     _spend(spent)
     _git(world["work"], "push", "-q", "origin", "HEAD:refs/heads/backup/x")
     result = bk.refund_if_not_landed(GATE, spent + "; exit 1", cwd=str(world["work"]), now=110.0)
-    assert result in ("landed", "not-this-push"), result
+    assert result in ("landed", "not-this-push", "chained"), (
+        result
+    )  # chained: `exit` is not output handling
     assert not bk.status().held
+
+
+@pytest.mark.parametrize(
+    "chain",
+    [
+        "git push origin HEAD:refs/heads/b && git push origin :refs/heads/b",
+        "git push origin HEAD:refs/heads/b; git push origin --delete b",
+        "git push origin HEAD:refs/heads/b ; git push origin :b",
+        "git push origin HEAD:refs/heads/b && $(git push origin :refs/heads/b)",
+        "git push origin HEAD:refs/heads/b\ngit push origin :refs/heads/b",
+    ],
+)
+def test_a_push_that_landed_and_was_deleted_in_the_same_command_keeps_the_key_spent(
+    world, chain: str
+) -> None:
+    """Aletheia's attack, 2026-12-12. The refund asks the remote AFTER the whole command has run, so a push
+    that landed and was then deleted by a second push in the same command reads as 'never landed' and
+    returns the key, repeatably. The key spent on a push that happened must stay spent whatever follows it."""
+    first = bk._push_segment(chain)
+    bk.spend(GATE, first, now=100.0)
+    assert not bk.status().held
+    # Run the command for real: the first push lands, the second deletes what it made.
+    _git(world["work"], "push", "-q", "origin", "HEAD:refs/heads/b")
+    _git(world["work"], "push", "-q", "origin", ":refs/heads/b")
+    assert not _git(world["work"], "ls-remote", "origin", "refs/heads/b"), "the control: it is gone"
+    result = bk.refund_if_not_landed(GATE, chain, cwd=str(world["work"]), now=110.0)
+    assert result == "chained", result
+    assert not bk.status().held, "the key stays spent"
+
+
+@pytest.mark.parametrize(
+    "tail",
+    ["; echo done", " && echo ok", " 2>&1 | tail -5", " | cat", "; sleep 1"],
+)
+def test_a_harmless_clause_after_a_failed_push_still_refunds_the_key(world, tail: str) -> None:
+    """The honest case must not be broken by the fix: a push that never landed, followed only by output
+    handling, still gives the key back."""
+    spent = "git push nowhere HEAD:refs/heads/backup/x"
+    bk.spend(GATE, bk._push_segment(spent + tail), now=100.0)
+    result = bk.refund_if_not_landed(GATE, spent + tail, cwd=str(world["work"]), now=110.0)
+    assert result == "refunded", result
+    assert bk.status().held, "the key is back"
 
 
 def test_no_spend_means_nothing_to_refund(world) -> None:

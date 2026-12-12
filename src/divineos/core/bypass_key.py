@@ -299,6 +299,10 @@ REFUND_GATE = "check-branch-on-push"
 REFUND_WINDOW_SECONDS = 1800
 _VALUE_OPTIONS = {"-o", "--push-option", "--receive-pack", "--exec"}
 _UNCLEAR_OPTIONS = {"--repo", "--all", "--mirror", "--branches", "--delete", "-d"}
+# What may follow the push in the same command without being able to touch the remote's refs: it only shows or
+# trims output. Anything else after the push, including a second push, a subshell, or a command we do not know,
+# means the remote's state AFTER the command is not the state the push left (Aletheia, 2026-12-12).
+_HARMLESS_AFTER = {"echo", "tail", "head", "cut", "cat", "true", "printf", "sleep"}
 
 
 def _push_segment(command: str) -> str:
@@ -309,12 +313,39 @@ def _push_segment(command: str) -> str:
     return command[at:].split(";")[0].split("&&")[0].split("||")[0].split("|")[0]
 
 
+def _something_after_the_push(command: str) -> bool:
+    """True when the command holds anything after the push segment that is not plain output handling.
+
+    The refund asks the remote AFTER the whole command has run. A second push in the same command can delete
+    what the first one created, so a push that LANDED reads as one that never did and the key comes back,
+    again and again (Aletheia, 2026-12-12, `git push origin x:refs/heads/b && git push origin :refs/heads/b`).
+    So a refund is only possible when everything after the push is a command that cannot touch a ref. A
+    redirection such as `2>&1` stays part of the segment, because it is part of the push itself."""
+    import re
+
+    at = command.find("git push")
+    if at < 0:
+        return False
+    segment = _push_segment(command)
+    # A second push anywhere in the command, or a second line inside the segment the spend side recorded
+    # (it cuts only at ; && || and |, never at a newline), is more than one thing happening to the remote.
+    if "git push" in command[at + len("git push") :] or "\n" in segment.strip():
+        return True
+    rest = command[at + len(segment) :]
+    for part in re.split(r"&&|\|\||;|\||\n", rest):
+        words = part.strip().split()
+        if words and words[0] not in _HARMLESS_AFTER:
+            return True
+    return False
+
+
 def _named_refs(segment: str) -> tuple[str | None, list[tuple[str, str]], bool]:
     """(remote, the refs the push names clearly as (source, full destination), unclear).
 
     ``unclear`` is True when anything about the push cannot be read from the command: no remote, no ref,
     a bare name git resolves by its own rules, a delete, ``--all``. The clear refs are still returned, so a
     ref that clearly landed beside an unclear one still counts as landed."""
+    import re
     import shlex
 
     try:
@@ -329,7 +360,13 @@ def _named_refs(segment: str) -> tuple[str | None, list[tuple[str, str]], bool]:
     i = 0
     while i < len(args):
         arg = args[i]
-        if arg in _UNCLEAR_OPTIONS or arg.startswith("--repo="):
+        if re.match(r"^\d*>{1,2}", arg):
+            # A redirection (`2>&1`, `>out`, `2>/dev/null`) is part of the shell line, not a ref the push names;
+            # a bare `>` or `>>` takes the next word as its file. Found by Aletheia's hold on this piece: a
+            # trailing `2>&1` used to read as a bare ref name and made every such push 'unclear'.
+            if re.fullmatch(r"\d*>{1,2}", arg):
+                i += 1
+        elif arg in _UNCLEAR_OPTIONS or arg.startswith("--repo="):
             unclear = True
         elif arg in _VALUE_OPTIONS:
             i += 1
@@ -435,6 +472,11 @@ def refund_if_not_landed(
     when = now or time.time()
     if when - st.spent_at > REFUND_WINDOW_SECONDS:
         return "too-late"
+    if _something_after_the_push(command):
+        # The remote is asked after the WHOLE command, so anything after the push that is not plain output
+        # handling could have undone it (a second push that deletes the branch). The key stays spent, and
+        # this is neither a doubt refund nor a clear no: nothing here is asked of the remote at all.
+        return "chained"
     remote, refs, unclear = _named_refs(segment)
     answers = (
         [_ref_landed(remote, source, destination, cwd) for source, destination in refs]

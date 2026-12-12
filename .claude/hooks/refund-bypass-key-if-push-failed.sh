@@ -38,6 +38,12 @@ try:
             '(The remote was asked, not the exit code.)',
             file=sys.stderr,
         )
+    elif result == 'chained':
+        print(
+            '[bypass-key] that command held something after the push besides output handling, so the key '
+            'stays spent: a second push could have undone the first, and the remote is asked only afterwards.',
+            file=sys.stderr,
+        )
     elif result == 'refunded-on-doubt':
         print(
             '[bypass-key] I could not tell whether that push landed (check git ls-remote), so your key is '
