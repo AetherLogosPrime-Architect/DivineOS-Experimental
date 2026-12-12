@@ -168,12 +168,21 @@ def derive_and_set_goal_from_prompt(prompt: str) -> str | None:
     raising. The composer should never be blocked by auto-goal failure —
     the existing manual 'divineos goal add' path always remains available.
     """
-    if not is_work_shape_prompt(prompt):
-        return None
-
     try:
+        from divineos.core.harness_envelopes import nothing_of_his, strip_envelopes
         from divineos.core.hud_state import add_goal, has_session_fresh_goal
     except _AG_ERRORS:
+        return None
+
+    # A turn the harness starts by itself (a Stop-hook notice, a doorbell) arrives through the same door as
+    # his words, and was being filed as his goal (goals 1 and 2 on Aria's list, 6 on Aether's, 2026-12-08).
+    # Judged by the house's one list of what is the machine's, at the moment of filing: any cleanup after is
+    # the later event, by which time the goal gate has already read the noise as his ask (walk-9a4c272c5b2b).
+    if nothing_of_his(prompt):
+        return None
+    prompt = strip_envelopes(prompt)
+
+    if not is_work_shape_prompt(prompt):
         return None
 
     try:

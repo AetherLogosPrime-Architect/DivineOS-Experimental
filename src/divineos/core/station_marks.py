@@ -388,6 +388,27 @@ def bind_to_request(item_id: str, request_id: int) -> None:
     path.write_text(json.dumps({"request_id": int(request_id)}), encoding="utf-8")
 
 
+def bound_request_of(item_id: str) -> int | None:
+    """Which of his asks this work is tied to; None only when it is tied to nothing.
+
+    Public so the command that ties work to an ask can refuse a silent re-tie
+    (walk-db6ad9d8e7b7, Breaker): a second bind that overwrote the first would
+    let me re-point finished work at an easier row. A file that EXISTS but
+    cannot be read is not "tied to nothing" -- it raises, because treating a
+    corrupted tie as absent would let the command overwrite it.
+    """
+    bound = _item_dir(item_id) / "bound_request.json"
+    if not bound.exists():
+        return None
+    try:
+        return int(json.loads(bound.read_text(encoding="utf-8"))["request_id"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise MarkRefused(
+            f"the tie for {item_id} exists but cannot be read ({exc.__class__.__name__}); "
+            "fix or remove it by hand rather than binding over it"
+        ) from exc
+
+
 def _his_word(item_id: str) -> StationResult:
     """Read the repeat-counter for whether HE closed the row this work answers.
 

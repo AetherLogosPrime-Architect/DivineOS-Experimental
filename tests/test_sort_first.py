@@ -196,7 +196,7 @@ def test_the_stop_stands_down_on_retry_so_it_can_never_loop(capsys):
 
 def test_the_stop_says_nothing_once_he_is_sorted():
     uuid = _filed()
-    ha.sort(uuid, ha.STANDING, "", SEAT, addressed_to="both")
+    ha.sort(uuid, ha.STANDING, "", SEAT, addressed_to="both", integrated_at=__file__)
     assert sf.at_stop({}, SEAT) == sf.Verdict()
 
 
