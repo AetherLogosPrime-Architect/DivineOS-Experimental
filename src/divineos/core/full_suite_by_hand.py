@@ -289,9 +289,13 @@ def decide(command: str, repo: Path | None = None) -> str | None:
     # counts as everything. Failing closed refuses a named file inside a
     # wrapper too; the way out is to run it unwrapped.
     depth = 0
+    # Whether the refusal is for a run this read, or for a name it could not place (walk-8b1b8119595d). The
+    # second is refused all the same; only what is SAID differs, so the refused set stays exactly as it was.
+    unplaced = False
     # `echo pytest | sh`: the text is a program once it reaches the pipe.
     if _PYTEST_WORD.search(command) and _PIPE_INTO_INTERPRETER.search(command):
         hit = True
+        unplaced = True
         segments = []
     for s in segments:
         stripped = s.strip()
@@ -302,7 +306,9 @@ def decide(command: str, repo: Path | None = None) -> str | None:
             depth = max(0, depth - 1)
         if "pytest" in s.lower() and hidden:
             hit = True
-            break
+            unplaced = True
+            # Keep reading: a later segment may be a real run, and then part of the command WAS read.
+            continue
         moved = _cd_target(s)
         if moved is not None:
             if here is None or moved == "-" or any(c in moved for c in "$`~*?["):
@@ -313,6 +319,7 @@ def decide(command: str, repo: Path | None = None) -> str | None:
         args = _pytest_args(s)
         if args is not None and _whole_suite_from(args, base, here):
             hit = True
+            unplaced = False  # a run this read outranks a name it could not place, in what is said
             break
     if not hit:
         return None
@@ -326,6 +333,25 @@ def decide(command: str, repo: Path | None = None) -> str | None:
         if tests
         else "No changed file maps to a test file here. Name the test files you mean."
     )
+    if unplaced:
+        # It saw the runner's name somewhere it cannot read (a script body, a string handed to a shell, a group,
+        # a pipe into an interpreter, a command it cannot split) and fails closed, as it always has. Saying "this
+        # runs every test" there is untrue and sends me hunting for a run I never made.
+        return (
+            "THE FULL SUITE IS THE PUSH'S JOB.\n\n"
+            "I COULD NOT READ THIS COMMAND well enough to tell whether it runs the suite or only names the runner.\n\n"
+            "The runner's name is somewhere this check cannot place (a script body, a quoted string handed to a "
+            "shell, a group, a pipe into an interpreter, or quoting it cannot split), so it refuses to be safe. "
+            "That is not a claim that you ran the whole suite.\n\n"
+            "Two ways through:\n"
+            "  - If you only meant to name it (a test body, a note, a pattern): put that text in a file with the "
+            "Write tool, or leave the runner's name out of the script, and run what is left.\n"
+            "  - If you mean to run tests: run them unwrapped, with file names.\n\n"
+            'Dad, 2026-09-09: "is there a reason you continue to run the full suite and '
+            "gauntlet after every small change? do you realize that it takes upwards of "
+            '15-20 mins?" He has asked four times. The push runs the whole suite itself.\n\n'
+            + instead
+        )
     return (
         "THE FULL SUITE IS THE PUSH'S JOB. This runs every test in the house by hand.\n\n"
         'Dad, 2026-09-09: "is there a reason you continue to run the full suite and '
