@@ -55,6 +55,10 @@ __guardrail_required__ = True
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SPENT = "BYPASS_KEY_SPENT"
 RETURNED = "BYPASS_KEY_RETURNED"
+# A refund is NOT a repair (walk-5195f6e0680e, Tannen): RETURNED says "you fixed the lock", REFUNDED says
+# "the push the key was spent on never landed, so it was never used". One type would let a later reader
+# take a refund for a repaired gate.
+REFUNDED = "BYPASS_KEY_REFUNDED"
 
 # THE KEY IS ONLY READ FROM THE REAL LEDGER. Aria, 2026-09-30: DIVINEOS_DB
 # scopes to one command, so `DIVINEOS_DB=<fresh> git push` would read a fresh,
@@ -120,8 +124,8 @@ def _last_key_event() -> tuple[str, dict] | None:
                 raise NotAKnownLedger(first[0] if first else "")
             row = conn.execute(
                 "SELECT event_type, payload FROM system_events "
-                "WHERE event_type IN (?, ?) ORDER BY rowid DESC LIMIT 1",
-                (SPENT, RETURNED),
+                "WHERE event_type IN (?, ?, ?) ORDER BY rowid DESC LIMIT 1",
+                (SPENT, RETURNED, REFUNDED),
             ).fetchone()
     except (sqlite3.Error, OSError, ImportError):
         return None
@@ -143,7 +147,7 @@ def status() -> KeyStatus:
         return KeyStatus(held=False, readable=False)
     kind, payload = last
     if kind != SPENT:
-        return KeyStatus(held=True, last_reissue=payload if kind == RETURNED else {})
+        return KeyStatus(held=True, last_reissue=payload if kind in (RETURNED, REFUNDED) else {})
     return KeyStatus(
         held=False,
         spent_gate=str(payload.get("gate", "")),
@@ -283,3 +287,253 @@ def note_clean_pass(gate: str, command: str, now: float | None = None) -> bool:
         },
     )
     return True
+
+
+# THE KEY IS FOR A PUSH THAT HAPPENED (Dad 2026-11-15: "a failed bypass should never waste your key"). The
+# spend is at CHECK time, before the push has run, so a push stopped by anything else (a remote that was
+# never added, a second check inside git's pre-push hook, the network) cost the key twice in one afternoon.
+# The refund asks the REMOTE whether what was pushed landed, never the exit code (correction #227: a
+# trailing echo's zero read as git's), and refunds only on a clear "no" for EVERY named ref. Anything
+# unclear leaves the key spent, because could-not-tell must never mint a key. walk-5195f6e0680e.
+REFUND_GATE = "check-branch-on-push"
+REFUND_WINDOW_SECONDS = 1800
+_VALUE_OPTIONS = {"-o", "--push-option", "--receive-pack", "--exec"}
+_UNCLEAR_OPTIONS = {"--repo", "--all", "--mirror", "--branches", "--delete", "-d"}
+# What may follow the push in the same command without being able to touch the remote's refs: it only shows or
+# trims output. Anything else after the push, including a second push, a subshell, or a command we do not know,
+# means the remote's state AFTER the command is not the state the push left (Aletheia, 2026-12-12).
+_HARMLESS_AFTER = {"echo", "tail", "head", "cut", "cat", "true", "printf", "sleep"}
+
+
+def _push_segment(command: str) -> str:
+    """The same push segment the hook records on spend, so the two always compare like for like."""
+    at = command.find("git push")
+    if at < 0:
+        return command
+    return command[at:].split(";")[0].split("&&")[0].split("||")[0].split("|")[0]
+
+
+def _pushes_in(command: str) -> int:
+    """How many times the command runs `git ... push`, however the words are spaced or optioned.
+
+    Looks at the words that follow each `git` up to the next shell separator, so `git  push`, `git -C . push` and
+    `git -c k=v push` all count, which a search for the fixed text `git push` does not (Aletheia, 2026-12-12)."""
+    import re
+
+    count = 0
+    for found in re.finditer(r"\bgit\b", command):
+        words = re.split(r"[;&|\n`()]", command[found.end() :], maxsplit=1)[0].split()
+        if "push" in words:
+            count += 1
+    return count
+
+
+def _something_after_the_push(command: str) -> bool:
+    """True when the command holds anything after the push segment that is not plain output handling.
+
+    The refund asks the remote AFTER the whole command has run. A second push in the same command can delete
+    what the first one created, so a push that LANDED reads as one that never did and the key comes back,
+    again and again (Aletheia, 2026-12-12, `git push origin x:refs/heads/b && git push origin :refs/heads/b`).
+    So a refund is only possible when everything after the push is a command that cannot touch a ref. A
+    redirection such as `2>&1` stays part of the segment, because it is part of the push itself."""
+    import re
+
+    at = command.find("git push")
+    if at < 0:
+        return False
+    segment = _push_segment(command)
+    # A second push anywhere in the command, or a second line inside the segment the spend side recorded
+    # (it cuts only at ; && || and |, never at a newline), is more than one thing happening to the remote.
+    if _pushes_in(command) > 1 or "\n" in segment.strip():
+        return True
+    rest = command[at + len(segment) :]
+    # A command hidden inside a harmless first word (`echo $(...)`, backticks, `<(...)`, `>(...)`) can do
+    # anything, and a check that reads only the first word would call it output handling (Aletheia, second
+    # read, 2026-12-12). So the harmless list covers the words run, never what is run inside them.
+    if any(opener in rest for opener in ("$(", "`", "<(", ">(")):
+        return True
+    for part in re.split(r"&&|\|\||;|\||\n", rest):
+        words = part.strip().split()
+        if words and words[0] not in _HARMLESS_AFTER:
+            return True
+    return False
+
+
+def _named_refs(segment: str) -> tuple[str | None, list[tuple[str, str]], bool]:
+    """(remote, the refs the push names clearly as (source, full destination), unclear).
+
+    ``unclear`` is True when anything about the push cannot be read from the command: no remote, no ref,
+    a bare name git resolves by its own rules, a delete, ``--all``. The clear refs are still returned, so a
+    ref that clearly landed beside an unclear one still counts as landed."""
+    import re
+    import shlex
+
+    try:
+        tokens = shlex.split(segment)
+    except ValueError:
+        return None, [], True
+    if tokens[:2] != ["git", "push"]:
+        return None, [], True
+    unclear = False
+    positionals: list[str] = []
+    args = tokens[2:]
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if re.match(r"^\d*>{1,2}", arg):
+            # A redirection (`2>&1`, `>out`, `2>/dev/null`) is part of the shell line, not a ref the push names;
+            # a bare `>` or `>>` takes the next word as its file. Found by Aletheia's hold on this piece: a
+            # trailing `2>&1` used to read as a bare ref name and made every such push 'unclear'.
+            if re.fullmatch(r"\d*>{1,2}", arg):
+                i += 1
+        elif arg in _UNCLEAR_OPTIONS or arg.startswith("--repo="):
+            unclear = True
+        elif arg in _VALUE_OPTIONS:
+            i += 1
+        elif not arg.startswith("-"):
+            positionals.append(arg)
+        i += 1
+    if not positionals:
+        return None, [], True  # no remote named: git decides, and we cannot see where
+    remote, refspecs = positionals[0], positionals[1:]
+    if not refspecs:
+        unclear = True  # no ref named: git decides what is pushed
+    refs: list[tuple[str, str]] = []
+    for refspec in refspecs:
+        spec = refspec.lstrip("+")
+        if ":" not in spec or spec.startswith(":"):
+            unclear = True  # a bare name resolves by git's rules, and a leading colon deletes
+            continue
+        source, destination = spec.split(":", 1)
+        if not source or not destination:
+            unclear = True
+            continue
+        if not destination.startswith("refs/"):
+            destination = "refs/heads/" + destination
+        refs.append((source, destination))
+    return remote, refs, unclear
+
+
+def _doubt_refund_used() -> bool:
+    """True when a doubt refund was already given and no repair has come since.
+
+    Dad, 2026-11-15: an unclear answer must return the key too, "so you can try something else, otherwise
+    you are stuck in the same boat.. no key and no answers". But a bare push that LANDED also reads as
+    unclear, so doubt alone must not be free forever (his own rule: a lost key and a deadlock means the
+    bypass was gamed). So: ONE doubt refund per unrepaired lock. A RETURNED event, which only a merged
+    fix earns, starts the count again."""
+    try:
+        from divineos.core._ledger_base import _get_db_path
+
+        with sqlite3.connect(str(_get_db_path()), timeout=10) as conn:
+            rows = conn.execute(
+                "SELECT event_type, payload FROM system_events "
+                "WHERE event_type IN (?, ?) ORDER BY rowid DESC LIMIT 50",
+                (RETURNED, REFUNDED),
+            ).fetchall()
+    except (sqlite3.Error, OSError, ImportError):
+        return True  # could not read the record: do not mint a second one
+    for kind, payload in rows:
+        if kind == RETURNED:
+            return False
+        try:
+            body = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
+        except ValueError:
+            return True
+        if body.get("on_doubt") is True:
+            return True
+    return False
+
+
+def _git_out(args: list[str], cwd: str | None) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            ["git", *args], cwd=cwd or None, capture_output=True, text=True, timeout=30, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _ref_landed(remote: str, source: str, destination: str, cwd: str | None) -> bool | None:
+    """True when the remote holds the sha that was pushed, False when it clearly does not, else None."""
+    local = _git_out(["rev-parse", "--verify", "--quiet", f"{source}^{{commit}}"], cwd)
+    if local is None or local.returncode != 0 or not local.stdout.strip():
+        return None
+    # A name that is not a configured remote and not a url or a path cannot have received anything.
+    configured = _git_out(["remote", "get-url", "--push", remote], cwd)
+    if configured is None:
+        return None
+    if configured.returncode != 0:
+        return False if ("/" not in remote and ":" not in remote and "\\" not in remote) else None
+    asked = _git_out(["ls-remote", remote, destination], cwd)
+    if asked is None or asked.returncode != 0:
+        return None
+    lines = [ln.split() for ln in asked.stdout.splitlines() if ln.strip()]
+    held = next((ln[0] for ln in lines if len(ln) > 1 and ln[1] == destination), "")
+    return held == local.stdout.strip()
+
+
+def refund_if_not_landed(
+    gate: str, command: str, *, cwd: str | None = None, now: float | None = None
+) -> str:
+    """Give the key back when the push it was spent on provably never landed.
+
+    Returns one word: 'refunded', 'landed' (used, stays spent), 'could-not-tell' (stays spent),
+    'not-this-push', 'too-late', or 'no-spend'. Bound to the one gate whose key is spent on a push.
+    """
+    if gate != REFUND_GATE:
+        raise ValueError(f"a refund is only for {REFUND_GATE}, not {gate!r}")
+    st = status()
+    if st.held or not st.readable or st.spent_gate != gate:
+        return "no-spend"
+    segment = _push_segment(command)
+    if fingerprint(segment) != st.spent_fingerprint:
+        return "not-this-push"
+    when = now or time.time()
+    if when - st.spent_at > REFUND_WINDOW_SECONDS:
+        return "too-late"
+    if _something_after_the_push(command):
+        # The remote is asked after the WHOLE command, so anything after the push that is not plain output
+        # handling could have undone it (a second push that deletes the branch). The key stays spent, and
+        # this is neither a doubt refund nor a clear no: nothing here is asked of the remote at all.
+        return "chained"
+    remote, refs, unclear = _named_refs(segment)
+    answers = (
+        [_ref_landed(remote, source, destination, cwd) for source, destination in refs]
+        if remote
+        else []
+    )
+    if any(a is True for a in answers):
+        return "landed"  # a clear yes beats any doubt beside it: the key was used
+    if unclear or not refs or any(a is None for a in answers):
+        # Doubt returns the key ONCE per unrepaired lock (Dad 2026-11-15), so a seat is never left with no
+        # key and no answers; the second doubt waits for a merged fix.
+        if _doubt_refund_used():
+            return "could-not-tell"
+        _log(
+            REFUNDED,
+            {
+                "gate": gate,
+                "fingerprint": st.spent_fingerprint,
+                "spent_at": st.spent_at,
+                "refund": "could not tell whether the push landed; returned once so something else can be tried",
+                "on_doubt": True,
+                "remote": remote,
+                "refs": [list(r) for r in refs],
+                "at": when,
+            },
+        )
+        return "refunded-on-doubt"
+    _log(
+        REFUNDED,
+        {
+            "gate": gate,
+            "fingerprint": st.spent_fingerprint,
+            "spent_at": st.spent_at,
+            "refund": "the push did not land, so the key was never used",
+            "remote": remote,
+            "refs": [list(r) for r in refs],
+            "at": when,
+        },
+    )
+    return "refunded"
