@@ -23,10 +23,9 @@ from pathlib import Path
 # The link fills seven lanes. The moment lane has its own shelf check and stays off this list; the writing lanes
 # (exploration, and wall, the memory notes) can carry his words and nothing held them until Aether's read of this
 # request (2026-12-10) asked whether the four were a decision or only the four known at the time.
-#
-# "writing" is the lane that reads the folders we write in (dreams, evenings, the walk). Those files
-# quote Dad often, and the hold returns False at once for any source not named here, so the lane
-# must be named before it exists (memory walk, hole one). Kept beside the two above: the union of both branches.
+# "writing" is the lane that reads the folders we write in (dreams, evenings, the walk). Those files quote Dad
+# often, and the hold returns False at once for any source not named here, so the lane must be named before it
+# exists (memory walk, hole one).
 HELD_SOURCES = frozenset(
     {"correction", "knowledge", "worklist", "letter", "exploration", "wall", "writing"}
 )
