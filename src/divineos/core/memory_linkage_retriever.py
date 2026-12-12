@@ -466,6 +466,13 @@ def _load_worklist() -> list[_CachedItem]:
         return []
     items: list[_CachedItem] = []
     for row in raw:
+        if row.get("text_withheld"):
+            # A row proposed for his shelf arrives with no words at all (#909), so the shelf check below
+            # has nothing to compare and the row would drop out silently with the count still at zero.
+            # It is on his shelf by his own proposal: count it as kept out, so a quiet lane never reads
+            # as an empty one (the point of the count, Dad, 2026-11-19).
+            _LANE_STATE["worklist_skipped_for_shelf"] += 1
+            continue
         text = str(row.get("text") or "").strip()
         if not text:
             continue
@@ -889,10 +896,15 @@ def newest_in_worklist() -> tuple[int, str] | None:
         rows = _without_his_shelf(list_open(), "newest")
     except Exception:  # noqa: BLE001 - no newest is reported as no slot, the search says the rest
         return None
+    # A row proposed for his shelf comes back with no words (#909), and a newest slot that
+    # prints an id and nothing after the colon is a blank line that spends one of the three
+    # showings on words that are not shown (Aria's cold read of #909, 2026-12-11). So the
+    # slot goes to the newest row that has words to show; with none, there is no slot.
+    rows = [r for r in rows if r.get("text")]
     if not rows:
         return None
     row = max(rows, key=lambda r: float(r.get("timestamp") or 0.0))
-    return int(row["id"]), str(row.get("text") or "")
+    return int(row["id"]), str(row["text"])
 
 
 def find_in_worklist(query: str, k: int = 2) -> tuple[str, list[tuple[int, str, float]]]:
