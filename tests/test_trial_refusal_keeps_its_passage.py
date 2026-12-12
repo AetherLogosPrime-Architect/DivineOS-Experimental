@@ -24,7 +24,17 @@ def _write(path, content):
 
 
 def _last_event():
-    return get_events(event_type="TRIAL_IN_DAYS_REFUSED", limit=100)[-1]["payload"]
+    # Newest first, so this is the newest refusal however many the ledger holds (Aether's cold read, 2026-12-11:
+    # the default order is oldest-first, which past a hundred refusals would hand back the hundredth oldest).
+    return get_events(event_type="TRIAL_IN_DAYS_REFUSED", limit=1, order="desc")[0]["payload"]
+
+
+def test_the_newest_refusal_is_read_even_past_a_hundred_of_them(tmp_path):
+    for n in range(2, 104):
+        hs.trial_in_days_surface(
+            _write(_draft(tmp_path), f"Success: {n} days with none, while the door fired.")
+        )
+    assert _last_event()["hits"][0]["duration"] == "103 days"
 
 
 def test_the_event_keeps_the_excerpt_and_the_trial_word_for_each_hit(tmp_path):
