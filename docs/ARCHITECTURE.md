@@ -11,7 +11,7 @@ src/divineos/
   __init__.py                  Package init
   __main__.py                  python -m divineos entry point
   seed.json                    Initial knowledge seed (versioned)
-  cli/                         CLI package (522 commands across 122 modules)
+  cli/                         CLI package (526 commands across 122 modules)
     __init__.py                Entry point and command registration
     _helpers.py                Shared CLI utilities
     _wrappers.py               Output formatting wrappers
@@ -795,6 +795,7 @@ src/divineos/
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
     night_letter.py            The shared night letter to Dad is added to, never written whole.
     append_whole.py            Add bytes to the end of a file as ONE step, whoever else is writing to it.
+    pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
 
   analysis/
     _session_types.py          Session analysis type definitions
