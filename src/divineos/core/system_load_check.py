@@ -176,18 +176,47 @@ WORKER_MEMORY_BYTES: int = 1536 * 1024 * 1024
 # Below reserve + one worker there is no honest way to run at all.
 HARD_FLOOR_BYTES: int = RESERVE_BYTES + WORKER_MEMORY_BYTES
 
+# Fair-share ceiling (Dad 2026-12-12, Aria 2026-12-12): the share of the machine's TOTAL memory one
+# full run may plan to use, however much happens to be free when it starts.
+#
+# A FIRST GUESS, not a measurement. It was set because a lone push claimed 20.9 GB of a 32 GB box on
+# a quiet machine, and a second seat that started ten minutes later could not start (a run cannot
+# shrink once it is going). It is tuned from the peak-memory lines the suite slot will write for each
+# real push (Aria builds those); tune it from a week of them, not from a guess. Fewer workers only:
+# never a Windows hard cap, since a hard cap kills a run that is mid-way, and fewer workers merely
+# make it slower. Solo is something we DECLARE (a later piece), never something the slot infers from
+# the other seat looking quiet, so with only one run present the ceiling still applies.
+#
+# WHY ABOUT 40: two runs plus the reserve must fit, so 2 * fraction * total + RESERVE <= total. On a
+# 31 GB box that allows up to about 45 percent and on a 16 GB box about 40; below that the existing
+# free-memory sizing still shrinks or queues the second run, so the number is never the only guard.
+#
+# WHAT THIS LIMITS, AND WHAT IT DOES NOT: the ceiling bounds the CLAIM (workers times
+# WORKER_MEMORY_BYTES, a guess), not the memory the process tree really reaches. If a worker really
+# costs more than the guess, real use goes over the ceiling. The peak lines are what show that.
+#
+# Env-overridable like the rest, so tuning needs no code edit and no request.
+FAIR_SHARE_FRACTION: float = float(os.environ.get("DIVINEOS_FAIR_SHARE_FRACTION", "0.40") or 0.40)
 
-def recommended_workers(available_bytes: int, cpu_count: int) -> int:
-    """Workers the free memory supports, capped by cores. 0 means refuse.
+
+def recommended_workers(
+    available_bytes: int, cpu_count: int, total_bytes: int | None = None
+) -> int:
+    """Workers the free memory supports, capped by cores and by the fair share. 0 means refuse.
 
     Deliberately integer-floor: a partial worker is not a worker, and
-    rounding up is the direction that kills the machine.
+    rounding up is the direction that kills the machine. ``total_bytes`` unknown means no ceiling
+    (we can only lower demand with a number we have measured), so old callers are unchanged.
     """
     if available_bytes < HARD_FLOOR_BYTES:
         return 0
     budget = available_bytes - RESERVE_BYTES
-    by_memory = budget // WORKER_MEMORY_BYTES
-    return max(1, min(int(by_memory), max(1, cpu_count)))
+    by_memory = int(budget // WORKER_MEMORY_BYTES)
+    workers = min(by_memory, max(1, cpu_count))
+    if total_bytes:
+        fair_share = int(total_bytes * FAIR_SHARE_FRACTION) // WORKER_MEMORY_BYTES
+        workers = min(workers, fair_share)
+    return max(1, workers)
 
 
 def pytest_parallel_flag(job_label: str = "pytest suite") -> tuple[str | None, str]:
@@ -211,17 +240,18 @@ def pytest_parallel_flag(job_label: str = "pytest suite") -> tuple[str | None, s
         # authority to refuse, but also no authority to fan out.
         return "-n 2", "psutil unavailable — cannot measure; conservative fixed 2 workers"
 
+    memory = psutil.virtual_memory()
     return flag_for_available(
-        int(psutil.virtual_memory().available), os.cpu_count() or 2, job_label
+        int(memory.available), os.cpu_count() or 2, job_label, total=int(memory.total)
     )
 
 
 def flag_for_available(
-    available: int, cpus: int, job_label: str = "pytest suite"
+    available: int, cpus: int, job_label: str = "pytest suite", total: int | None = None
 ) -> tuple[str | None, str]:
     """The sizing decision for a given amount of free memory, separate from reading it, so the
     suite slot can hand in memory that other suites have already spoken for."""
-    workers = recommended_workers(available, cpus)
+    workers = recommended_workers(available, cpus, total_bytes=total)
     if workers == 0:
         return None, (
             f"REFUSED: {job_label} needs at least "
@@ -231,6 +261,12 @@ def flag_for_available(
         )
     if available >= SAFE_FREE_BYTES and workers >= cpus:
         return "-n auto", f"{_fmt_gb(available)} free — full parallelism ({cpus} cores)"
+    if workers < recommended_workers(available, cpus):
+        return (
+            f"-n {workers}",
+            f"{_fmt_gb(available)} free, but one run keeps to its fair share of this machine: "
+            f"{workers} worker(s) instead of {cpus}; slower, so the other seat can push too.",
+        )
     return (
         f"-n {workers}",
         f"{_fmt_gb(available)} free — memory-scaled to {workers} worker(s) "
