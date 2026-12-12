@@ -68,3 +68,19 @@ def test_the_could_not_read_text_gives_both_ways_through(command):
 
 def test_a_named_test_file_is_not_refused():
     assert decide("pytest tests/test_full_suite_by_hand.py -q", REPO) is None
+
+
+# Aether's cold read, 2026-12-11: a readable whole-suite run and a hidden mention in the SAME command. Part of it WAS
+# read, so the text must be the original, whichever comes first.
+MIXED = {
+    "hidden mention first, then a real run": 'bash -c "pytest tests/x.py" && pytest tests',
+    "a real run first, then a hidden mention": 'pytest tests && bash -c "pytest tests/x.py"',
+}
+
+
+@pytest.mark.parametrize("command", MIXED.values(), ids=MIXED.keys())
+def test_a_mixed_command_with_a_readable_run_keeps_the_original_text(command):
+    text = decide(command, REPO)
+    assert text is not None
+    assert OLD_CLAIM in text
+    assert "could not read" not in text.lower()

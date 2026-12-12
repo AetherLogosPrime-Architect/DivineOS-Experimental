@@ -307,7 +307,8 @@ def decide(command: str, repo: Path | None = None) -> str | None:
         if "pytest" in s.lower() and hidden:
             hit = True
             unplaced = True
-            break
+            # Keep reading: a later segment may be a real run, and then part of the command WAS read.
+            continue
         moved = _cd_target(s)
         if moved is not None:
             if here is None or moved == "-" or any(c in moved for c in "$`~*?["):
@@ -318,6 +319,7 @@ def decide(command: str, repo: Path | None = None) -> str | None:
         args = _pytest_args(s)
         if args is not None and _whole_suite_from(args, base, here):
             hit = True
+            unplaced = False  # a run this read outranks a name it could not place, in what is said
             break
     if not hit:
         return None
