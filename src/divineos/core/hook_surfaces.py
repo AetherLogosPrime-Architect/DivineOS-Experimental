@@ -1698,7 +1698,16 @@ def trial_in_days_surface(payload: dict) -> SurfaceOutcome | None:
         log_event(
             "TRIAL_IN_DAYS_REFUSED",
             "system",
-            {"path": path, "found": [h.duration for h in hits][:4]},
+            {
+                "path": path,
+                "found": [h.duration for h in hits][:4],
+                # The passage itself, as the refusal showed him. The review reads each refusal one by one, and
+                # a draft is usually rewritten after it is refused, so a phrase alone cannot be judged later.
+                "hits": [
+                    {"duration": h.duration, "trial_word": h.trial_word, "excerpt": h.excerpt}
+                    for h in hits[:4]
+                ],
+            },
             validate=False,
         )
     except Exception:  # noqa: BLE001 -- the refusal matters more than its log line
