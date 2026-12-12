@@ -1262,6 +1262,60 @@ def list_proposed_holds() -> list[dict]:
     return _rows("proposed")
 
 
+# The same-text rule the memory lanes use (memory_linkage_retriever._SHELF_CONTAINS_MIN), kept as a second copy
+# here so a printer outside the lanes needs no embedder; a test pins the two numbers together.
+SHELF_CONTAINS_MIN = 30
+
+
+def require_shelf_store_in_use() -> None:
+    """Raise OSError unless the shelf's store exists and holds rows.
+
+    A store that was never there is not a shelf with nothing on it (Aether, cold read of #889), and neither is
+    one that was only just created empty. The tracker makes its database on first contact, and the open list is
+    read at every tool call, so after any such read the file exists: a file that exists proves nothing. A store
+    he has used holds rows (his corrections, whatever their status), so no rows at all means this is not his
+    shelf. A partial check: a copied or wrong store that has rows still passes, and only the seat knowing which
+    home is its own can close that. One check for every reader of the shelf (the memory lanes and the printers
+    of the corrections notebook), so none can disagree about whether a store is a shelf.
+    """
+    store = _db_path()
+    if not store.exists():
+        raise OSError(f"his shelf's store is missing at {store}")
+    conn = _conn()
+    try:
+        used = conn.execute("SELECT COUNT(*) FROM andrew_corrections").fetchone()[0]
+    finally:
+        conn.close()
+    if not used:
+        raise OSError(f"his shelf's store at {store} holds no rows, so it has not been used")
+
+
+def rows_not_on_his_shelf(rows: list[dict]) -> list[dict]:
+    """`rows` minus any whose text is the same as a row on his shelf (held, or proposed and waiting on his word).
+
+    For the surfaces that PRINT a row's text unasked from a store that is not the tracker (the corrections
+    notebook, `corrections.jsonl`, holds a copy of every row he says, and holding one here never closes that
+    copy: all 11 shelf rows were also open there on 2026-12-10). Same text, or one contained in the other when
+    the SHORTER is at least SHELF_CONTAINS_MIN characters, so a short held row cannot swallow every row that
+    contains it. Raises if the shelf cannot be read: an unreadable shelf is not a clear shelf, and the caller
+    says so instead of printing.
+    """
+    if not rows:
+        return []  # nothing to keep out, so the shelf is not read: an empty list is "none", never "it broke"
+    require_shelf_store_in_use()
+    shelf = [str(r.get("text") or "").strip() for r in list_held() + list_proposed_holds()]
+    shelf = [t for t in shelf if t]
+
+    def on_shelf(text: str) -> bool:
+        for held in shelf:
+            shorter = min(len(held), len(text))
+            if text == held or (shorter >= SHELF_CONTAINS_MIN and (held in text or text in held)):
+                return True
+        return False
+
+    return [r for r in rows if not on_shelf(str(r.get("text") or "").strip())]
+
+
 # Task #115 unblock-condition parsing + evaluation.
 
 _UNBLOCK_CONDITION_PREFIXES: tuple[str, ...] = (
@@ -1406,17 +1460,40 @@ def check_and_reopen_unblocked() -> list[int]:
     return reopened
 
 
-def list_open() -> list[dict]:
-    """Return all OPEN corrections, oldest first."""
+def list_open(include_proposed_text: bool = False) -> list[dict]:
+    """Return all OPEN corrections, oldest first.
+
+    A row proposed for his shelf stays here on purpose, in every count and the rate (Aletheia
+    2026-09-26: a proposal must not make an unfinished correction vanish). What it does not do by
+    default is hand its WORDS to the caller: Claude's report of 2026-12-10 found six surfaces printing
+    them unasked. A proposed row comes back with its id and date, ``text_withheld`` and a ``label``,
+    and NO ``text`` key, so a printer that reads ``row["text"]`` fails loudly instead of printing a
+    marker as though it were his words. A caller that truly needs them asks by name with
+    ``include_proposed_text=True`` (the list command does, on purpose). The filter runs on every call,
+    with no cached copy. Walk walk-103beac854f1.
+    """
     conn = _conn()
     try:
         rows = conn.execute(
-            "SELECT id, timestamp, correction_text FROM andrew_corrections "
+            "SELECT id, timestamp, correction_text, held_reason IS NOT NULL FROM andrew_corrections "
             "WHERE status = 'OPEN' ORDER BY timestamp ASC"
         ).fetchall()
     finally:
         conn.close()
-    return [{"id": r[0], "timestamp": r[1], "text": r[2]} for r in rows]
+    out: list[dict] = []
+    for rid, stamp, text, proposed in rows:
+        if proposed and not include_proposed_text:
+            out.append(
+                {
+                    "id": rid,
+                    "timestamp": stamp,
+                    "text_withheld": True,
+                    "label": "proposed for his shelf (words withheld)",
+                }
+            )
+        else:
+            out.append({"id": rid, "timestamp": stamp, "text": text})
+    return out
 
 
 def misfile(correction_id: int, belongs: str) -> bool:
@@ -1567,7 +1644,10 @@ def briefing_block() -> str:
         now = time.time()
         for row in opens[:5]:
             age_d = max(0, (now - row["timestamp"]) / 86400)
-            preview = row["text"][:100].replace("\n", " ")
+            if row.get("text_withheld"):
+                preview = row["label"]
+            else:
+                preview = row["text"][:100].replace("\n", " ")
             lines.append(f"  - #{row['id']} [{age_d:.0f}d] {preview}")
         if len(opens) > 5:
             lines.append(f"  ... and {len(opens) - 5} more.")
@@ -1596,7 +1676,10 @@ def briefing_block() -> str:
             lines.append("")
             lines.append(title)
             for row in rows:
-                line = f"  - #{row['id']} {row['text'][:70].replace(chr(10), ' ')}"
+                # His words are not printed here: a row on or near his shelf is named by its number
+                # and he opens the list himself if he wants to read it (the interim rule, until he
+                # chooses between this and a short label; walk walk-103beac854f1, Aria 2026-12-10).
+                line = f"  - #{row['id']} (words not shown)"
                 if title.startswith("PROPOSED"):
                     line += (
                         "  [to shelve it, ask him in chat naming the row, then confirm-hold-plain]"

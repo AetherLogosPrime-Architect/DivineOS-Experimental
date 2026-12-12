@@ -50,7 +50,9 @@ def register(cli: click.Group) -> None:
             fg=("green" if stats["rate"] >= 0.5 else "yellow" if stats["rate"] >= 0.2 else "red"),
         )
         click.echo()
-        opens = list_open()
+        # The one caller that asks for a proposed row's words, on purpose: he runs this command to read
+        # the list. Every unasked printer gets the default, which withholds them.
+        opens = list_open(include_proposed_text=True)
         if not opens:
             click.secho("  No outstanding Andrew-corrections.", fg="green")
             return
