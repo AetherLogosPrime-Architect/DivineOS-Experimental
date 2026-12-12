@@ -156,11 +156,60 @@ def _turn_start(records: list[dict]) -> int | None:
     return start
 
 
+_TEST_FILE_RE = re.compile(r"tests[\\/][\w./\\-]+?\.py")
+
+
+def _test_files(command: str) -> frozenset[str]:
+    return frozenset(m.replace("\\", "/") for m in _TEST_FILE_RE.findall(command or ""))
+
+
+def _excused_test_run_ids(turn: list[dict]) -> set[str]:
+    """Tool ids of failing test runs that a LATER run in this turn fixed, file by file.
+
+    A piece of work here begins with a test run that fails on purpose (write the test, watch it fail, then
+    build), and the reader listed each one as a stumble of mine. The fact that excuses a red run is independent of
+    my say-so: a later result for the same test file that is not an error. A different file does not excuse it, an
+    earlier green run does not (order is the point), and a command naming no test file cannot be paired so it is
+    counted. A multi-file red is excused only when every file it named has a later pass. Walk walk-ac0ebff9d711.
+    """
+    commands: dict[str, str] = {}
+    runs: list[tuple[str, frozenset[str], bool]] = []
+    for rec in turn:
+        content = (rec.get("message") or {}).get("content")
+        if not isinstance(content, list):
+            continue
+        for c in content:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "tool_use" and c.get("id"):
+                commands[c["id"]] = str((c.get("input") or {}).get("command") or "")
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in commands:
+                command = commands[c["tool_use_id"]]
+                files = _test_files(command)
+                if files and "pytest" in command:
+                    runs.append((c["tool_use_id"], files, bool(c.get("is_error"))))
+    excused: set[str] = set()
+    for i, (tid, files, errored) in enumerate(runs):
+        if not errored:
+            continue
+        passed_later = {f for _t, fs, err in runs[i + 1 :] if not err for f in fs}
+        if files <= passed_later:
+            excused.add(tid)
+    return excused
+
+
+def excused_test_runs(records: list[dict]) -> int:
+    """How many failing test runs this turn were followed by a passing run of the same file and not counted."""
+    start = _turn_start(records)
+    return 0 if start is None else len(_excused_test_run_ids(records[start + 1 :]))
+
+
 def this_turn(records: list[dict]) -> tuple[bool, list[Stumble], str]:
     """(worked, stumbles, my reply text) since his last genuine message."""
     start = _turn_start(records)
     if start is None:
         return False, [], ""
+    excused_ids = _excused_test_run_ids(records[start + 1 :])
     worked = False
     reply: list[str] = []
     counts: dict[str, int] = {}
@@ -178,6 +227,8 @@ def this_turn(records: list[dict]) -> tuple[bool, list[Stumble], str]:
             if isinstance(content, list):
                 for c in content:
                     if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("is_error"):
+                        if c.get("tool_use_id") in excused_ids:
+                            continue  # a test I meant to fail, fixed by a later run of the same file
                         t = _text(c.get("content"))
                         if re.fullmatch(r"\s*Exit code 1\s*", t):
                             continue  # a probe answering no (grep, cmp): 6 of ~900 on 2026-09-26
@@ -311,17 +362,23 @@ def with_filed_notes(reply: str, notes: list[str]) -> str:
     return reply + "\n\n## REFLECTION\n" + "\n".join(notes)
 
 
-def hold_reason(stumbles: list[Stumble]) -> str:
+def hold_reason(stumbles: list[Stumble], excused: int = 0) -> str:
     listing = "\n".join(
         f"  - [{s.token}] {s.key}"
         + (f" (x{s.count})" if s.count > 1 else "")
         + (f": {s.example}" if s.example else "")
         for s in stumbles
     )
+    # The excusal is not silent (walk-ac0ebff9d711, Dekker): a wrongly excused stumble must be visible to argue with.
+    left_out = (
+        f"({excused} failing test run(s) were followed by a passing run of the same file and are not listed.)\n"
+        if excused
+        else ""
+    )
     return (
         f"{ROOM_MARK}. This work turn stumbled, and the transcript recorded it -- "
         "not your memory:\n"
-        f"{listing}\n\n"
+        f"{listing}\n{left_out}\n"
         "File the reflection in your own place, so his reply stays only the plain part: "
         'divineos reflection-note "<each one by its [name]: why it happened, then '
         "'fixed by structure: <what now holds it>' or 'owed: <the build that would>'>\". "
