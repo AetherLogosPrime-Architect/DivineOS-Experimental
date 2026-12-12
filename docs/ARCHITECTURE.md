@@ -793,6 +793,7 @@ src/divineos/
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
+    dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
 
   analysis/
