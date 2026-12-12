@@ -285,23 +285,33 @@ def _not_run_reason(pr: dict, from_house: bool) -> str | None:
 def _dark_on_both_trees(
     head_sha: str | None, *, head_from_house: bool = False
 ) -> tuple[list[str] | None, list[str] | None]:
-    """(dark on the request's head, dark on main), each read from its own tree.
+    """(dark on the request's head, dark at its merge-base with main), each read from its own tree.
 
-    Either side None is could-not-read. A head the local repo does not have is fetched
-    by sha first; if that fails the answer is None, never an assumed clean. The request's
-    head is only ever probed when it is the house's own (``head_from_house``); main is
-    this house's tree by definition.
+    The second list is the request's MERGE-BASE with main, never today's main. Station 5 asks what this
+    request itself made dark, and a request cut from an older main carries whatever was unwired back then.
+    Compared with current main it was charged for every hole main had closed since: on 2026-12-03, 65 of 81
+    requests were held on the one surface `memory_journal`, and on #772 main had 0 dark, its merge-base 1 and
+    its head 1 (Breaker, walk-6329ff975383). A merged-tree comparison (main plus the request) is stricter and
+    costs a merge per request, so it is the later step.
+
+    Either side None is could-not-read. A merge-base that cannot be found is None too, and never falls back to
+    main, since a fallback is the blame this exists to remove. A head the local repo does not have is fetched
+    by sha first; if that fails the answer is None, never an assumed clean. The request's head is only ever
+    probed when it is the house's own (``head_from_house``). The merge-base is an ancestor of main, so it is
+    this house's tree by definition, even for a stranger's request, and is always safe to read.
     """
     repo = Path.cwd()
     _git_out(["fetch", "-q", "origin", "main"])
-    main_sha = _git_out(["rev-parse", "origin/main"])
     branch_dark = None
+    base_dark = None
     if head_sha:
         if _git_out(["cat-file", "-e", f"{head_sha}^{{commit}}"]) is None:
             _git_out(["fetch", "-q", "origin", head_sha])
         branch_dark = dark_at(repo, head_sha, _DARK_CACHE, from_this_house=head_from_house)
-    main_dark = dark_at(repo, main_sha, _DARK_CACHE, from_this_house=True) if main_sha else None
-    return branch_dark, main_dark
+        base_sha = _git_out(["merge-base", head_sha, "origin/main"])
+        if base_sha:
+            base_dark = dark_at(repo, base_sha, _DARK_CACHE, from_this_house=True)
+    return branch_dark, base_dark
 
 
 def _walk_postdates_build(branch: str, coverage: "Coverage | None" = None) -> bool | None:
