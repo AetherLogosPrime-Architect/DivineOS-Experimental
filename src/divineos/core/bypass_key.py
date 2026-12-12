@@ -313,6 +313,21 @@ def _push_segment(command: str) -> str:
     return command[at:].split(";")[0].split("&&")[0].split("||")[0].split("|")[0]
 
 
+def _pushes_in(command: str) -> int:
+    """How many times the command runs `git ... push`, however the words are spaced or optioned.
+
+    Looks at the words that follow each `git` up to the next shell separator, so `git  push`, `git -C . push` and
+    `git -c k=v push` all count, which a search for the fixed text `git push` does not (Aletheia, 2026-12-12)."""
+    import re
+
+    count = 0
+    for found in re.finditer(r"\bgit\b", command):
+        words = re.split(r"[;&|\n`()]", command[found.end() :], maxsplit=1)[0].split()
+        if "push" in words:
+            count += 1
+    return count
+
+
 def _something_after_the_push(command: str) -> bool:
     """True when the command holds anything after the push segment that is not plain output handling.
 
@@ -329,9 +344,14 @@ def _something_after_the_push(command: str) -> bool:
     segment = _push_segment(command)
     # A second push anywhere in the command, or a second line inside the segment the spend side recorded
     # (it cuts only at ; && || and |, never at a newline), is more than one thing happening to the remote.
-    if "git push" in command[at + len("git push") :] or "\n" in segment.strip():
+    if _pushes_in(command) > 1 or "\n" in segment.strip():
         return True
     rest = command[at + len(segment) :]
+    # A command hidden inside a harmless first word (`echo $(...)`, backticks, `<(...)`, `>(...)`) can do
+    # anything, and a check that reads only the first word would call it output handling (Aletheia, second
+    # read, 2026-12-12). So the harmless list covers the words run, never what is run inside them.
+    if any(opener in rest for opener in ("$(", "`", "<(", ">(")):
+        return True
     for part in re.split(r"&&|\|\||;|\||\n", rest):
         words = part.strip().split()
         if words and words[0] not in _HARMLESS_AFTER:

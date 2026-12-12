@@ -246,6 +246,14 @@ def test_a_push_with_a_trailing_clause_cannot_ride_the_refund(world) -> None:
         "git push origin HEAD:refs/heads/b ; git push origin :b",
         "git push origin HEAD:refs/heads/b && $(git push origin :refs/heads/b)",
         "git push origin HEAD:refs/heads/b\ngit push origin :refs/heads/b",
+        # Aletheia's second read, 2026-12-12: a harmless first word hides a command inside it, and the second
+        # push does not spell out "git push" in a row.
+        "git push origin x:b; echo $(gh api -X DELETE repos/o/r/git/refs/heads/b)",
+        "git push origin x:b; echo $(git -C . push origin :b)",
+        "git push origin x:b; echo `git  push origin :b`",
+        "git push origin x:b; cat <(git push origin :b)",
+        "git push origin x:b && git -c core.pager=cat push origin :b",
+        "git push origin x:b; git   push --delete origin b",
     ],
 )
 def test_a_push_that_landed_and_was_deleted_in_the_same_command_keeps_the_key_spent(
