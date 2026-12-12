@@ -63,6 +63,7 @@ from enum import Enum
 from pathlib import Path
 
 from divineos.core._ledger_base import _get_db_path
+from divineos.core.command_parsing import strip_quoted_heredocs
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # The doorman's own list since 2026-09-29, when review stopped exempting
@@ -275,8 +276,6 @@ def shell_code_only(cmd: str) -> str:
     # spot (a redirect on the opener's own line, a repeated delimiter, a
     # continuation), which is how main's doorman came to miss
     # `cat <<'EOF' > tests/x.py`. 2026-12-11, ported from Aria's 2026-09-24 fix.
-    from divineos.core.command_parsing import strip_quoted_heredocs
-
     return _QUOTED_SPAN.sub(_QUOTED_PLACEHOLDER, strip_quoted_heredocs(cmd))
 
 
