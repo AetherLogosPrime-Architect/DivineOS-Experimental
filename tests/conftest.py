@@ -245,6 +245,21 @@ def _read_gate_state_is_the_tests_own(tmp_path, monkeypatch):
     monkeypatch.setattr(read_gate, "STATE_FILE", gate_state / "read_gate_pending.json")
 
 
+@pytest.fixture(autouse=True)
+def _the_draft_pile_is_the_tests_own(tmp_path, monkeypatch):
+    """No test indexes the real draft pile just because it opened a reach check.
+
+    ``reach_check.open_check`` reads ``docs/drafts`` by meaning, and the first ask
+    embeds every draft (45 seconds for 546 files here, far past the 30-second test
+    limit). A test that opens a check for some other reason must not pay that or
+    depend on what happens to be in the pile. A test about the draft pile sets its
+    own folder after this runs, which wins.
+    """
+    from divineos.core import reach_check
+
+    monkeypatch.setattr(reach_check, "DRAFTS_DIR", tmp_path / "no_drafts_here")
+
+
 @pytest.fixture
 def temp_test_dir():
     """Provide a temporary directory for test files."""

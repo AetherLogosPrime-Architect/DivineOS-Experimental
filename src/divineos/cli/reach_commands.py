@@ -60,7 +60,11 @@ def register(cli: click.Group) -> None:
         # runs both ways — an artifact found on disk or in git that the index
         # does not carry is an index defect, reported where it is provable
         # rather than waiting for a drift sweep to notice.
-        gaps = reach_check.loadout_gaps([i.artifact for i in check.items])
+        # Draft-pile items are not index candidates: a draft is a working note, not
+        # a tool or a doorway, so "refresh the loadout" is the wrong advice for them.
+        gaps = reach_check.loadout_gaps(
+            [i.artifact for i in check.items if not i.origin.startswith("draft-pile:")]
+        )
         if gaps:
             click.echo()
             click.echo(f"LOADOUT GAP — {len(gaps)} surfaced artifact(s) the index does not list:")
