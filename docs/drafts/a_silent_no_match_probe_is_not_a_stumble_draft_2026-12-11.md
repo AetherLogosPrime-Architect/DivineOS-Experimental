@@ -11,6 +11,8 @@ reflection note for an answer, not a fault. Dad, same morning: *"stop filing the
 no-output notice is still a probe that answered no. Anything with a real line of output after `Exit code 1` stays a
 stumble: a refusal that prints a reason is not a probe.
 
+**On the rule against text matching (Aether's cold read, 2026-12-11).** This is a pattern, and the house bans patterns that judge. It matches the harness's own fixed words, not anything I wrote, and it only widens a skip, so it can let a probe pass without a note and can never block, hold or judge anything. A text match that only ever shortens what is filed is a recall help, not enforcement.
+
 **What it must not do.** It must not skip exit 2 or higher, exit 1 with any printed text, or an error that is not
 `Exit code 1`. It is a recognised shape of the harness's own words, not a list of commands.
 
