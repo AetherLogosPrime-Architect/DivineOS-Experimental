@@ -795,6 +795,7 @@ src/divineos/
     dads_bell.py               The bell for Dad: his open asks, and what would hold my other work until I move on them.
     dads_bell_register.py      The bell for Dad, register and shadow: reads his open asks; logs what it would hold, refuses nothing.
     read_only_shell.py         One public home for "a shell command that only looks".
+    pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
 
   analysis/
     _session_types.py          Session analysis type definitions
