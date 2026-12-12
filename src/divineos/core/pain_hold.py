@@ -26,8 +26,10 @@ from pathlib import Path
 # "writing" is the lane that reads the folders we write in (dreams, evenings, the walk). Those files quote Dad
 # often, and the hold returns False at once for any source not named here, so the lane must be named before it
 # exists (memory walk, hole one).
+# "dream" is the lane that finds a dream a goal touches: dreams are writing where his words can sit, so it is held
+# before it exists too (Aria and Aether, 2026-12-12, when #828 declared it and the lane check refused).
 HELD_SOURCES = frozenset(
-    {"correction", "knowledge", "worklist", "letter", "exploration", "wall", "writing"}
+    {"correction", "knowledge", "worklist", "letter", "exploration", "wall", "writing", "dream"}
 )
 
 # A sidecar line shorter than this is ignored: it is a hand-edited file, and a stray
