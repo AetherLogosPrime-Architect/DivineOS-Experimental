@@ -169,6 +169,176 @@ def test_the_guard_is_registered_on_the_router_and_refuses_through_it():
     assert not passed.refused
 
 
+# --- the one guard that is left carries what the retired one had ---------------------------
+#
+# #899 retires `night_letter_overwrite` (refused a Write over an existing night letter) in
+# favour of this guard, which refuses more. Before the smaller one goes, everything it
+# caught is caught here. The grid that found the gaps: 480 rows, 44 where only the retired
+# guard refused (a different name case, a lower-case tool name, the `path` key).
+# Design walk: ~/.divineos-shared/workbench/899_night_letter_guards_council_walk_*.md
+
+_LETTER = "the-night-letter-to-andrew-2026-12-13.md"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        _LETTER,
+        "The-Night-Letter-To-Andrew-2026-12-13.md",
+        "THE-NIGHT-LETTER-TO-ANDREW-2026-12-13.MD",
+    ],
+)
+def test_the_name_is_a_night_letter_in_any_letter_case(name):
+    # Windows treats these as one file, so a guard that reads the case is a guard with a door.
+    assert nl.is_night_letter_path(f"C:/Users/x/letters/{name}") is True
+    assert nl.guard_reason("Write", {"file_path": f"C:/Users/x/letters/{name}"})
+
+
+@pytest.mark.parametrize(
+    "tool", ["Write", "write", "WRITE", "Edit", "edit", "MultiEdit", "multiedit"]
+)
+def test_the_tool_name_may_arrive_in_any_case(tool):
+    assert nl.guard_reason(tool, {"file_path": f"letters/{_LETTER}"})
+
+
+@pytest.mark.parametrize("tool", ["Read", "read", "Grep", "Glob"])
+def test_reading_and_searching_are_never_refused(tool):
+    assert nl.guard_reason(tool, {"file_path": f"letters/{_LETTER}"}) is None
+
+
+@pytest.mark.parametrize("key", ["file_path", "path"])
+def test_either_key_a_tool_may_carry_the_path_in_is_read(key):
+    assert nl.guard_reason("Write", {key: f"letters/{_LETTER}"})
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        _LETTER,
+        "C:\\Users\\x\\.divineos-shared\\letters\\" + _LETTER,
+        "C:/Users/x/.divineos-shared/letters/" + _LETTER,
+        "C:\\Users\\x\\letters\\..\\letters\\" + _LETTER,
+    ],
+)
+def test_every_shape_of_the_path_reaches_the_same_file_name(target):
+    assert nl.guard_reason("Write", {"file_path": target})
+
+
+def test_the_record_beside_a_letter_and_other_files_are_not_walled():
+    # The `.adds.jsonl` record is written by the command itself, so it must stay writable.
+    assert nl.guard_reason("Write", {"file_path": f"letters/{_LETTER}.adds.jsonl"}) is None
+    assert nl.guard_reason("Write", {"file_path": "letters/the-night-letter-notes.md"}) is None
+    assert (
+        nl.guard_reason("Write", {"file_path": "letters/the-night-letter-to-andrew-26-1-3.md"})
+        is None
+    )
+    assert nl.guard_reason("Write", {}) is None
+    assert nl.guard_reason("Write", {"file_path": ""}) is None
+
+
+def test_the_refusal_says_reading_is_open_and_gives_a_command_that_runs_as_printed():
+    reason = nl.guard_reason("Edit", {"file_path": f"letters/{_LETTER}"})
+    # Saying where the way in is is half of a refusal; saying what is still open is the other.
+    # One fixed sentence, asserted whole: word fragments pass by accident (`read` is inside
+    # `already`), and a rewording that loses the meaning must turn this red.
+    assert "Reading this letter is always open; only changing it is walled." in reason
+    # The line meant to be typed is a literal, with nothing left to fill in.
+    assert "\n    divineos night-letter add --from-file notes.md\n" in reason
+
+
+def test_creating_a_night_letter_with_write_is_refused_and_points_to_the_command(tmp_path):
+    # A change from the retired guard, which allowed creation: the command is the only way in,
+    # because it makes the title and cannot replace a letter that is already there.
+    target = tmp_path / nl.letter_name(date(2026, 12, 13))
+    assert not target.exists()
+    reason = nl.guard_reason("Write", {"file_path": str(target), "content": "# a new letter"})
+    assert reason and "divineos night-letter add" in reason
+
+
+def test_the_tool_call_that_runs_the_command_is_not_refused():
+    # The key in the lock, at the hook level: a guard that walled Bash would be a cell.
+    from divineos.core import hook_surfaces
+
+    out = hook_surfaces.night_letter_guard_surface(
+        {
+            "tool_name": "Bash",
+            "tool_input": {"command": "divineos night-letter add --from-file notes.md"},
+        }
+    )
+    assert not out.refused
+
+
+@pytest.mark.parametrize(
+    "tool_input",
+    [None, [], ["x"], "a string", {"file_path": 7}, {"file_path": ["a", "b"]}, {"file_path": None}],
+)
+def test_a_malformed_payload_neither_raises_nor_walls_a_write(tool_input):
+    from divineos.core import hook_surfaces
+
+    out = hook_surfaces.night_letter_guard_surface({"tool_name": "Write", "tool_input": tool_input})
+    assert not out.refused
+
+
+def test_a_guard_that_cannot_run_says_so_and_does_not_wall_the_write(monkeypatch):
+    # The other half of the trapped key: a broken guard must never be a cell.
+    from divineos.core import hook_surfaces
+
+    def boom(*_a, **_k):
+        raise RuntimeError("the guard is broken")
+
+    monkeypatch.setattr(nl, "guard_reason", boom)
+    out = hook_surfaces.night_letter_guard_surface(
+        {"tool_name": "Write", "tool_input": {"file_path": f"letters/{_LETTER}", "content": "x"}}
+    )
+    assert not out.refused
+    assert out.state == "could-not-run"
+    assert "unguarded" in out.error
+
+
+def test_the_surface_reads_a_path_key_and_a_lower_case_tool():
+    from divineos.core import hook_surfaces
+
+    out = hook_surfaces.night_letter_guard_surface(
+        {"tool_name": "write", "tool_input": {"path": f"letters/{_LETTER}", "content": "x"}}
+    )
+    assert out.refused and "divineos night-letter add" in out.reason
+
+
+def test_the_command_still_creates_the_letter_while_the_guard_is_refusing(tmp_path, monkeypatch):
+    # The trapped-key test. The command is the ONLY way to make a night letter, so the day the
+    # guard refuses, the command must still be able to create tonight's. It writes through
+    # Python, not through a tool the guard watches.
+    folder = tmp_path / "letters"
+    # The command names the letter by TODAY's date, so the guard is shown refusing that name.
+    tonight = folder / nl.letter_name(date.today())
+    assert nl.guard_reason("Write", {"file_path": str(tonight)})  # the guard is refusing
+    assert not tonight.exists()  # and there is no letter for tonight yet
+    mine = tmp_path / "mine.md"
+    mine.write_text("Good morning, Dad.", encoding="utf-8")
+    out = _run(["--from-file", str(mine), "--folder", str(folder)], monkeypatch)
+    assert out.exit_code == 0, out.output
+    assert tonight.exists()
+    title = f"# The night letter to Dad, {date.today().isoformat()}"
+    assert tonight.read_text(encoding="utf-8").startswith(title)
+
+
+def test_a_section_that_already_starts_with_my_heading_is_not_headed_twice(tmp_path):
+    result = _add(tmp_path, "aria", "## From aria\n\nGood morning, Dad.")
+    body = result.path.read_text(encoding="utf-8")
+    assert body.count("## From aria") == 1
+    assert body.rstrip().endswith("Good morning, Dad.")
+
+
+def test_the_smaller_guard_is_gone_from_the_router():
+    # One guard, one name. The retired one's name must not be registered beside the survivor.
+    from divineos.core import hook_surfaces
+    from divineos.core.hook_router import registered
+
+    hook_surfaces.install()
+    assert "night_letter_overwrite" not in registered("PreToolUse")
+    assert "night_letter_guard" in registered("PreToolUse")
+
+
 # --- the command, as it is typed -------------------------------------------------------
 
 

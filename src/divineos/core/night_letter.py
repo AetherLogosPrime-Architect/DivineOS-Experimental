@@ -17,6 +17,22 @@ What this cannot see: a shell redirect or another program that opens the file it
 there is an append-only record beside the letter (length and hash after each add); the next add
 checks the letter still begins with those bytes and says so when it does not.
 
+THE GUARD (``guard_reason``) refuses Write, Edit and MultiEdit aimed at a night letter, creating
+one included: the command is the one way in, because it makes the title and cannot replace a
+letter that is there. It replaced a smaller guard (#899) that refused only a Write over an
+existing letter; everything that one caught is caught here (name in any letter case, tool name
+in any case, the path under ``file_path`` or ``path``), and a grid of 480 inputs showed no row
+where only the smaller guard refused. What the guard cannot see, named so the next reader does
+not wonder:
+
+* a ``>>`` append from a shell: it can only add, and the refusal's own advice is the command;
+* a ``>`` redirect from a shell, which erases exactly as a Write did. OPEN, owed, not built here;
+* an 8.3 short name, a symlink, or a path that does not resolve from this process;
+* any other tool that changes the file by some route other than its path.
+
+Every night letter is named ``...-to-andrew-...`` (see ``letter_name``); no other recipient's
+name exists to cover.
+
 Design: docs/drafts/the_night_letter_is_added_to_never_written_whole_draft_2026-12-07.md
 (walk-c9f25543d6c2).
 """
@@ -40,10 +56,12 @@ TITLE = (
     "Each of us writes our own part below and never rewrites the other's.\n"
 )
 
-_NAME_RE = re.compile(r"^the-night-letter-to-andrew-\d{4}-\d{2}-\d{2}\.md$")
+# Case-insensitive: Windows reads these names as one file.
+_NAME_RE = re.compile(r"^the-night-letter-to-andrew-\d{4}-\d{2}-\d{2}\.md$", re.IGNORECASE)
 _HEADING_RE = re.compile(r"(?m)^## From .+$")
 
-COMMAND = "divineos night-letter add --from-file <a file holding your section>"
+# Printed in a refusal as a line to type, so it holds nothing left to fill in.
+COMMAND = "divineos night-letter add --from-file notes.md"
 
 
 class NothingToAdd(ValueError):
@@ -86,21 +104,27 @@ def is_night_letter_path(path: str) -> bool:
 
 def guard_reason(tool_name: str, tool_input: dict) -> str | None:
     """The refusal text when Write or Edit is aimed at a night letter, else None."""
-    # Every tool that changes a file by its path. Read is never refused.
-    if tool_name not in ("Write", "Edit", "MultiEdit"):
+    # Every tool that changes a file by its path. Read is never refused. The tool name may
+    # arrive in any case, and the path under either key; a payload that is not a mapping, or a
+    # path that is not text, is not this guard's business and is never walled.
+    if str(tool_name or "").lower() not in ("write", "edit", "multiedit"):
         return None
-    target = str((tool_input or {}).get("file_path") or "")
-    if not is_night_letter_path(target):
+    if not isinstance(tool_input, dict):
+        return None
+    target = tool_input.get("file_path") or tool_input.get("path") or ""
+    if not isinstance(target, str) or not is_night_letter_path(target):
         return None
     return (
         "THE NIGHT LETTER IS ADDED TO, NEVER WRITTEN.\n\n"
         f"{target}\n\n"
         "Both seats write into this one letter, and a Write or an Edit can replace the other "
-        "seat's part (it has, five times, the last on 2026-12-07). Put your section in a file "
-        "of its own and run:\n\n"
+        "seat's part (it has, five times, the last on 2026-12-07). Reading this letter is "
+        "always open; only changing it is walled. Put your section in a file of its own "
+        "(notes.md, or any name) and run:\n\n"
         f"    {COMMAND}\n\n"
-        "It adds your section to the end and cannot change what is already there. A correction "
-        "to your own section is a later section saying what was wrong."
+        "It adds your section to the end and cannot change what is already there, and it "
+        "makes the letter, with its title, when tonight's does not exist yet. A correction to "
+        "your own section is a later section saying what was wrong."
     )
 
 
@@ -188,6 +212,11 @@ def add_section(
     alarm = _changed_since_last_add(letter, before)
 
     mine = f"## From {seat}"
+    # A section that already opens with its own heading is not headed a second time.
+    if body.splitlines()[0].strip() == mine:
+        body = "\n".join(body.splitlines()[1:]).strip()
+        if not body:
+            raise NothingToAdd("the section is only its heading, so nothing was added")
     already = _HEADING_RE.findall(before.decode("utf-8", errors="replace"))
     heading = mine if mine not in already else f"{mine}, added at {now:%H:%M}"
     # A blank line first: append-only cannot add the newline an earlier writer left off.
