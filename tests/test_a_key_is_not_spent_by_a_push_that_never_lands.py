@@ -433,6 +433,134 @@ def test_the_hook_does_nothing_and_says_nothing_for_a_command_that_is_not_a_push
     assert sys.platform  # the hook never blocks a command; it only speaks when it refunds
 
 
+# --- Aether's hostile read of this piece, 2026-12-13. A push sent to the background returns AT ONCE, with a
+# --- non-error result, so the hook (which runs when the command returns) asked the remote about a push that had
+# --- not finished, heard "not there", and handed the key back; then the push landed. The key bought an extra
+# --- push, which is exactly what it exists to stop, and it failed toward minting, the unsafe side.
+
+
+@pytest.mark.parametrize(
+    ("tool_input", "tool_response"),
+    [
+        ({"command": "git push origin x", "run_in_background": True}, ""),
+        ({"command": "git push origin x"}, {"backgroundTaskId": "b1"}),
+        (
+            {"command": "git push origin x"},
+            "Command running in background with ID: bx1. Output is being written to: C:/tmp/bx1.output",
+        ),
+        ({"command": "git push origin x"}, {"stdout": "The command was moved to the background."}),
+        (
+            {"command": "git push origin x"},
+            {"stdout": "", "stderr": "", "backgroundedByUser": True},
+        ),
+    ],
+)
+def test_a_push_that_went_to_the_background_is_recognised_so_the_remote_is_not_asked_yet(
+    tool_input: dict, tool_response: object
+) -> None:
+    assert bk.was_backgrounded(tool_input, tool_response) is True
+
+
+@pytest.mark.parametrize(
+    ("tool_input", "tool_response"),
+    [
+        (
+            {"command": "git push origin x"},
+            {"stdout": "", "stderr": "To origin\n * [new branch] x -> x"},
+        ),
+        ({"command": "git push origin x", "run_in_background": False}, "everything up to date"),
+        ({"command": "git push origin x"}, None),
+        ({"command": "git push origin x"}, ""),
+    ],
+)
+def test_a_push_that_finished_in_the_foreground_is_not_called_backgrounded(
+    tool_input: dict, tool_response: object
+) -> None:
+    """The control: the detector can still say no, or every refund would be switched off."""
+    assert bk.was_backgrounded(tool_input, tool_response) is False
+
+
+def _run_the_hook(payload: dict, home: Path) -> subprocess.CompletedProcess[str]:
+    import json
+
+    found = shutil.which("bash")
+    assert found
+    env = dict(os.environ, PYTHONPATH=str(_HOOK.parents[2] / "src"), DIVINEOS_HOME=str(home))
+    return subprocess.run(
+        [found, str(_HOOK)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=90,
+        env=env,
+        cwd=str(_HOOK.parents[2]),
+    )
+
+
+def test_the_hook_says_the_key_stays_spent_for_a_push_still_running_and_never_refunds_it(
+    tmp_path: Path,
+) -> None:
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": "git push origin HEAD:refs/heads/x", "run_in_background": True},
+        "tool_response": {"stdout": "Command running in background with ID: bx1"},
+    }
+    import json
+
+    result = _run_the_hook(payload, tmp_path)
+    assert result.returncode == 0, result.stderr
+    # The harness reads ONLY a JSON additionalContext from an after-command hook; plain output is discarded.
+    spoken = json.loads(result.stdout)["hookSpecificOutput"]
+    assert spoken["hookEventName"] == "PostToolUse"
+    said = spoken["additionalContext"].lower()
+    assert "still running" in said and "stays spent" in said, said
+
+
+def test_the_hook_speaks_only_on_the_channel_that_reaches_the_agent() -> None:
+    """Found testing the hook for real (2026-12-13): every message it had was printed to stderr, which the hook's
+    own redirect threw away, so 'your key is back' was never heard by anyone. No message may go to stderr again."""
+    source = _HOOK.read_text(encoding="utf-8")
+    assert "file=sys.stderr" not in source, (
+        "a message printed to stderr is thrown away by the redirect"
+    )
+    assert "additionalContext" in source
+
+
+def test_the_hook_stays_quiet_for_a_foreground_push_with_nothing_spent(tmp_path: Path) -> None:
+    """The control for the control: the new line is not printed for every push."""
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": "git push origin HEAD:refs/heads/x"},
+        "tool_response": {"stdout": "", "stderr": "To origin"},
+    }
+    result = _run_the_hook(payload, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "still running" not in (result.stdout + result.stderr).lower()
+
+
+def test_the_once_per_repair_doubt_refund_is_a_count_not_a_window(world) -> None:
+    """Aether: `_doubt_refund_used` read only the newest 50 refund events, so fifty clear-no refunds after a doubt
+    refund pushed it out of the window and a second doubt refund was allowed. The bound the draft promises is
+    one per unrepaired lock, however many clear refunds come between."""
+    command = "git push"
+    _spend(command)
+    assert (
+        bk.refund_if_not_landed(GATE, command, cwd=str(world["work"]), now=110.0)
+        == "refunded-on-doubt"
+    )
+    for i in range(60):  # sixty clear-no refunds, the cheap thing Aether named
+        bk._log(
+            bk.REFUNDED,
+            {"gate": GATE, "fingerprint": f"git push origin nope{i}", "refund": "clear no"},
+        )
+    assert bk._doubt_refund_used() is True
+    bk.spend(GATE, command, now=300.0)
+    assert (
+        bk.refund_if_not_landed(GATE, command, cwd=str(world["work"]), now=310.0)
+        == "could-not-tell"
+    )
+
+
 def test_these_tests_never_touch_a_repository_named_by_the_git_environment(tmp_path: Path) -> None:
     """Run one of the tests that makes and commits in a throwaway repository, in a child process whose git
     environment points at a decoy, the way a commit or push hook leaves it. The decoy must come out untouched:

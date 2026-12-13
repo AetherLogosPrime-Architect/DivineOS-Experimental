@@ -426,6 +426,37 @@ def _named_refs(segment: str) -> tuple[str | None, list[tuple[str, str]], bool]:
     return remote, refs, unclear
 
 
+def _mentions_background(value: object) -> bool:
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if "background" in str(key).lower() and inner not in (None, False, "", 0):
+                return True
+            if _mentions_background(inner):
+                return True
+        return False
+    if isinstance(value, (list, tuple)):
+        return any(_mentions_background(inner) for inner in value)
+    if isinstance(value, str):
+        return bool(re.search(r"background", value, re.IGNORECASE))
+    return False
+
+
+def was_backgrounded(tool_input: object, tool_response: object) -> bool:
+    """True when the push command was sent to the background, so it may still be running.
+
+    Aether's hostile read, 2026-12-13: a backgrounded command returns AT ONCE with a non-error result, so the
+    refund hook fired while the push was still in flight, asked the remote, heard 'not there', and handed the
+    key back; then the push landed and the key had bought an extra push (the thing it exists to stop, and it
+    failed toward MINTING). The same happens to a foreground push that outlives the tool's time limit and is
+    moved to the background. Two signals, either one is enough: the call asked to run in the background, or
+    the tool's own answer says it did (a key naming the background with a real value, or the word in its text).
+    A foreground push whose output happens to contain the word reads as backgrounded too: that only ever
+    leaves the key spent, the safe side."""
+    if isinstance(tool_input, dict) and tool_input.get("run_in_background") is True:
+        return True
+    return _mentions_background(tool_response)
+
+
 def _doubt_refund_used() -> bool:
     """True when a doubt refund was already given and no repair has come since.
 
@@ -438,22 +469,23 @@ def _doubt_refund_used() -> bool:
         from divineos.core._ledger_base import _get_db_path
 
         with sqlite3.connect(str(_get_db_path()), timeout=10) as conn:
-            rows = conn.execute(
-                "SELECT event_type, payload FROM system_events "
-                "WHERE event_type IN (?, ?) ORDER BY rowid DESC LIMIT 50",
+            # NO row limit: the newest RETURNED (a repair) or a doubt refund decides, however many clear-no
+            # refunds lie between (Aether, 2026-12-13: a 50-row window let fifty cheap refunds push the doubt out
+            # and allow a second one). The loop stops at the first deciding row, so it reads only that far.
+            for kind, payload in conn.execute(
+                "SELECT event_type, payload FROM system_events WHERE event_type IN (?, ?) ORDER BY rowid DESC",
                 (RETURNED, REFUNDED),
-            ).fetchall()
+            ):
+                if kind == RETURNED:
+                    return False
+                try:
+                    body = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
+                except ValueError:
+                    return True
+                if body.get("on_doubt") is True:
+                    return True
     except (sqlite3.Error, OSError, ImportError):
         return True  # could not read the record: do not mint a second one
-    for kind, payload in rows:
-        if kind == RETURNED:
-            return False
-        try:
-            body = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
-        except ValueError:
-            return True
-        if body.get("on_doubt") is True:
-            return True
     return False
 
 
