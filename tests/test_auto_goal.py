@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import json
+
+import pytest
+
+from divineos.core import hud_state
 from divineos.core.auto_goal import (
+    derive_and_set_goal_from_prompt,
     derive_goal_text,
     is_work_shape_prompt,
 )
@@ -89,3 +95,64 @@ def test_derive_goal_handles_question_prompts():
     prompt = "Should I fix the gate? Or leave it as is."
     result = derive_goal_text(prompt)
     assert result == "Should I fix the gate"
+
+
+# -- a machine notice is never filed as his goal (2026-12-09, walk-9a4c272c5b2b) -----------------------------
+# Goals 1 and 2 on Aria's list and goal 6 on Aether's were Stop-hook notices filed "from his message".
+
+
+@pytest.fixture()
+def goals(tmp_path, monkeypatch):
+    hud = tmp_path / "hud"
+    hud.mkdir(parents=True)
+    monkeypatch.setattr(hud_state, "_ensure_hud_dir", lambda: hud)
+    path = hud / "active_goals.json"
+
+    def _read():
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+    return _read
+
+
+_NOTICE = (
+    "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n"
+    "<system-reminder>\nStop hook blocking error from command Stop: doorbell armed\n</system-reminder>"
+)
+
+
+def test_a_notice_that_opens_a_turn_is_never_filed_as_a_goal(goals):
+    assert derive_and_set_goal_from_prompt(_NOTICE) is None
+    assert goals() == []
+
+
+def test_a_machine_opener_with_no_envelope_is_never_filed_as_a_goal(goals):
+    assert (
+        derive_and_set_goal_from_prompt(
+            "Stop hook feedback: please fix the doorbell armed for aria"
+        )
+        is None
+    )
+    assert goals() == []
+
+
+def test_his_real_words_after_an_envelope_are_still_his_goal(goals):
+    """The case that would break the fix: dropping a real ask because a notice sat in front of it."""
+    goal = derive_and_set_goal_from_prompt(_NOTICE + "\nPlease fix the letter monitor tonight")
+    assert goal is not None
+    assert "letter monitor" in goals()[0]["text"]
+
+
+def test_a_real_ask_that_mentions_a_tag_in_a_sentence_is_still_his(goals):
+    goal = derive_and_set_goal_from_prompt("Fix the way a <system-reminder> tag is shown to me")
+    assert goal is not None
+    assert len(goals()) == 1
+
+
+def test_an_envelope_that_never_closes_then_his_words_is_not_derived_a_known_edge(goals):
+    """Characterised, not fixed: the shared list strips an unclosed envelope to the end of the text, so his
+    words after a truncated notice are read as part of it. Pinned so nobody thinks this case works."""
+    assert (
+        derive_and_set_goal_from_prompt("<task-notification>cut off here\nPlease fix the monitor")
+        is None
+    )
+    assert goals() == []
