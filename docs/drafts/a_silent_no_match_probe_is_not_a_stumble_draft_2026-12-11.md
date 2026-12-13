@@ -20,3 +20,9 @@ stumble: a refusal that prints a reason is not a probe.
 reads one stumble. Red on main's code, green after the one-line widening.
 
 **Walk.** walk-f90d138b2739, eight lenses, closed.
+
+**What the walk on the finished piece found (2026-12-12, Aria, walk-bf8067ca275d, nine lenses).** I checked the piece against the real record and not my memory of it.
+- *The two layouts are real.* In the transcript of the session that built the last pieces, the notice appears in both layouts the tests use, 15 results each.
+- *Only the Bash wording is known.* The PowerShell tool's equivalent notice never appears in a real result there, only in my own writing about it. So a silent exit 1 through PowerShell is still listed as a stumble: a miss shows, it never hides.
+- *The skip answers an easier question than the one it is for.* The question is "did this command fail for a reason worth a note?"; the skip answers "does the output hold a printed reason?". Those are the same only if every silent exit 1 is a probe. Measured on that session's real results: two silent exit-1 results, one a probe (`git show | grep`), one a WRITE (a reflection note whose output my own `grep` filtered away, so whether it filed cannot be read from the record). The widened skip hides both. The base rate in the sample above (6 of about 900) is small, and this is the same trade the bare `Exit code 1` skip already made.
+- *Why I did not make the skip judge commands:* that is the forbidden shape (a pattern that decides). What closes the gap is making the hiding visible and countable, the way the sibling piece (a failing test run excused by a later passing run) prints "N failing test run(s) ... are not listed". **Owed, not built here** because it touches the same held-reply lines as that piece and the two would collide: one count line for results the room skipped, so a silent write that went missing can be argued with. Build it after the sibling is in.
