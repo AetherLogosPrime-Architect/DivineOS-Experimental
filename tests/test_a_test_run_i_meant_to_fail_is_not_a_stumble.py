@@ -75,6 +75,36 @@ def test_a_green_run_of_a_different_file_does_not_excuse_it():
     assert len(_stumbles(records)) == 1
 
 
+def test_a_green_run_that_picked_out_one_test_does_not_excuse_the_whole_file():
+    """Found reading the code, not the draft (Aria, 2026-12-12, walk on this piece). A later run that names
+    the file but runs only part of it (one test by `::`, or a `-k` filter) passes while the rest of the file
+    is still red, so counting it as 'the same file' hid real failures."""
+    for narrowed in (
+        "python -m pytest tests/test_x.py::test_b -q",
+        'python -m pytest tests/test_x.py -k "test_b" -q',
+        "python -m pytest tests/test_x.py --deselect tests/test_x.py::test_a -q",
+    ):
+        records = [
+            _run("a", "python -m pytest tests/test_x.py -q"),
+            _result("a", RED, True),
+            _run("b", narrowed),
+            _result("b", GREEN, False),
+        ]
+        assert len(_stumbles(records)) == 1, narrowed
+
+
+def test_a_green_run_in_another_checkout_does_not_excuse_a_red_one_in_this_one():
+    """The same file name in a different folder is a different file: a red run in one work copy was being
+    cleared by a green run of the same-named test in another."""
+    records = [
+        _run("a", "python -m pytest C:/w-one/tests/test_x.py -q"),
+        _result("a", RED, True),
+        _run("b", "python -m pytest C:/w-two/tests/test_x.py -q"),
+        _result("b", GREEN, False),
+    ]
+    assert len(_stumbles(records)) == 1
+
+
 def test_a_green_run_before_the_red_one_does_not_excuse_it():
     records = [
         _run("a", "python -m pytest tests/test_x.py -q"),

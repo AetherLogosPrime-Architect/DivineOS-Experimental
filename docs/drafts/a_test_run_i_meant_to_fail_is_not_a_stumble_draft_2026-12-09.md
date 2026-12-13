@@ -12,6 +12,7 @@ In `this_turn`, a failing result from a command that runs tests is not counted w
 Hide a real failure. If the last run of that file is red, it is still a stumble; a failure with no later green run counts; a later green run of a DIFFERENT test file does not excuse an earlier failure (otherwise one passing file would mask any failing one).
 
 ## Slots
-1. Run a trivial passing test after a failing one to mask it: closed by naming the same file.
+1. Run a trivial passing test after a failing one to mask it: closed by naming the same file **and running the whole of it**. (Corrected 2026-12-12: this line first said "closed by naming the same file", which was wrong. A later run of one test by `::`, or with `-k`, `-m`, `--deselect`, `--lf`, `--last-failed` or `--ignore`, names the same file and passes while the rest is red, so it no longer clears anything. Found walking the finished piece, written as two red tests first. The option list is a list of the names I know, so another selector can slip past it; that miss shows a stumble and never hides one.)
+1b. The same file name in a different work copy is a different file. The path is read as written, folder included, so a red run in one copy is not cleared by a green run in another. A relative path after two different `cd`s still pairs, because the folder the shell was in is not in the command text: the one accepted gap, written in the code.
 2. A command with no test file path (`pytest -q` alone, or a loop over files): cannot be paired, so it is counted. Falls toward showing, never toward hiding.
 3. The pair only exists inside one turn (since his last message): a red run left open across turns is still counted in the turn it happened.

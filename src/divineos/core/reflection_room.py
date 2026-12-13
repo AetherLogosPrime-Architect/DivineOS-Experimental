@@ -156,11 +156,29 @@ def _turn_start(records: list[dict]) -> int | None:
     return start
 
 
-_TEST_FILE_RE = re.compile(r"tests[\\/][\w./\\-]+?\.py")
+# The path as written, folder included: the same file name in a different work copy is a different file, and a
+# red run in one was being cleared by a green run of the same-named test in another (Aria, 2026-12-12, walk on
+# this piece). Two spellings of one file (relative, then absolute) no longer pair, which only ever SHOWS a
+# stumble that could have been excused, never hides one. A relative path after two different `cd`s still pairs;
+# that is the one accepted gap, because the folder the shell was in is not in the command text.
+_TEST_FILE_RE = re.compile(r"[^\s\"'=]*tests[\\/][\w./\\-]+?\.py")
+
+# A run that picks out PART of what it names: one test by `::`, or a filter. It can pass while the rest of the
+# file is still red, so it can never stand in for the whole file (same walk). Same direction as above: a miss
+# here shows a stumble, it does not hide one.
+_NARROWING_RE = re.compile(
+    r"::|(?:^|\s)(?:-k|-m|--deselect|--lf|--last-failed|--ignore)(?:[\s=]|$)"
+)
 
 
 def _test_files(command: str) -> frozenset[str]:
     return frozenset(m.replace("\\", "/") for m in _TEST_FILE_RE.findall(command or ""))
+
+
+def _narrows(command: str) -> bool:
+    # Only what follows the runner's name: `python -m pytest` carries a `-m` of its own that is not a marker filter.
+    after_runner = (command or "").partition("pytest")[2]
+    return bool(_NARROWING_RE.search(after_runner))
 
 
 def _excused_test_run_ids(turn: list[dict]) -> set[str]:
@@ -173,7 +191,7 @@ def _excused_test_run_ids(turn: list[dict]) -> set[str]:
     counted. A multi-file red is excused only when every file it named has a later pass. Walk walk-ac0ebff9d711.
     """
     commands: dict[str, str] = {}
-    runs: list[tuple[str, frozenset[str], bool]] = []
+    runs: list[tuple[str, frozenset[str], bool, bool]] = []
     for rec in turn:
         content = (rec.get("message") or {}).get("content")
         if not isinstance(content, list):
@@ -187,12 +205,17 @@ def _excused_test_run_ids(turn: list[dict]) -> set[str]:
                 command = commands[c["tool_use_id"]]
                 files = _test_files(command)
                 if files and "pytest" in command:
-                    runs.append((c["tool_use_id"], files, bool(c.get("is_error"))))
+                    runs.append(
+                        (c["tool_use_id"], files, bool(c.get("is_error")), _narrows(command))
+                    )
     excused: set[str] = set()
-    for i, (tid, files, errored) in enumerate(runs):
+    for i, (tid, files, errored, _narrow) in enumerate(runs):
         if not errored:
             continue
-        passed_later = {f for _t, fs, err in runs[i + 1 :] if not err for f in fs}
+        # Only a later run of the WHOLE file can fix it: a narrowed pass says nothing about the rest.
+        passed_later = {
+            f for _t, fs, err, narrow in runs[i + 1 :] if not err and not narrow for f in fs
+        }
         if files <= passed_later:
             excused.add(tid)
     return excused
