@@ -20,6 +20,8 @@ The regenerated register moves the hook from "called by another script" to the s
 
 It does not decide whether the marker should demand a reason: `INTENTIONALLY UNWIRED` is accepted bare, with no reason of any length, unlike `KEPT-REGISTERED`; the bare words quiet the check. Aether's side note, owed with a number. It does not see a per-seat registration (the wiring check reads main's settings only), which is exactly why the hook declares itself. A hook that names itself in a CALL (`bash that-hook.sh` inside its own body) is also excluded now, which is right: it is still not called by anything else.
 
+Two pre-existing weaknesses of the same check, named on the walk and NOT closed here (owed, each with its own test and walk): the caller test is a substring test, so a hook whose name is a suffix of another hook's name (`bell.sh` inside `letter_bell.sh`) reads as called; and it reads text, not calls, so a mention in a comment or a string counts. The declaration window (first 12 lines) is also a fragility: the next hook whose reason sits low will vanish from the register the same way, which is why this piece moves the one declaration and does not widen the window.
+
 ## Tests (red first)
 
 `tests/test_a_hook_that_only_names_itself_is_not_wired.py`, three cases over a throwaway set of hooks so it does not depend on the real repo: a hook whose only mention is its own header is not wired (failed before the fix); a script that names a hook still counts; another hook that names a hook still counts, and one nobody names stays unwired. The neighbouring register tests (wrapped hook, reproduces-check, dark-hook-says-why, generated-docs-have-callers) pass: 23 in all.
