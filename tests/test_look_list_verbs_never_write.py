@@ -195,9 +195,6 @@ _ALLOWED_WRITES: dict[tuple[str, str], str] = {
     ("emergency_completion_commands.py::ec_group.status", "log_event("): (
         "FINDING: status on an expired arm appends EMERGENCY_COMPLETION_EXPIRED to the ledger"
     ),
-    ("auto_cycle_commands.py::auto_cycle_group.status", "write_text("): (
-        "FINDING: status reads the live context size, then stamps a heartbeat state file"
-    ),
     ("auto_cycle_commands.py::auto_cycle_group.status", "open(write-mode)"): (
         "FINDING: the same heartbeat stamp appends a row to the heartbeat log"
     ),
@@ -216,6 +213,16 @@ _ALLOWED_WRITES: dict[tuple[str, str], str] = {
     ),
     ("linkage_commands.py::linkage_group.status", "mkdir("): (
         "FINDING: the same wall-resolution record creates its folder"
+    ),
+    ("build_flow_commands.py::build_flow_cmd.status", "mkdir("): (
+        "FINDING: status caches which files are dark on both trees, and creates the cache folder"
+    ),
+    ("build_flow_commands.py::build_flow_cmd.status", "write_text("): (
+        "FINDING: the same cache writes the list of dark names to a file"
+    ),
+    ("build_flow_commands.py::build_flow_cmd.status", "subprocess"): (
+        "FINDING: status runs git (a fetch of origin/main and object reads) to compare the two "
+        "trees; it changes the remote-tracking ref and the object store, not the project's files"
     ),
 }
 

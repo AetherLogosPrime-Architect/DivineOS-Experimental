@@ -82,42 +82,22 @@ import json
 import os
 import time
 
+# The newest correction comes from ONE function that also checks his held shelf, so a hurt row is never
+# printed back here; an unreadable shelf or file is silence, never his words (2026-12-10, walk-b0d29aad0385).
 try:
     from divineos.core._hud_io import _ensure_hud_dir
+    from divineos.core.corrections import newest_recent_correction_off_his_shelf
 
     hud = _ensure_hud_dir()
-    corrections_file = hud / "corrections.jsonl"
+    found = newest_recent_correction_off_his_shelf(int(os.environ.get("WINDOW", "900")))
 except Exception:
     raise SystemExit(0)
 
-if not corrections_file.exists():
+if found is None:
     raise SystemExit(0)
 
 now = time.time()
-window = int(os.environ.get("WINDOW", "900"))
-recent = None
-try:
-    with corrections_file.open("r", encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            ts = rec.get("timestamp", 0)
-            if not isinstance(ts, (int, float)):
-                continue
-            if now - ts > window:
-                continue
-            if recent is None or ts > recent[0]:
-                recent = (ts, (rec.get("text") or "")[:180])
-except OSError:
-    raise SystemExit(0)
-
-if recent is None:
-    raise SystemExit(0)
+recent = (found[0], found[1][:180])
 
 # Fire-once marker keyed on the correction's own timestamp.
 marker = hud / "safe_opposite_edit_fired.json"
