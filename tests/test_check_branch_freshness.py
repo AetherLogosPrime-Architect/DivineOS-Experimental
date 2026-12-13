@@ -123,19 +123,41 @@ def test_fresh_branch_passes(repo: Path):
     assert result.returncode == 0, result.stderr
 
 
-def test_stale_branch_blocked(repo: Path):
-    """Simulate the silent-revert precondition: main advances after branch is cut."""
-    # Cut a feature branch first.
-    _git(repo, "checkout", "-b", "claude/stale-feature")
-    _commit(repo, "branch-side commit")
+def _commit_file(repo: Path, name: str, content: str, message: str) -> None:
+    """Commit one NAMED file, so a test can make two sides touch the same file or different ones."""
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-m", message)
 
-    # Meanwhile, main advances on the upstream side.
+
+def _main_moves(repo: Path, name: str, content: str, message: str) -> None:
+    """Main advances on the upstream side, then we are back on the branch we were on."""
+    here = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     _git(repo, "checkout", "main")
-    _commit(repo, "main moved forward")
+    _commit_file(repo, name, content, message)
+    _git(repo, "push", "origin", "main")
+    _git(repo, "checkout", here)
+
+
+def _main_has(repo: Path, name: str, content: str) -> None:
+    """A file already on main (and pushed) before any branch is cut."""
+    _commit_file(repo, name, content, f"add {name}")
     _git(repo, "push", "origin", "main")
 
-    # Switch back to the stale branch — it doesn't have main's new commit.
-    _git(repo, "checkout", "claude/stale-feature")
+
+def test_stale_branch_blocked(repo: Path):
+    """The silent-revert precondition (claim d3baec5a): main changed a file the branch ALSO changes.
+
+    Changed 2026-12-13 (Aria, with Aether): this test used to move main in a DIFFERENT file and expect a
+    block, which pinned the old blunt rule (any number of commits behind). A branch cannot undo main's
+    change to a file it never touches, so the precondition is the shared file, and that is what blocks now.
+    """
+    _main_has(repo, "shared.txt", "one\n")
+    _git(repo, "checkout", "-b", "claude/stale-feature")
+    _commit_file(repo, "shared.txt", "branch version\n", "branch edits the shared file")
+    _main_moves(repo, "shared.txt", "main version\n", "main edits the shared file")
     result = _run_script(repo)
     assert result.returncode == 1, (
         f"expected stale branch to be blocked\nstdout={result.stdout}\nstderr={result.stderr}"
@@ -162,11 +184,10 @@ def test_main_branch_skipped(repo: Path):
 
 def test_skip_env_var_bypasses_check(repo: Path):
     """DIVINEOS_SKIP_FRESHNESS_CHECK=1 escape hatch."""
+    _main_has(repo, "shared.txt", "one\n")
     _git(repo, "checkout", "-b", "claude/stale-feature")
-    _git(repo, "checkout", "main")
-    _commit(repo, "main moved")
-    _git(repo, "push", "origin", "main")
-    _git(repo, "checkout", "claude/stale-feature")
+    _commit_file(repo, "shared.txt", "branch version\n", "branch edits the shared file")
+    _main_moves(repo, "shared.txt", "main version\n", "main edits the shared file")
 
     env = os.environ.copy()
     env["DIVINEOS_SKIP_FRESHNESS_CHECK"] = "1"
@@ -194,13 +215,138 @@ def test_no_remote_returns_infra_error(repo: Path):
 
 def test_message_mentions_claim_for_traceability(repo: Path):
     """The error explains WHY (silent-revert pattern, claim d3baec5a)."""
+    _main_has(repo, "shared.txt", "one\n")
     _git(repo, "checkout", "-b", "claude/stale")
-    _git(repo, "checkout", "main")
-    _commit(repo, "main moved")
-    _git(repo, "push", "origin", "main")
-    _git(repo, "checkout", "claude/stale")
+    _commit_file(repo, "shared.txt", "branch version\n", "branch edits the shared file")
+    _main_moves(repo, "shared.txt", "main version\n", "main edits the shared file")
     result = _run_script(repo)
     assert result.returncode == 1
     # The forensic pointer matters — readers debugging the hook later
     # need a thread to pull on, not just "BLOCKED."
     assert "d3baec5a" in result.stderr or "silent-revert" in result.stderr
+
+
+# --- 2026-12-13 (Aria, with Aether, Dad's word): behind main is only a problem where main touched a file
+# --- the branch also touches. Measured the night before: of five pieces 15 to 26 commits behind, four
+# --- shared NO file with what main had changed and one shared a single file; the old rule made each wait
+# --- for a join and a ten-minute test run that found nothing.
+
+
+def test_a_branch_behind_main_that_shares_no_file_with_main_passes_and_says_so(repo: Path):
+    _git(repo, "checkout", "-b", "claude/disjoint")
+    _commit_file(repo, "mine/a.txt", "branch work\n", "branch adds its own file")
+    _main_moves(repo, "theirs/b.txt", "main work\n", "main adds a different file")
+    result = _run_script(repo)
+    assert result.returncode == 0, result.stderr
+    said = (result.stdout + result.stderr).lower()
+    assert "behind" in said and "no file" in said, said  # the pass is spoken, never silent
+
+
+def test_a_branch_behind_main_that_shares_a_file_is_blocked_and_the_file_is_named(repo: Path):
+    _main_has(repo, "docs/ARCHITECTURE.md", "one line\n")
+    _git(repo, "checkout", "-b", "claude/overlap")
+    _commit_file(repo, "docs/ARCHITECTURE.md", "one line\nbranch line\n", "branch edits the page")
+    _main_moves(repo, "docs/ARCHITECTURE.md", "one line\nmain line\n", "main edits the page")
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "docs/ARCHITECTURE.md" in result.stderr, result.stderr
+
+
+def test_a_rename_on_the_branch_counts_under_the_old_name(repo: Path):
+    """The branch moves a.txt to b.txt; main edits a.txt. The silent revert would be of a.txt."""
+    _main_has(repo, "a.txt", "text\n")
+    _git(repo, "checkout", "-b", "claude/renamer")
+    _git(repo, "mv", "a.txt", "b.txt")
+    _git(repo, "commit", "-m", "rename a to b")
+    _main_moves(repo, "a.txt", "main changed the old name\n", "main edits a")
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "a.txt" in result.stderr, result.stderr
+
+
+def test_main_deleting_a_file_the_branch_edits_is_an_overlap(repo: Path):
+    _main_has(repo, "gone.txt", "text\n")
+    _git(repo, "checkout", "-b", "claude/edits-gone")
+    _commit_file(repo, "gone.txt", "branch edit\n", "branch edits it")
+    here = "claude/edits-gone"
+    _git(repo, "checkout", "main")
+    _git(repo, "rm", "gone.txt")
+    _git(repo, "commit", "-m", "main deletes it")
+    _git(repo, "push", "origin", "main")
+    _git(repo, "checkout", here)
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "gone.txt" in result.stderr, result.stderr
+
+
+def test_a_branch_with_no_common_history_cannot_be_compared_and_stays_blocked(repo: Path):
+    """No merge-base means the two lists cannot be made, and an unreadable question never reads as a pass."""
+    _git(repo, "checkout", "--orphan", "claude/unrelated")
+    _git(repo, "rm", "-rf", ".", check=False)
+    _commit_file(repo, "own.txt", "unrelated history\n", "a root with no ancestor on main")
+    _main_moves(repo, "later.txt", "main moved\n", "main moves on")
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "could not" in result.stderr.lower() or "compare" in result.stderr.lower(), result.stderr
+
+
+def test_a_file_name_with_spaces_and_accents_still_matches_on_both_sides(repo: Path):
+    """git quotes odd names in its listings; the same quoting on both sides must still compare equal."""
+    odd = "my docs/café notes.txt"
+    _main_has(repo, odd, "one\n")
+    _git(repo, "checkout", "-b", "claude/odd-name")
+    _commit_file(repo, odd, "branch version\n", "branch edits the odd name")
+    _main_moves(repo, odd, "main version\n", "main edits the odd name")
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_a_branch_that_already_merged_an_older_main_is_compared_from_that_merge(repo: Path):
+    """Main moved twice. The branch joined after the first move; only the SECOND move's files count."""
+    _main_has(repo, "first.txt", "one\n")
+    _git(repo, "checkout", "-b", "claude/joined-once")
+    _commit_file(repo, "first.txt", "branch edit\n", "branch edits first.txt")
+    _git(repo, "checkout", "main")
+    _commit_file(repo, "first.txt", "main edit\n", "main edits first.txt")
+    _commit_file(repo, "later.txt", "x\n", "main adds later.txt")
+    _git(repo, "checkout", "claude/joined-once")
+    # the branch merges main's first change, resolving first.txt in its own favour
+    _git(repo, "merge", "main", "-s", "ours", "-m", "join main, keep branch first.txt")
+    _git(repo, "checkout", "main")
+    _commit_file(repo, "elsewhere.txt", "y\n", "main moves again, elsewhere")
+    _git(repo, "push", "origin", "main")
+    _git(repo, "checkout", "claude/joined-once")
+    result = _run_script(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_two_thousand_changed_files_each_side_are_compared_and_one_shared_is_found(repo: Path):
+    """Size must not matter: the lists travel through pipes, never as command-line arguments."""
+    _git(repo, "checkout", "-b", "claude/big")
+    for i in range(2000):
+        p = repo / "mine" / f"f{i}.txt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(str(i), encoding="utf-8")
+    (repo / "meeting.txt").write_text("branch", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "branch adds two thousand files and one shared")
+    _git(repo, "checkout", "main")
+    for i in range(2000):
+        p = repo / "theirs" / f"g{i}.txt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(str(i), encoding="utf-8")
+    (repo / "meeting.txt").write_text("main", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "main adds two thousand files and the same shared one")
+    _git(repo, "push", "origin", "main")
+    _git(repo, "checkout", "claude/big")
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "meeting.txt" in result.stderr, result.stderr[:600]
+
+
+def test_a_branch_behind_main_that_changes_no_file_has_nothing_to_revert(repo: Path):
+    _git(repo, "checkout", "-b", "claude/empty")
+    _main_moves(repo, "x.txt", "main work\n", "main moves on")
+    result = _run_script(repo)
+    assert result.returncode == 0, result.stdout + result.stderr

@@ -17,8 +17,11 @@
 # 1. Fetch origin/main fresh (offline → skip with warning, do not block).
 # 2. Compute: is origin/main an ancestor of HEAD?
 #    - YES (HEAD includes all of main): push is safe; exit 0.
-#    - NO (main has commits HEAD lacks): branch is stale; exit 1 with
-#      a clear rebase recommendation.
+#    - NO (main has commits HEAD lacks): the branch is BEHIND. Behind is only
+#      a problem where main changed a file the branch ALSO changes (2026-12-13):
+#        * no shared file -> exit 0, and say so (nothing to silently revert)
+#        * a shared file, or anything unreadable -> exit 1 with the files named
+#          and a merge/rebase recommendation, as before.
 # 3. Skip cases that would falsely fire:
 #    - Pushing main itself (we're updating the base, not branching from it)
 #    - Detached HEAD (unusual; let it through)
@@ -120,9 +123,43 @@ fi
 # Compute commits-behind for the message.
 BEHIND=$(git rev-list --count "HEAD..$REMOTE_REF" 2>/dev/null || echo "?")
 
+# BEHIND IS ONLY A PROBLEM WHERE MAIN TOUCHED A FILE THIS BRANCH ALSO TOUCHES (2026-12-13).
+# The silent revert above can only happen to a file the branch itself changes: a branch cannot
+# undo main's change to a file it never touches. So the question is the overlap of two lists, the
+# files this branch changed since it left main and the files main changed since then, not how many
+# commits apart they are. Measured the night before (Aria): of five pieces 15 to 26 commits behind,
+# four shared no file with main's changes and one shared one; the commit count made each wait for a
+# join and a ten-minute test run that found nothing. Dad: it affects every merge that is left.
+#
+# --no-renames lists a rename as the old name (removed) AND the new name (added), so a branch that
+# moves a file main edited is an overlap under the old name. Anything this cannot read (no merge
+# base, a failed diff) is NOT a pass: it falls through to the old refusal and says so, because an
+# unreadable question must never read as an answer.
+COMPARE_NOTE=""
+if MERGE_BASE=$(git merge-base HEAD "$REMOTE_REF") && [[ -n "$MERGE_BASE" ]]; then
+    if MINE=$(git diff --name-only --no-renames "$MERGE_BASE" HEAD) \
+        && THEIRS=$(git diff --name-only --no-renames "$MERGE_BASE" "$REMOTE_REF"); then
+        SHARED=$(comm -12 <(printf '%s\n' "$MINE" | sort -u) <(printf '%s\n' "$THEIRS" | sort -u) | sed '/^$/d')
+        if [[ -z "$SHARED" ]]; then
+            echo "[freshness-check] branch '$CURRENT_BRANCH' is $BEHIND commit(s) behind $REMOTE/$BASE_BRANCH, but main changed no file this branch changes (nothing to silently revert): allowed." >&2
+            exit 0
+        fi
+        COMPARE_NOTE="Files main changed since this branch left it that this branch also changes:
+$(printf '%s\n' "$SHARED" | head -20 | sed 's/^/    /')
+"
+    else
+        COMPARE_NOTE="Could not compare the two sets of changed files (a git diff failed), so the old rule applies.
+"
+    fi
+else
+    COMPARE_NOTE="Could not compare this branch with $REMOTE/$BASE_BRANCH (no common ancestor was found), so the old rule applies.
+"
+fi
+
 cat <<EOF >&2
 [freshness-check] BLOCKED: branch '$CURRENT_BRANCH' is $BEHIND commit(s) behind $REMOTE/$BASE_BRANCH.
 
+${COMPARE_NOTE}
 If you push now and the resulting PR merges, the diff vs. current main
 will show $REMOTE/$BASE_BRANCH's recent additions as DELETIONS — the
 silent-revert pattern named in claim d3baec5a.

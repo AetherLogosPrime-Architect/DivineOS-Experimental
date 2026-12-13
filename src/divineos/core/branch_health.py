@@ -13,8 +13,10 @@ surfaced it.
 
 ``scripts/check_branch_freshness.sh`` already exists (added 2026-04-24,
 claim d3baec5a) for the same lesson at a different altitude. That
-script is a pure binary freshness-blocker wired into the pre-push hook:
-HEAD must include origin/main, or the push is rejected. This Python
+script is a binary freshness-blocker wired into the pre-push hook: a branch
+behind origin/main is rejected only where main changed a file the branch
+also changes (since 2026-12-13; before that, any commit behind was
+enough), and a comparison it cannot make is still a rejection. This Python
 module is a more nuanced health-check at the OS layer:
 
   - Gradient severity (ok / warn / critical) instead of binary block
