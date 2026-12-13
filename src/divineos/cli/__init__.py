@@ -394,6 +394,7 @@ from divineos.cli import (  # noqa: E402
     talk_to_commands,
     progress_commands,
     letter_seen_commands,
+    night_letter_commands,
     push_commands,
     stamp_ready_command,
     ship_command,
@@ -514,6 +515,7 @@ insight_commands.register(cli)
 sleep_commands.register(cli)
 progress_commands.register(cli)
 letter_seen_commands.register(cli)
+night_letter_commands.register(cli)
 push_commands.register(cli)
 stamp_ready_command.register(cli)
 ship_command.register(cli)
