@@ -795,6 +795,8 @@ src/divineos/
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
     night_letter.py            The shared night letter to Dad is added to, never written whole.
     append_whole.py            Add bytes to the end of a file as ONE step, whoever else is writing to it.
+    push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
+    dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
 
   analysis/
