@@ -279,8 +279,11 @@ def gate_channel_message() -> str:
         openc = list_open()
         if openc:
             top = openc[0]
-            text = (top.get("text") or "")[:160]
-            lines.append(f'  divineos corrections   <- OPEN correction unread: "{text}..."')
+            if top.get("text_withheld"):
+                lines.append(f"  divineos corrections   <- OPEN correction unread: {top['label']}")
+            else:
+                text = (top.get("text") or "")[:160]
+                lines.append(f'  divineos corrections   <- OPEN correction unread: "{text}..."')
     except (ImportError, OSError, AttributeError, KeyError, IndexError):
         pass
     lines += [

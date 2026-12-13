@@ -60,6 +60,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
 from divineos.core.paths import divineos_home
 
 # The window the percentage is against. The ritual fires at
@@ -201,7 +202,8 @@ def beat() -> Beat:
         home.mkdir(parents=True, exist_ok=True)
         with open(_log_path(), "a", encoding="utf-8") as fh:
             fh.write(json.dumps(row) + chr(10))
-        _state_path().write_text(json.dumps(row), encoding="utf-8")
+        # whole or not at all: a bad file reads as None, "never seen"; per process, as hooks overlap
+        atomic_write_text(_state_path(), json.dumps(row), per_process=True)
     except _HEARTBEAT_ERRORS:
         # A heartbeat that cannot write is not worth crashing a turn over. The
         # gap shows up as a hole in the log, which is itself readable evidence.

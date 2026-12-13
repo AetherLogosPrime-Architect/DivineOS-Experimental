@@ -3,6 +3,8 @@
 import json
 import time
 
+import pytest
+
 from divineos.core.corrections import (
     _LOAD_ABSENT,
     _LOAD_FAILED,
@@ -168,6 +170,15 @@ class TestAgeLabel:
 class TestBriefingFormat:
     """The render that goes at the top of the briefing."""
 
+    @pytest.fixture(autouse=True)
+    def _a_seat_whose_shelf_store_has_been_used(self):
+        # The briefing printers keep his held rows out (#889), and a shelf store that is missing or was only just
+        # created empty is not a shelf, so they print nothing and say so (#890). A seat whose shelf is simply
+        # empty has a used store; these tests are about the render, not about the shelf.
+        from tests._used_store import make_a_used_store
+
+        make_a_used_store()
+
     def test_format_empty_returns_empty_string(self, tmp_path, monkeypatch):
         monkeypatch.setenv("DIVINEOS_DB", str(tmp_path / "test.db"))
         assert format_for_briefing() == ""
@@ -320,6 +331,13 @@ class TestCorrectionsBriefingRowFailLoud:
     on load failure instead of returning None (silent-skip). Verified via
     the dashboard row builder that consumes the corrections module.
     """
+
+    @pytest.fixture(autouse=True)
+    def _a_seat_whose_shelf_store_has_been_used(self):
+        # See TestBriefingFormat: a missing or just-created-empty shelf store is not a shelf (#890).
+        from tests._used_store import make_a_used_store
+
+        make_a_used_store()
 
     def test_row_none_when_no_file(self, tmp_path, monkeypatch):
         """No file → no row (genuinely empty is fine)."""
