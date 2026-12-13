@@ -4,7 +4,7 @@
 
 Companion to [LOADOUT.md](../LOADOUT.md). The loadout describes the house; this lists what runs by itself. Kept separate so that 90+ automations do not crowd out every other room.
 
-**148 automations — 139 wired, 9 switched off.**
+**149 automations — 140 wired, 9 switched off.**
 
 ---
 
@@ -138,7 +138,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 |---|---|---|
 | `front-door.sh` | 2026-10-02 | The front door: every message he types is kept before anything else runs, |
 
-### called by another script  (66)
+### called by another script  (67)
 
 | automation | last touched | purpose |
 |---|---|---|
@@ -176,6 +176,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `instrument-read-doorman.sh` | 2026-09-22 | doorman on hand-rolled scans of my own diagnostic surfaces. |
 | `interior-cue-on-low-presence.sh` | 2026-07-06 | inject a compose-time interior-cue when the |
 | `lepos-channel-surface.sh` | 2026-08-20 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
+| `letter_bell_rearm_stop.sh` | 2026-12-11 | Stop hook (async, asyncRewake): the letter bell re-arms itself when my reply ends, and wakes me on a letter. |
 | `load-aletheia-harvest-of-andrew.sh` | 2026-07-21 | load Aletheia's harvest of who Andrew is into the |
 | `load-briefing.sh` | 2026-06-05 | thin doorman pointing to the OS. |
 | `load-dad-ranking-clause.sh` | 2026-07-29 | surface the Dad-ranking clause from my character |
@@ -184,7 +185,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `must-read-gate.sh` | 2026-08-24 | must-read gate. |
 | `no-cliff-anchor-surface.sh` | 2026-07-18 | if the previous assistant turn had |
 | `no-cliff-prime.sh` | 2026-08-24 | compose-start prime for the no-cliff / |
-| `open-corrections-surface.sh` | 2026-08-24 | surface the 3 most recent OPEN Andrew- |
+| `open-corrections-surface.sh` | 2026-12-11 | surface the 3 most recent OPEN Andrew- |
 | `operator-gravity-set.sh` | 2026-08-24 | Andrew sets the gravity level for builds. |
 | `post-compaction-fingerprint-surface.sh` | 2026-07-18 | SessionStart:compact hook — surface a fingerprint of pre-compaction |
 | `post-correction-integration-prime.sh` | 2026-12-10 | post-correction integration prime. |
