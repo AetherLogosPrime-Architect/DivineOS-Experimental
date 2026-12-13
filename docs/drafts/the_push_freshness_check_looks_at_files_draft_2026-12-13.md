@@ -20,6 +20,8 @@ An unreadable question is never a pass. If there is no merge-base (unrelated his
 
 - It does not remove the merge-time test gate (`scripts/check_merge_resolution_tested.sh`), which still runs the whole suite on a merge commit. A branch that is behind with no shared file now pushes without a join, so the gate is not reached for it; a branch that does need a join still pays it. Whether that gate should also be narrowed is a separate question, raised for the walk and not decided here.
 - File overlap is the shape of the silent revert, not of every conflict between two changes: two PRs touching different files can still break each other's behaviour. That was already true of the old rule (a join does not prove the result works) and is what CI on the PR is for.
+- It looks at main as it was when the script fetched it. Main can move between that fetch and the push landing, so "clear" is a statement about that instant; the old rule had the same gap and this does not widen it. The required checks and review at merge are the later events that see a later main.
+- Names are folded to lower case in ASCII only; an accented capital that differs from its lower-case twin is not folded.
 - The script runs inside the pre-push hook of each seat's checkout; a seat running an older copy keeps the old rule until it has this commit.
 
 ## Where the tests are
