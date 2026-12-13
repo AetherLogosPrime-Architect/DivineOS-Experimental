@@ -14,4 +14,8 @@ nothing chained before it, because the gate reads a longer line as ordinary work
 
 **Test first.** The message tells me to run it bare and names the pipe; the original three instructions are still in it.
 
-**Walk.** To be opened before the edit.
+**Walk.** walk-dc8fa388bf2a, closed.
+
+**What the walk on the finished piece found (2026-12-12, Aria).** The first wording, and the sentence above that says "nothing piped after it and nothing chained before it", over-claimed. I ran the real gate function on eleven shapes. A bare command passes; so does a leading `cd <folder> &&`; so does a trailing `| tail`, `| head`, `| grep`, alone or after `2>&1`. What does NOT pass is a pipe through a filter that is not on the gate's closed list (`cut`, which is what refused my own line twice that morning), a `;` or `&&` after the command, and anything chained BEFORE it other than the `cd`. A message that says "any pipe" sends the reader away from shapes that are fine, which is the same kind of wrong as saying nothing. The message now names what passes and what does not, and ten tests pin each shape against the real gate function, so the words and the gate cannot drift apart. The first wording was still the safe advice; it was not the true one.
+
+One thing I saw and did not change, because this piece must not loosen the gate: a redirect to a file (`divineos briefing-id <id> > out.txt`) also passes the gate.
