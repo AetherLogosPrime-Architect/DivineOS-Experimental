@@ -426,6 +426,11 @@ def _named_refs(segment: str) -> tuple[str | None, list[tuple[str, str]], bool]:
     return remote, refs, unclear
 
 
+# A lone `&`: not `&&`, not `&>`, and not the `&` of `2>&1` or `|&`. An `&` inside quotes (a commit message) reads
+# as backgrounding too, which only ever leaves the key spent.
+_SHELL_AMPERSAND = re.compile(r"(?<![&>|])&(?![&>])")
+
+
 def _mentions_background(value: object) -> bool:
     if isinstance(value, dict):
         for key, inner in value.items():
@@ -452,8 +457,13 @@ def was_backgrounded(tool_input: object, tool_response: object) -> bool:
     the tool's own answer says it did (a key naming the background with a real value, or the word in its text).
     A foreground push whose output happens to contain the word reads as backgrounded too: that only ever
     leaves the key spent, the safe side."""
-    if isinstance(tool_input, dict) and tool_input.get("run_in_background") is True:
-        return True
+    if isinstance(tool_input, dict):
+        if tool_input.get("run_in_background") is True:
+            return True
+        # The SHELL can send the push to the background itself with a single `&` (`git push ... &`), and then the
+        # tool reports nothing at all (Schneier, on the walk, 2026-12-13). `&&`, `&>` and `2>&1` are not that.
+        if _SHELL_AMPERSAND.search(str(tool_input.get("command") or "")):
+            return True
     return _mentions_background(tool_response)
 
 

@@ -462,6 +462,39 @@ def test_a_push_that_went_to_the_background_is_recognised_so_the_remote_is_not_a
 
 
 @pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin x &",
+        "git push origin x & sleep 0",
+        "nohup git push origin x &",
+        "(git push origin x) &",
+        "git push origin x&",
+    ],
+)
+def test_a_push_the_shell_itself_sent_to_the_background_is_recognised(command: str) -> None:
+    """Walk finding (Schneier, 2026-12-13): the tool reports nothing when the SHELL backgrounds the push with `&`,
+    and the refund logic treated the `&` as nothing, so the same early refund was open by another door."""
+    assert bk.was_backgrounded({"command": command}, {"stdout": "", "stderr": ""}) is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin x",
+        "git push origin x 2>&1",
+        "git push origin x 2>&1 | tail -2",
+        "git commit -q -m one && git push origin x",
+        "git push origin x; echo done",
+        "git push origin x > out.txt 2>&1",
+        "git push origin x &> out.txt",
+    ],
+)
+def test_the_other_things_an_ampersand_can_mean_are_not_a_backgrounded_push(command: str) -> None:
+    """The controls: `&&`, `2>&1` and `&>` are not backgrounding, or every refund would be switched off."""
+    assert bk.was_backgrounded({"command": command}, {"stdout": "", "stderr": ""}) is False
+
+
+@pytest.mark.parametrize(
     ("tool_input", "tool_response"),
     [
         (
