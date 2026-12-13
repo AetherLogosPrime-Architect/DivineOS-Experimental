@@ -74,6 +74,18 @@ def test_a_failed_log_line_still_lets_the_refusal_through(tmp_path, monkeypatch)
     assert out is not None and out.refused is True and "fourteen days" in out.reason
 
 
+def test_a_passage_with_awkward_characters_still_records_and_still_refuses(tmp_path):
+    """Tried to break it (Aria, 2026-12-12, walk on this piece): the stored text is a slice of whatever was in
+    the draft, so it can hold a lone surrogate, a control character or quotes that a naive writer would
+    choke on. The event must still be written, the refusal must still stand, and the excerpt must come
+    back out of the ledger as it went in."""
+    awkward = "Success: fourteen days with none, while the door fired \ud800 \x00 \"quoted\" 'and' \\back\\ done."
+    out = hs.trial_in_days_surface(_write(_draft(tmp_path), awkward))
+    assert out is not None and out.refused is True
+    payload = _last_event()
+    assert payload["hits"] and "fourteen days" in payload["hits"][0]["excerpt"]
+
+
 def test_a_draft_with_no_trial_in_days_writes_no_event(tmp_path):
     before = len(get_events(event_type="TRIAL_IN_DAYS_REFUSED", limit=100))
     hs.trial_in_days_surface(_write(_draft(tmp_path), "Success: at most 1 repeat in 30 uses."))
