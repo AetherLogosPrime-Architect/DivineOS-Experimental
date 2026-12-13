@@ -26,6 +26,18 @@ An unreadable question is never a pass. If there is no merge-base (unrelated his
 
 `tests/test_check_branch_freshness.py` (16 tests, all green). Two old tests moved main in a different file and expected a block, which pinned the blunt rule; they now make both sides touch the same file, with a docstring saying why. Nine new tests: no shared file passes and speaks; a shared file blocks and is named; a rename counts under the old name; main deleting a file the branch edits blocks; unrelated histories stay blocked; a branch that changes nothing passes; a file name with spaces and an accent still matches on both sides (git quotes odd names, identically on both); a branch that already joined an older main is compared from that join, not from the beginning; two thousand changed files on each side are compared and the one shared file is found (the lists travel through pipes, not command-line arguments). Red first: six failed against the old script for the right reasons, then all passed after the change. Neighbours (`test_check_similar`, `test_error_registry`, `test_check_push_readiness_failure_surface`, `test_push_gate_draft_path`) pass: 51 passed, 3 skipped.
 
+## Aether's cold read (2026-12-13), two hardenings and one answered question
+
+Verdict: sound, clean to go to Aletheia after two hardenings, both toward showing an overlap and never hiding one.
+
+1. **Every merge base, not one.** Crossed merges give git several best common ancestors and `git merge-base` names only one; a shared file can show against one base and not another. The check now takes `merge-base --all` and passes only if NO base shows a shared file. Built a real criss-cross history in a test (asserts it has two bases, so it cannot pass for the wrong reason); against the previous script it was allowed through, which is the hole Aether named and the walk had flagged as unbuilt.
+2. **Names compared in lower case.** On a case-insensitive checkout `docs/a.md` and `Docs/A.md` are one file. Lower-casing both lists only adds overlaps. The message still prints the branch's own spelling. Accented capitals are not folded (ASCII only): a named limit. The first version of this test proved nothing, because on Windows git's index folds the two spellings into one entry and the fixture never held both; it now runs git case-sensitively and asserts the two names exist before it asks the script anything.
+3. **His question, answered from the code:** does the review's `diff-hash` drift when main moves? `check_multi_party_review.py` takes it from the commit's own staged diff (`_staged_diff_hash`), not from a comparison with main, and the CI side blanks the tree hash for a PR body. I read the function names and the comparison, not every path through that file, so this is "reasoned from the code", not run.
+
+Instrument note: `grep -i -F` core-dumps in this Git Bash (exit 134), so a first message line came out blank and looked like an empty answer. Replaced by `awk tolower()`; the tests print the shared name and would catch a blank line again.
+
+Tests now 18 (two more than before: case-only, criss-cross), all green; each red against the previous script.
+
 ## One more place that taught the old rule
 
 `src/divineos/core/branch_health.py` described this script in its docstring as "HEAD must include origin/main, or the push is rejected". That sentence now says the new rule and the date it changed, so a reader of the sibling module is not handed the retired behaviour.

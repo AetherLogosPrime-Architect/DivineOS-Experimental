@@ -345,6 +345,98 @@ def test_two_thousand_changed_files_each_side_are_compared_and_one_shared_is_fou
     assert "meeting.txt" in result.stderr, result.stderr[:600]
 
 
+def _plumb_commit(repo: Path, parent: str, files: dict[str, str], message: str) -> str:
+    """Make a commit by git's low-level commands, never touching the work tree.
+
+    The Windows checkout cannot hold two spellings of one name, and a criss-cross history needs commits that
+    are not on any branch yet, so these tests build trees and commits directly and set the refs by hand.
+    """
+    index = repo / ".git" / "plumb-index"
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+
+    def run(*args: str, stdin: str | None = None) -> str:
+        done = subprocess.run(
+            # case-sensitive on purpose: with core.ignorecase on (Windows) the index folds two spellings into one
+            ["git", "-c", "core.ignorecase=false", *args],
+            cwd=repo,
+            env=env,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+        )
+        return done.stdout.strip()
+
+    run("read-tree", parent)
+    for name, text in files.items():
+        blob = run("hash-object", "-w", "--stdin", stdin=text)
+        run("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+    tree = run("write-tree")
+    sha = run("commit-tree", tree, "-p", parent, "-m", message)
+    index.unlink(missing_ok=True)
+    return sha
+
+
+def _merge_commit(repo: Path, first: str, second: str, message: str) -> str:
+    """A merge of two commits that keeps FIRST's tree (the content does not matter, the shape of history does)."""
+    tree = _git(repo, "rev-parse", f"{first}^{{tree}}").stdout.strip()
+    return _git(repo, "commit-tree", tree, "-p", first, "-p", second, "-m", message).stdout.strip()
+
+
+def _stand_on(repo: Path, branch: str, sha: str, main_sha: str) -> None:
+    """Put the local branch at SHA, publish MAIN_SHA as the remote main, and stand on the branch."""
+    _git(repo, "update-ref", f"refs/heads/{branch}", sha)
+    _git(repo, "symbolic-ref", "HEAD", f"refs/heads/{branch}")
+    _git(repo, "push", "origin", f"{main_sha}:refs/heads/main", "--force")
+
+
+def test_two_spellings_that_differ_only_by_case_are_the_same_file(repo: Path):
+    """On a case-insensitive checkout `docs/a.md` and `Docs/A.md` are one file; a list compare must not miss it.
+
+    Aether's cold read, 2026-12-13: with both spellings tracked in the base, the branch edits one and main edits
+    the other, and `comm` on the raw names finds nothing. Lowercasing both lists can only ADD overlaps.
+    """
+    tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    base = _plumb_commit(
+        repo, tip, {"docs/a.md": "1\n", "Docs/A.md": "1\n"}, "base tracks both spellings"
+    )
+    branch = _plumb_commit(repo, base, {"docs/a.md": "branch\n"}, "branch edits one spelling")
+    main = _plumb_commit(repo, base, {"Docs/A.md": "main\n"}, "main edits the other spelling")
+    _stand_on(repo, "claude/case-only", branch, main)
+    # the fixture must really hold two spellings, or this would pass for the wrong reason (it did, once)
+    mine = _git(repo, "diff", "--name-only", base, branch).stdout.split()
+    theirs = _git(repo, "diff", "--name-only", base, main).stdout.split()
+    assert mine == ["docs/a.md"] and theirs == ["Docs/A.md"], (mine, theirs)
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_a_criss_cross_history_is_blocked_if_any_merge_base_shows_a_shared_file(repo: Path):
+    """With crossed merges git has several best common ancestors and `merge-base` names only one of them.
+
+    Branch side b1 changes f.txt; main side m1 changes g.txt; each side then merges the other's tip (two different
+    merge commits, so two merge bases). The branch then adds a file; main then edits f.txt. Measured from b1 the
+    branch's own changes do not include f.txt; measured from m1 they do. Either way main's edit of f.txt is an
+    overlap with a file the branch carries, so passing on one base and blocking on the other must block.
+    """
+    tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    b1 = _plumb_commit(repo, tip, {"f.txt": "branch side\n"}, "b1 changes f")
+    m1 = _plumb_commit(repo, tip, {"g.txt": "main side\n"}, "m1 changes g")
+    x = _merge_commit(repo, b1, m1, "branch merges main side")
+    y = _merge_commit(repo, m1, b1, "main merges branch side")
+    branch = _plumb_commit(repo, x, {"own.txt": "branch work\n"}, "branch adds own.txt")
+    main = _plumb_commit(repo, y, {"f.txt": "main edits f\n"}, "main edits f.txt")
+    _stand_on(repo, "claude/criss-cross", branch, main)
+    bases = _git(repo, "merge-base", "--all", "HEAD", "origin/main", check=False)
+    # the fixture must really be criss-cross, or the test would pass for the wrong reason
+    _git(repo, "fetch", "origin", "main")
+    bases = _git(repo, "merge-base", "--all", "HEAD", "refs/remotes/origin/main").stdout.split()
+    assert len(bases) == 2, bases
+    result = _run_script(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
 def test_a_branch_behind_main_that_changes_no_file_has_nothing_to_revert(repo: Path):
     _git(repo, "checkout", "-b", "claude/empty")
     _main_moves(repo, "x.txt", "main work\n", "main moves on")

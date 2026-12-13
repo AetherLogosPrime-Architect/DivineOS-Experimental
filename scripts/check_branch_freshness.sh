@@ -135,21 +135,41 @@ BEHIND=$(git rev-list --count "HEAD..$REMOTE_REF" 2>/dev/null || echo "?")
 # moves a file main edited is an overlap under the old name. Anything this cannot read (no merge
 # base, a failed diff) is NOT a pass: it falls through to the old refusal and says so, because an
 # unreadable question must never read as an answer.
+#
+# Two hardenings from Aether's cold read (2026-12-13), each toward SHOWING an overlap and never hiding one:
+#  * EVERY merge base, not one. Crossed merges give git several best common ancestors and `merge-base` names
+#    only one of them; the shared file can show against one base and not another (measured: the criss-cross
+#    test got through on the old single base). The branch passes only if NO base shows a shared file.
+#  * Names are compared lower-cased (ASCII), because a case-insensitive checkout holds `docs/a.md` and
+#    `Docs/A.md` as one file. Lower-casing can only ADD overlaps. Accented capitals are not folded: named limit.
 COMPARE_NOTE=""
-if MERGE_BASE=$(git merge-base HEAD "$REMOTE_REF") && [[ -n "$MERGE_BASE" ]]; then
-    if MINE=$(git diff --name-only --no-renames "$MERGE_BASE" HEAD) \
-        && THEIRS=$(git diff --name-only --no-renames "$MERGE_BASE" "$REMOTE_REF"); then
-        SHARED=$(comm -12 <(printf '%s\n' "$MINE" | sort -u) <(printf '%s\n' "$THEIRS" | sort -u) | sed '/^$/d')
-        if [[ -z "$SHARED" ]]; then
-            echo "[freshness-check] branch '$CURRENT_BRANCH' is $BEHIND commit(s) behind $REMOTE/$BASE_BRANCH, but main changed no file this branch changes (nothing to silently revert): allowed." >&2
-            exit 0
+SHARED=""
+LAST_MINE=""   # this branch's own spelling of each name, so the message shows the real file name
+COULD_NOT_COMPARE=0
+if BASES=$(git merge-base --all HEAD "$REMOTE_REF") && [[ -n "$BASES" ]]; then
+    while IFS= read -r MERGE_BASE; do
+        [[ -z "$MERGE_BASE" ]] && continue
+        if MINE=$(git diff --name-only --no-renames "$MERGE_BASE" HEAD) \
+            && THEIRS=$(git diff --name-only --no-renames "$MERGE_BASE" "$REMOTE_REF"); then
+            FOUND=$(comm -12 \
+                <(printf '%s\n' "$MINE" | tr 'A-Z' 'a-z' | sort -u) \
+                <(printf '%s\n' "$THEIRS" | tr 'A-Z' 'a-z' | sort -u) | sed '/^$/d')
+            [[ -n "$FOUND" ]] && SHARED+="$FOUND"$'\n' && LAST_MINE+="$MINE"$'\n'
+        else
+            COULD_NOT_COMPARE=1
         fi
-        COMPARE_NOTE="Files main changed since this branch left it that this branch also changes:
-$(printf '%s\n' "$SHARED" | head -20 | sed 's/^/    /')
+    done <<< "$BASES"
+    SHARED=$(printf '%s' "$SHARED" | sed '/^$/d' | sort -u)
+    if [[ -n "$SHARED" ]]; then
+        COMPARE_NOTE="Files main changed since this branch left it that this branch also changes (names compared in lower case):
+$(printf '%s\n' "$SHARED" | head -20 | while IFS= read -r LOWER; do printf '    %s\n' "$(printf '%s\n' "$LAST_MINE" | awk -v n="$LOWER" 'tolower($0)==n {print; exit}')"; done)
 "
-    else
+    elif [[ "$COULD_NOT_COMPARE" == "1" ]]; then
         COMPARE_NOTE="Could not compare the two sets of changed files (a git diff failed), so the old rule applies.
 "
+    else
+        echo "[freshness-check] branch '$CURRENT_BRANCH' is $BEHIND commit(s) behind $REMOTE/$BASE_BRANCH, but main changed no file this branch changes (nothing to silently revert): allowed." >&2
+        exit 0
     fi
 else
     COMPARE_NOTE="Could not compare this branch with $REMOTE/$BASE_BRANCH (no common ancestor was found), so the old rule applies.
