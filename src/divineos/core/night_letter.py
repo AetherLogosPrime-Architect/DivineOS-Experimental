@@ -58,7 +58,7 @@ TITLE = (
 
 # Case-insensitive: Windows reads these names as one file.
 _NAME_RE = re.compile(r"^the-night-letter-to-andrew-\d{4}-\d{2}-\d{2}\.md$", re.IGNORECASE)
-_HEADING_RE = re.compile(r"(?m)^## From .+$")
+_HEADING_RE = re.compile(r"(?mi)^##[ \t]+From[ \t]+.+$")
 
 # Printed in a refusal as a line to type, so it holds nothing left to fill in.
 COMMAND = "divineos night-letter add --from-file notes.md"
@@ -114,13 +114,14 @@ def guard_reason(tool_name: str, tool_input: dict) -> str | None:
     target = tool_input.get("file_path") or tool_input.get("path") or ""
     if not isinstance(target, str) or not is_night_letter_path(target):
         return None
+    # The history of why (five overwrites, the last on 2026-12-07) lives in the module docstring:
+    # in a message read at the moment of a refusal it would go stale the next time it happens.
     return (
-        "THE NIGHT LETTER IS ADDED TO, NEVER WRITTEN.\n\n"
+        "The night letter is added to, never written.\n\n"
         f"{target}\n\n"
         "Both seats write into this one letter, and a Write or an Edit can replace the other "
-        "seat's part (it has, five times, the last on 2026-12-07). Reading this letter is "
-        "always open; only changing it is walled. Put your section in a file of its own "
-        "(notes.md, or any name) and run:\n\n"
+        "seat's part. Reading this letter is always open; only changing it is closed here. "
+        "Put your section in a file of its own (notes.md, or any name) and run:\n\n"
         f"    {COMMAND}\n\n"
         "It adds your section to the end and cannot change what is already there, and it "
         "makes the letter, with its title, when tonight's does not exist yet. A correction to "
@@ -212,13 +213,22 @@ def add_section(
     alarm = _changed_since_last_add(letter, before)
 
     mine = f"## From {seat}"
-    # A section that already opens with its own heading is not headed a second time.
-    if body.splitlines()[0].strip() == mine:
+    # A section that already opens with its own heading is not headed a second time, in any
+    # letter case or spacing (`## From Aria` is the same heading as `## From aria`).
+    own_heading = re.compile(rf"##[ \t]+from[ \t]+{re.escape(seat)}[ \t]*", re.IGNORECASE)
+    if own_heading.fullmatch(body.splitlines()[0].strip()):
         body = "\n".join(body.splitlines()[1:]).strip()
         if not body:
             raise NothingToAdd("the section is only its heading, so nothing was added")
-    already = _HEADING_RE.findall(before.decode("utf-8", errors="replace"))
-    heading = mine if mine not in already else f"{mine}, added at {now:%H:%M}"
+    already = {
+        " ".join(h.split()).casefold()
+        for h in _HEADING_RE.findall(before.decode("utf-8", errors="replace"))
+    }
+    heading = (
+        mine
+        if " ".join(mine.split()).casefold() not in already
+        else f"{mine}, added at {now:%H:%M}"
+    )
     # A blank line first: append-only cannot add the newline an earlier writer left off.
     write_at_end(letter, f"\n\n{heading}\n\n{body}\n".encode("utf-8"))
 

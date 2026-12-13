@@ -13,6 +13,7 @@ Design: docs/drafts/the_night_letter_is_added_to_never_written_whole_draft_2026-
 from __future__ import annotations
 
 import multiprocessing as mp
+import re
 import time
 from datetime import date, datetime
 from pathlib import Path
@@ -241,9 +242,53 @@ def test_the_refusal_says_reading_is_open_and_gives_a_command_that_runs_as_print
     # Saying where the way in is is half of a refusal; saying what is still open is the other.
     # One fixed sentence, asserted whole: word fragments pass by accident (`read` is inside
     # `already`), and a rewording that loses the meaning must turn this red.
-    assert "Reading this letter is always open; only changing it is walled." in reason
+    assert "Reading this letter is always open; only changing it is closed here." in reason
     # The line meant to be typed is a literal, with nothing left to fill in.
     assert "\n    divineos night-letter add --from-file notes.md\n" in reason
+
+
+def test_the_refusal_is_in_ordinary_sentences_and_carries_no_date_that_will_age():
+    # Said the way I would want to be spoken to: firm and gentle, not shouted (Aria's read of
+    # #899). And no dated fact in text a seat reads at the moment of a refusal: it is history,
+    # which belongs in the docstring, and it goes stale the next time it happens again.
+    reason = nl.guard_reason("Write", {"file_path": f"letters/{_LETTER}"})
+    first_line = reason.splitlines()[0]
+    assert first_line != first_line.upper(), first_line
+    assert "walled" not in reason
+    assert not re.search(r"\b20\d\d-\d\d-\d\d\b", reason.replace(_LETTER, "")), reason
+
+
+@pytest.mark.parametrize(
+    "heading", ["## From aria", "## From Aria", "## FROM ARIA", "##  From aria"]
+)
+def test_a_section_opening_with_my_own_heading_in_any_case_is_not_headed_twice(tmp_path, heading):
+    result = _add(tmp_path, "aria", f"{heading}\n\nGood morning, Dad.")
+    body = result.path.read_text(encoding="utf-8")
+    assert len(re.findall(r"(?im)^##\s+from\s+aria\s*$", body)) == 1, body
+    assert body.rstrip().endswith("Good morning, Dad.")
+
+
+def test_an_earlier_heading_in_another_case_still_counts_as_my_earlier_section(tmp_path):
+    # Someone typed `## From Aria` by hand; my next add is a SECOND section, so it is dated.
+    letter = tmp_path / nl.letter_name(DAY)
+    letter.write_text(
+        nl.TITLE.format(day=DAY.isoformat()) + "\n\n## From Aria\n\nEarlier.\n", encoding="utf-8"
+    )
+    result = _add(tmp_path, "aria", "Later.")
+    assert ", added at " in result.heading
+
+
+def test_a_guard_that_cannot_run_keeps_the_absent_not_satisfied_line(monkeypatch):
+    from divineos.core import hook_surfaces
+
+    def boom(*_a, **_k):
+        raise RuntimeError("the guard is broken")
+
+    monkeypatch.setattr(nl, "guard_reason", boom)
+    out = hook_surfaces.night_letter_guard_surface(
+        {"tool_name": "Write", "tool_input": {"file_path": f"letters/{_LETTER}"}}
+    )
+    assert "Absent, not satisfied." in out.error
 
 
 def test_creating_a_night_letter_with_write_is_refused_and_points_to_the_command(tmp_path):

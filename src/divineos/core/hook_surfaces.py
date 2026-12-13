@@ -2386,7 +2386,10 @@ def night_letter_guard_surface(payload: dict) -> SurfaceOutcome | None:
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name=name,
-            error=f"{type(exc).__name__}: {exc} — the night letter is currently unguarded.",
+            error=(
+                f"{type(exc).__name__}: {exc} — the night letter is currently unguarded. "
+                "Absent, not satisfied."
+            ),
             state="could-not-run",
         )
     if not reason:
