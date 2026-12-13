@@ -1647,6 +1647,16 @@ def _turn_started_by_him(payload: dict) -> bool | None:
     return started_by_him
 
 
+def _storable(text: str) -> str:
+    """The same text with anything the ledger cannot encode replaced, so it can be stored.
+
+    Found by trying to break the piece (Aria, 2026-12-12, walk on it): the excerpt is a slice of whatever was in
+    the draft, and a lone surrogate in it made the ledger's write fail. The refusal's own guard swallows a failed
+    log line on purpose (the refusal matters more), so the event was silently never recorded and the review of
+    this door would have counted one use too few without any sign."""
+    return text.encode("utf-8", errors="replace").decode("utf-8")
+
+
 def trial_in_days_surface(payload: dict) -> SurfaceOutcome | None:
     """A trial measured in days, written into a draft, is refused once, where it is typed.
 
@@ -1698,7 +1708,20 @@ def trial_in_days_surface(payload: dict) -> SurfaceOutcome | None:
         log_event(
             "TRIAL_IN_DAYS_REFUSED",
             "system",
-            {"path": path, "found": [h.duration for h in hits][:4]},
+            {
+                "path": path,
+                "found": [h.duration for h in hits][:4],
+                # The passage itself, as the refusal showed him. The review reads each refusal one by one, and
+                # a draft is usually rewritten after it is refused, so a phrase alone cannot be judged later.
+                "hits": [
+                    {
+                        "duration": _storable(h.duration),
+                        "trial_word": _storable(h.trial_word),
+                        "excerpt": _storable(h.excerpt),
+                    }
+                    for h in hits[:4]
+                ],
+            },
             validate=False,
         )
     except Exception:  # noqa: BLE001 -- the refusal matters more than its log line
