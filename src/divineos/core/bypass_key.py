@@ -484,11 +484,23 @@ def _commits_the_push_carries(command: str, cwd: str | None) -> dict[str, str]:
     return carried
 
 
-def _ref_landed(remote: str, pushed: str | None, destination: str, cwd: str | None) -> bool | None:
-    """True when the remote holds the commit the spent push carried, False when it clearly does not,
-    else None. ``pushed`` is that commit as recorded at spend time; without it nothing can be compared."""
+def _ref_landed(
+    remote: str, pushed: str | None, source: str, destination: str, cwd: str | None
+) -> bool | None:
+    """True when the remote holds a commit the spent push carried, False when it clearly holds neither, else None.
+
+    ``pushed`` is the commit the source named when the key was spent. Without it nothing can be compared, because
+    asking about the CURRENT commit alone is what let a later identical push refund an earlier landed spend. But
+    the push can also carry a NEWER commit than the one recorded, when the same command commits and then pushes
+    (`git commit ... && git push origin HEAD:...`: HEAD names the old commit at spend time and the new one when
+    the push runs). So the remote holding either the recorded commit or the source's present commit means it
+    landed; only holding neither is a clear no (Aria, 2026-12-12, found re-reading my own fix)."""
     if not pushed:
         return None
+    candidates = {pushed}
+    present = _git_out(["rev-parse", "--verify", "--quiet", f"{source}^{{commit}}"], cwd)
+    if present is not None and present.returncode == 0 and present.stdout.strip():
+        candidates.add(present.stdout.strip())
     # A name that is not a configured remote and not a url or a path cannot have received anything.
     configured = _git_out(["remote", "get-url", "--push", remote], cwd)
     if configured is None:
@@ -500,7 +512,7 @@ def _ref_landed(remote: str, pushed: str | None, destination: str, cwd: str | No
         return None
     lines = [ln.split() for ln in asked.stdout.splitlines() if ln.strip()]
     held = next((ln[0] for ln in lines if len(ln) > 1 and ln[1] == destination), "")
-    return held == pushed
+    return held in candidates
 
 
 def refund_if_not_landed(
@@ -530,8 +542,8 @@ def refund_if_not_landed(
     remote, refs, unclear = _named_refs(segment)
     answers = (
         [
-            _ref_landed(remote, st.spent_shas.get(destination), destination, cwd)
-            for _s, destination in refs
+            _ref_landed(remote, st.spent_shas.get(destination), source, destination, cwd)
+            for source, destination in refs
         ]
         if remote
         else []

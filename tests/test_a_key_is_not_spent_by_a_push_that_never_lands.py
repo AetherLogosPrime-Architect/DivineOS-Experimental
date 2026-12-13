@@ -337,6 +337,31 @@ def test_a_later_identical_push_that_fails_cannot_refund_a_spend_whose_push_land
     assert not bk.status().held, "the key was used by the first push and must stay spent"
 
 
+def test_a_commit_made_by_the_same_command_before_the_push_does_not_read_as_not_landed(
+    world,
+) -> None:
+    """Found re-reading my own fix (Aria, 2026-12-12): the commit recorded at spend time is the one HEAD names
+    BEFORE the command runs. In `git commit ... && git push origin HEAD:refs/heads/x` the push then carries a
+    NEWER commit, so comparing only with the recorded one read a landed push as never landed and refunded it."""
+    work = world["work"]
+    command = "git commit -q -am two && git push origin HEAD:refs/heads/backup/x"
+    segment = "git push origin HEAD:refs/heads/backup/x"
+    bk.spend(
+        GATE, segment, now=100.0
+    )  # the hook spends on the push segment, before anything has run
+    (work / "a.txt").write_text("two", encoding="utf-8")
+    _git(work, "commit", "-q", "-am", "two")  # the command's first half
+    _git(
+        work, "push", "-q", "origin", "HEAD:refs/heads/backup/x"
+    )  # its second half lands the NEW commit
+    result = bk.refund_if_not_landed(GATE, segment, cwd=str(work), now=110.0)
+    assert result == "landed", result
+    assert not bk.status().held, "the push landed, so the key was used"
+    assert (
+        command
+    )  # the whole command line is what the shell ran; the segment is what is spent and compared
+
+
 def test_a_spend_that_recorded_no_commit_is_doubt_not_a_clear_no(world) -> None:
     """Every slot defaults to unknown (Minsky): a spend written before commits were recorded cannot be
     compared with a remote, so it takes the once-per-lock doubt path and never counts as a clear no."""
