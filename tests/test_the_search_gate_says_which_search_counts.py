@@ -66,6 +66,10 @@ def test_a_glob_that_names_the_folder_only_in_its_pattern_with_the_path_elsewher
         CLASS_DIR.replace("/", "\\"),
         CLASS_DIR + "/",
         CLASS_DIR.replace("/", "\\") + "\\",
+        # counts via the LAST-SEGMENT rule (the path still ends in /tests), NOT because the full-path match is
+        # case-insensitive: it is case-sensitive. If the last-segment looseness is ever tightened (the draft names
+        # it as the older false-permit), this case will fail and that is the point, not a regression.
+        # (Aether's cold read, 2026-12-13.)
         "c:/DIVINE OS/DivineOS-Experimental-Aria-new/tests",
         "tests",
     ],
