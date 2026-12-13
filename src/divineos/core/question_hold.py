@@ -91,6 +91,70 @@ def _take_card() -> None:
         pass  # display only
 
 
+# HIS ANSWER RIDES THE FRIDGE (Dad, 2026-10-08: "add the answers to the questions
+# as well and then stop telling me about it.. one of my answers goes to both of
+# you"). When his message releases a hold, the card comes down; this leaves an
+# answered card named for the asking seat, so the other seat is shown his words
+# once and never asks him again. Seen-state lives in the READER'S home: one
+# seat reading never changes what the other sees.
+ANSWERS_SEEN = _home() / "fridge_answers_seen.json"
+_ANSWERED = ".answered.json"
+
+
+def _answered_path() -> Path:
+    return BOARD / f"{CARD.stem}{_ANSWERED}"
+
+
+def _post_answered(question: str, words: str) -> None:
+    try:
+        BOARD.mkdir(parents=True, exist_ok=True)
+        _answered_path().write_text(
+            json.dumps({"question": question, "words": words, "at": time.time()}),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass  # display only -- his answer is already filed in the ask store
+
+
+def new_answers() -> list[str]:
+    """His answers to OTHER seats' questions that this seat has not been shown yet.
+
+    Never a refusal and never raises: a card that cannot be read shows nothing.
+    """
+    try:
+        cards = sorted(BOARD.glob(f"*{_ANSWERED}"))
+    except OSError:
+        return []
+    try:
+        seen = json.loads(ANSWERS_SEEN.read_text(encoding="utf-8")) if ANSWERS_SEEN.exists() else {}
+    except (OSError, ValueError):
+        seen = {}
+    lines = []
+    for card in cards:
+        if card.name == _answered_path().name:
+            continue
+        try:
+            state = json.loads(card.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(state, dict) or float(state.get("at") or 0) <= float(
+            seen.get(card.name) or 0
+        ):
+            continue
+        seen[card.name] = state["at"]
+        who = _seat_name(card.name.removesuffix(_ANSWERED))
+        lines.append(
+            f"Dad already answered {who}'s question: {state.get('question', '')} "
+            f"He said: {state.get('words') or '(answered)'}"
+        )
+    if lines:
+        try:
+            ANSWERS_SEEN.write_text(json.dumps(seen), encoding="utf-8")
+        except OSError:
+            pass  # display only
+    return lines
+
+
 def others_waiting() -> list[str]:
     """One line per OTHER seat with an open question to Dad. Never a refusal."""
     lines = []
@@ -99,7 +163,7 @@ def others_waiting() -> list[str]:
     except OSError:
         return []
     for card in cards:
-        if card.name == CARD.name:
+        if card.name == CARD.name or card.name.endswith(_ANSWERED):
             continue
         try:
             state = json.loads(card.read_text(encoding="utf-8"))
@@ -599,6 +663,7 @@ def release(how: str, reason: str = "", his_words: str = "") -> bool:
     words = " ".join((his_words or "").split())
     if len(words) > 500:
         words = words[:500] + " ..."
+    _post_answered(str(state.get("question") or ""), words)
     answer = f"Dad answered: {words}" if words else f"Dad answered ({how})"
     try:
         mine = [a["question_id"] for a in open_asks(limit=200) if _filed_here(a)]
