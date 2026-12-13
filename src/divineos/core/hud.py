@@ -655,6 +655,9 @@ def _derive_live_next_steps() -> list[str]:
         from divineos.core.andrew_correction_tracker import list_open as _list_open_corr
 
         for c in _list_open_corr()[:2]:
+            if c.get("text_withheld"):
+                items.append(f"[correction #{c['id']}] {c['label']}")
+                continue
             text = (c.get("text") or "").strip().replace("\n", " ")
             if len(text) > 100:
                 text = text[:100] + "..."
