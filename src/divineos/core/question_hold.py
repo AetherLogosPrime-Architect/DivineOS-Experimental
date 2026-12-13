@@ -25,6 +25,7 @@ after this ships, the build is wrong and comes back for revision.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -124,9 +125,12 @@ def _when(value: object) -> float:
     belongs raised in this seat's hook on every turn until the file was removed. A time this cannot read
     counts as no time: an unreadable card shows nothing, and an unreadable seen-mark counts as not seen."""
     try:
-        return float(value or 0)  # type: ignore[arg-type]
+        number = float(value or 0)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return 0.0
+    # nan is "not equal to itself", so a nan time never compared as seen and an answer showed on every turn
+    # (Aether's cold read, 2026-12-13); inf is no real time either. Only a finite number is a time.
+    return number if math.isfinite(number) else 0.0
 
 
 def new_answers() -> list[str]:
@@ -141,6 +145,10 @@ def new_answers() -> list[str]:
     try:
         seen = json.loads(ANSWERS_SEEN.read_text(encoding="utf-8")) if ANSWERS_SEEN.exists() else {}
     except (OSError, ValueError):
+        seen = {}
+    if not isinstance(
+        seen, dict
+    ):  # valid JSON that is not a dictionary (`[]`, `5`, `null`): nothing seen yet
         seen = {}
     lines = []
     for card in cards:

@@ -116,6 +116,44 @@ class TestHisAnswerReachesTheOtherSeat:
             len(shown) == 1 and "yes" in shown[0]
         )  # a seen-mark it cannot read counts as not seen
 
+    # Aether's cold read, 2026-12-13: two more ways a damaged file raises or repeats, in the class already fixed.
+
+    def test_a_seen_file_that_is_valid_json_but_not_a_dictionary_does_not_raise(
+        self, qh, tmp_path, monkeypatch
+    ):
+        qh.arm(CIRCLE)
+        qh.release("his message", his_words="yes")
+        _become(qh, monkeypatch, tmp_path, "aether")
+        for junk in ("[]", "5", '"x"', "null", "true"):
+            qh.ANSWERS_SEEN.write_text(junk, encoding="utf-8")
+            shown = qh.new_answers()
+            assert len(shown) == 1 and "yes" in shown[0], (
+                junk
+            )  # unreadable seen-file = nothing seen
+
+    def test_a_time_that_is_not_a_finite_number_is_no_time_and_shows_once_not_forever(
+        self, qh, tmp_path, monkeypatch
+    ):
+        import json
+
+        for bad in ("nan", "NaN", float("nan"), "inf", float("inf"), "-inf"):
+            card = {"question": ARIAS_QUESTION, "words": "yes", "at": bad}
+            qh.BOARD.mkdir(parents=True, exist_ok=True)
+            (qh.BOARD / "aria.answered.json").write_text(
+                json.dumps(card, allow_nan=True), encoding="utf-8"
+            )
+            _become(qh, monkeypatch, tmp_path, "aether")
+            qh.ANSWERS_SEEN.unlink(missing_ok=True)
+            first = qh.new_answers()
+            second = qh.new_answers()
+            assert second == [], (bad, first, second)  # never shown again on the next turn
+
+    def test_a_good_time_still_shows_once(self, qh, tmp_path, monkeypatch):
+        qh.arm(CIRCLE)
+        qh.release("his message", his_words="yes")
+        _become(qh, monkeypatch, tmp_path, "aether")
+        assert len(qh.new_answers()) == 1 and qh.new_answers() == []
+
 
 class TestNoReplyIsRefusedForItsWords:
     """Dad's 2026-11-14 ruling: no word-count or phrase check may judge, enforce or block."""
