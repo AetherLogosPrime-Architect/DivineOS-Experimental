@@ -80,6 +80,42 @@ class TestHisAnswerReachesTheOtherSeat:
         _become(qh, monkeypatch, tmp_path, "aether")
         assert qh.new_answers() == []
 
+    @pytest.mark.parametrize(
+        "card",
+        [
+            {"question": "Q", "words": "yes", "at": "soon"},
+            {"question": "Q", "words": "yes", "at": [1]},
+            {"question": "Q", "words": "yes", "at": {"when": 1}},
+        ],
+        ids=["time is a word", "time is a list", "time is an object"],
+    )
+    def test_a_card_whose_time_is_not_a_number_shows_nothing_and_does_not_raise(
+        self, qh, tmp_path, monkeypatch, card
+    ):
+        """Found trying to break it (Aria, 2026-12-12, walk on this piece): valid JSON with a non-number where
+        the time belongs got past the guard, because the conversion sat outside it, so one bad card from one
+        seat crashed the OTHER seat's hook on every turn until someone removed the file."""
+        import json
+
+        qh.BOARD.mkdir(parents=True)
+        (qh.BOARD / "aria.answered.json").write_text(json.dumps(card), encoding="utf-8")
+        _become(qh, monkeypatch, tmp_path, "aether")
+        assert qh.new_answers() == []
+
+    def test_a_seen_file_with_a_word_for_a_time_does_not_raise_and_still_shows_the_answer(
+        self, qh, tmp_path, monkeypatch
+    ):
+        import json
+
+        qh.arm(CIRCLE)
+        qh.release("his message", his_words="yes")
+        _become(qh, monkeypatch, tmp_path, "aether")
+        qh.ANSWERS_SEEN.write_text(json.dumps({"aria.answered.json": "abc"}), encoding="utf-8")
+        shown = qh.new_answers()
+        assert (
+            len(shown) == 1 and "yes" in shown[0]
+        )  # a seen-mark it cannot read counts as not seen
+
 
 class TestNoReplyIsRefusedForItsWords:
     """Dad's 2026-11-14 ruling: no word-count or phrase check may judge, enforce or block."""

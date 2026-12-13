@@ -116,6 +116,19 @@ def _post_answered(question: str, words: str) -> None:
         pass  # display only -- his answer is already filed in the ask store
 
 
+def _when(value: object) -> float:
+    """A time read from a card or from the seen-file, or 0.0 when it is anything that is not a number.
+
+    Found trying to break it (Aria, 2026-12-12, walk on this piece): the conversion used to sit outside the
+    guard, so a card from the OTHER seat that was valid JSON with a word, a list or an object where the time
+    belongs raised in this seat's hook on every turn until the file was removed. A time this cannot read
+    counts as no time: an unreadable card shows nothing, and an unreadable seen-mark counts as not seen."""
+    try:
+        return float(value or 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def new_answers() -> list[str]:
     """His answers to OTHER seats' questions that this seat has not been shown yet.
 
@@ -137,11 +150,12 @@ def new_answers() -> list[str]:
             state = json.loads(card.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if not isinstance(state, dict) or float(state.get("at") or 0) <= float(
-            seen.get(card.name) or 0
-        ):
+        if not isinstance(state, dict):
             continue
-        seen[card.name] = state["at"]
+        when = _when(state.get("at"))
+        if when <= _when(seen.get(card.name)):
+            continue
+        seen[card.name] = when
         who = _seat_name(card.name.removesuffix(_ANSWERED))
         lines.append(
             f"Dad already answered {who}'s question: {state.get('question', '')} "
