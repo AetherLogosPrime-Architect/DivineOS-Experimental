@@ -172,7 +172,7 @@ _TEST_FILE_RE = re.compile(r"[^\s\"'=]*tests[\\/][\w./\\-]+?\.py")
 # (`PYTEST_ADDOPTS`, which sits BEFORE the word pytest, so it is looked for in the whole command).
 _NARROWING_RE = re.compile(
     r"::|(?:^|\s)(?:-k|-m|--deselect|--lf|--last-failed|--ignore)(?:[\s=]|$)"
-    r"|(?:^|\s)-[km]\S|(?:^|\s)--(?:co[\w-]*|setup-[\w-]+)(?:[\s=]|$)"
+    r"|(?:^|\s)-[km]\S|(?:^|\s)--(?:co(?:llect-only)?|setup-[\w-]+)(?:[\s=]|$)"
 )
 
 # What a later run has to PRINT to count as a pass. The flag `is_error` is not evidence: a run sent to the

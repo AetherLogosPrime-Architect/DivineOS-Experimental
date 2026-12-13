@@ -12,6 +12,8 @@ test file cannot be paired so it is counted. The excusal is not silent: the repl
 
 from __future__ import annotations
 
+import pytest
+
 from divineos.core import reflection_room as room
 
 
@@ -209,6 +211,22 @@ def test_a_later_run_that_printed_a_pass_next_to_a_failure_does_not_excuse_a_red
         )
         == 1
     )
+
+
+@pytest.mark.parametrize(
+    "flags",
+    ["--cov=src", "--cov-report=term", "--color=yes", "--cov=src --cov-report=term-missing"],
+)
+def test_a_coverage_or_colour_flag_is_not_a_narrowing_flag(flags):
+    """Aether, re-read 2026-12-13: `--co[\\w-]*` also matched `--cov` and `--color`, so a coverage run as the later
+    green run could never excuse a red. A whole-file run with these flags is still a whole-file run."""
+    records = [
+        _run("a", "python -m pytest tests/test_x.py -q"),
+        _result("a", RED, True),
+        _run("b", f"python -m pytest tests/test_x.py {flags} -q"),
+        _result("b", GREEN, False),
+    ]
+    assert _stumbles(records) == []
 
 
 def test_a_later_run_that_only_collected_does_not_excuse_a_red():
