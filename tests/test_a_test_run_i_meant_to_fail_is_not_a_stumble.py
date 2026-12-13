@@ -232,6 +232,12 @@ def test_a_later_run_narrowed_by_an_attached_flag_or_the_environment_does_not_ex
         assert len(_stumbles(_red_then(narrowed, GREEN))) == 1, narrowed
 
 
+def test_a_run_that_printed_zero_passed_does_not_excuse_a_red():
+    """Nothing passed is not a pass: the boundary under 'N passed' is N = 0."""
+    for text in ("0 passed in 0.1s", "0 passed, 3 skipped in 0.1s"):
+        assert len(_stumbles(_red_then("python -m pytest tests/test_x.py -q", text))) == 1, text
+
+
 def test_a_real_whole_file_pass_still_excuses_after_all_of_that():
     """The control for the control: the instrument can still say yes."""
     piped = "python -m pytest tests/test_x.py -q 2>&1 | tail -3"

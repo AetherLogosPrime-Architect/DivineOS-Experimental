@@ -180,7 +180,7 @@ _NARROWING_RE = re.compile(
 # red exit code. What the run printed cannot be set by the way it was typed: a "N passed" line, and no failure or
 # error count anywhere beside it. A run whose output was filtered away prints no summary, so it proves nothing;
 # that only ever SHOWS a stumble, it never hides one.
-_PASSED_RE = re.compile(r"\b\d+ passed\b")
+_PASSED_RE = re.compile(r"\b[1-9]\d* passed\b")  # "0 passed" is nothing having passed
 _FAILED_RE = re.compile(r"\b\d+ (?:failed|errors?)\b")
 
 

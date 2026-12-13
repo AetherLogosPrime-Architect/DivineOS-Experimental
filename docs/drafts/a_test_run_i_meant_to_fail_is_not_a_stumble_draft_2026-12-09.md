@@ -21,3 +21,6 @@ Hide a real failure. If the last run of that file is red, it is still a stumble;
 6. The excusal is visible even when nothing else stumbled: the hook now prints one plain line (`N failing test runs this turn counted as meant-to-fail`) in exactly that case, where before the count only appeared inside the hold message that is shown when something else stumbled.
 
 Not changed, and why: the pairing still reads file paths and flags from the command text. The verdict that decides is now the printed result; the command text only decides which file a result belongs to and whether it was narrowed. It fails toward showing a stumble.
+7. `0 passed` is nothing having passed, so only a nonzero pass count counts (found on the second walk, written red first).
+8. NOT CLOSED, named: a command that names the test file, contains the runner's name and merely PRINTS a pass line (an echo) can still excuse a red. It needs intent, not accident, and this reader is a self-honesty aid, not a defence against me. Also not seen: a combined short flag such as `-xk foo`. Both fail in the direction of staying quiet only when someone built the case on purpose.
+NOT YET RUN LIVE: the new reader has been exercised on built transcripts only, not on a real stop with a backgrounded test run in it; a stumble reported for a plainly passing foreground run after this lands is a defect to report.
