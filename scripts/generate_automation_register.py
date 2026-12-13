@@ -110,14 +110,17 @@ def _registered_commands() -> dict[str, list[str]]:
     return out
 
 
-def _caller_text() -> str:
-    """Text of everything that could invoke a hook outside settings.json.
+def _caller_texts() -> dict[Path, str]:
+    """Text of everything that could invoke a hook outside settings.json, file by file.
 
     Installed git hooks, repo scripts, setup scripts, and other hooks.
     The post-commit dispatcher is the notable one — it globs rather than
     naming each hook, which is why glob prefixes are handled separately.
-    """
-    parts: list[str] = []
+
+    Kept per file so a hook can be asked "does anything OTHER THAN ME name me?": a hook's own header says
+    `Usage: that-hook.sh`, and counting that made the register call a hook wired because it names itself
+    (Aether's cold read of #924, 2026-12-13)."""
+    texts: dict[Path, str] = {}
     dirs = [GIT_HOOKS, ROOT / "scripts", ROOT / "setup", HOOKS_DIR]
     for d in dirs:
         if not d.exists():
@@ -125,10 +128,14 @@ def _caller_text() -> str:
         for p in d.iterdir():
             if p.is_file():
                 try:
-                    parts.append(p.read_text(encoding="utf-8", errors="replace"))
+                    texts[p] = p.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-    return "\n".join(parts)
+    return texts
+
+
+def _caller_text() -> str:
+    return "\n".join(_caller_texts().values())
 
 
 def _mainline_ref() -> str | None:
@@ -291,7 +298,8 @@ def collect() -> list[dict]:
     """Scan every automation and resolve whether anything actually calls it."""
     hooks = sorted(HOOKS_DIR.glob("*.sh"), key=lambda p: p.name)
     registered = _registered_commands()
-    callers = _caller_text()
+    caller_files = _caller_texts()
+    callers = "\n".join(caller_files.values())
     glob_prefixes = set(re.findall(r"([a-z0-9-]+)-\*\.sh", callers))
     # Resolved ONCE per run rather than per path. Asking per row would let the
     # answer change mid-file if anything moved underneath, which is the same
@@ -306,7 +314,7 @@ def collect() -> list[dict]:
             wired, via = True, ", ".join(sorted(set(events)))
         elif any(name.startswith(g + "-") for g in glob_prefixes):
             wired, via = True, "glob-dispatch (post-commit)"
-        elif name in callers:
+        elif any(name in text for path, text in caller_files.items() if path != h):
             wired, via = True, "called by another script"
         else:
             wired, via = False, "NOTHING CALLS THIS"
