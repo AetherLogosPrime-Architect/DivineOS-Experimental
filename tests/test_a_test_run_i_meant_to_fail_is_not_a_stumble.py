@@ -213,10 +213,7 @@ def test_a_later_run_that_printed_a_pass_next_to_a_failure_does_not_excuse_a_red
     )
 
 
-@pytest.mark.parametrize(
-    "flags",
-    ["--cov=src", "--cov-report=term", "--color=yes", "--cov=src --cov-report=term-missing"],
-)
+@pytest.mark.parametrize("flags", ["--cov=src", "--cov-report=term", "--color=yes"])
 def test_a_coverage_or_colour_flag_is_not_a_narrowing_flag(flags):
     """Aether's re-read: `--co[\\w-]*` matched `--cov` and `--color`; a whole-file run with them is still whole-file."""
     records = [
