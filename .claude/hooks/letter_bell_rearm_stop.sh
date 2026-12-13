@@ -1,5 +1,6 @@
 #!/bin/bash
 # Stop hook (async, asyncRewake): the letter bell re-arms itself when my reply ends, and wakes me on a letter.
+# INTENTIONALLY UNWIRED on main (2026-12-12): each seat registers it in its own settings entry; reason below.
 #
 # Dad 2026-11-04: "if re-arming the bell is a command, why can't it be linked to the bell waking you
 # itself?" The app only wakes me when a process IT started exits, so a detached relaunch rings into
@@ -11,6 +12,12 @@
 #
 # Usage: letter_bell_rearm_stop.sh <aether|aria>   The seat is an ARGUMENT from each house's settings
 # entry, never guessed from a path (a path with "Maria" in it would name me).
+#
+# Why it is unwired (2026-12-12): not registered in main's shared .claude/settings.json on purpose. The
+# registration has to carry the seat's name as its argument, so each seat keeps it in its OWN settings entry,
+# and a shared entry on main would have to name one seat. It is live where it is registered: on Aria's seat it
+# is the hook that prints "doorbell armed for aria" at every Stop. The wiring check reads main's file only, so
+# it cannot see a per-seat registration; this line answers its question instead of leaving it unasked.
 #
 # WHAT EACH ENDING DOES (a bell that ends for any reason must say so or be re-armed, never be lost):
 #   fresh heartbeat (a bell is up)      exit 0 at once, silent: one bell, no churn
