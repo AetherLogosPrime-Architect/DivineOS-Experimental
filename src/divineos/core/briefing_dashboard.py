@@ -51,7 +51,6 @@ def _row_corrections() -> DashboardRow | None:
             STALE_DAYS,
             _LOAD_FAILED,
             _load_corrections_with_status,
-            open_corrections,
         )
 
         # F15 (Aletheia Round 3): fail LOUD on unreadable corrections file.
@@ -91,7 +90,22 @@ def _row_corrections() -> DashboardRow | None:
                 ],
             )
 
-        opens = open_corrections()
+        from divineos.core.corrections import HeldShelfUnreadable, open_corrections_for_display
+
+        try:
+            opens = open_corrections_for_display()
+        except HeldShelfUnreadable:
+            # An unreadable shelf is not a clear one, and a vanished row reads as "no corrections".
+            return DashboardRow(
+                area="Corrections",
+                count=-1,
+                stale_count=0,
+                drill_down="divineos corrections --open",
+                preview=[
+                    "!! HIS HELD SHELF COULD NOT BE READ — none of his corrections are shown here.",
+                    "!! Do NOT read this as no open corrections. Run: divineos corrections --open",
+                ],
+            )
         if not opens:
             return None
         stale = sum(1 for c in opens if c.get("age_days", 0) >= STALE_DAYS)
