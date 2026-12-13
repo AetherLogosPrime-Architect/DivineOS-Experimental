@@ -95,6 +95,9 @@ _SOURCE_THRESHOLDS: dict[str, dict[str, Any]] = {
     "knowledge": {"target_k": 2, "floor": 0.30, "steepness": 0.30},
     "wall": {"target_k": 5, "floor": 0.25, "steepness": 0.10},
     "letter": {"target_k": 1, "floor": 0.40, "steepness": 0.30},
+    # Dreams are unbidden and wild, not fact: fewer than explorations (2 vs 3) and a
+    # slightly higher floor (0.38 vs 0.35), so one only surfaces on a real match.
+    "dream": {"target_k": 2, "floor": 0.38, "steepness": 0.20},
     # Set from real changes, not believed (Dillahunty, walk-4d8b06a54e67). Was
     # 0.40: live, it labelled corrections about dreams "fits" on an unrelated
     # edit. Raising it hides nothing -- UNSURE still shows the guesses -- it
@@ -466,6 +469,13 @@ def _load_worklist() -> list[_CachedItem]:
         return []
     items: list[_CachedItem] = []
     for row in raw:
+        if row.get("text_withheld"):
+            # A row proposed for his shelf arrives with no words at all (#909), so the shelf check below
+            # has nothing to compare and the row would drop out silently with the count still at zero.
+            # It is on his shelf by his own proposal: count it as kept out, so a quiet lane never reads
+            # as an empty one (the point of the count, Dad, 2026-11-19).
+            _LANE_STATE["worklist_skipped_for_shelf"] += 1
+            continue
         text = str(row.get("text") or "").strip()
         if not text:
             continue
@@ -889,10 +899,15 @@ def newest_in_worklist() -> tuple[int, str] | None:
         rows = _without_his_shelf(list_open(), "newest")
     except Exception:  # noqa: BLE001 - no newest is reported as no slot, the search says the rest
         return None
+    # A row proposed for his shelf comes back with no words (#909), and a newest slot that
+    # prints an id and nothing after the colon is a blank line that spends one of the three
+    # showings on words that are not shown (Aria's cold read of #909, 2026-12-11). So the
+    # slot goes to the newest row that has words to show; with none, there is no slot.
+    rows = [r for r in rows if r.get("text")]
     if not rows:
         return None
     row = max(rows, key=lambda r: float(r.get("timestamp") or 0.0))
-    return int(row["id"]), str(row.get("text") or "")
+    return int(row["id"]), str(row["text"])
 
 
 def find_in_worklist(query: str, k: int = 2) -> tuple[str, list[tuple[int, str, float]]]:
@@ -1309,6 +1324,65 @@ def _load_exploration() -> list[_CachedItem]:
     return items
 
 
+def _find_dreams_root() -> Path | None:
+    for root in _PROJECT_ROOTS:
+        candidate = root / "dreams"
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _load_dreams() -> list[_CachedItem]:
+    """Scan dreams/<seat>/NNN_*.md, read-only, same head-window embedding as explorations.
+
+    Which files count is decided by ``dream_files.dream_paths``, shared with
+    ``divineos find index``. Nothing here opens a dream for writing.
+    Empty list when there is no dreams folder.
+    """
+    from divineos.core.dream_files import dream_paths
+
+    root = _find_dreams_root()
+    items: list[_CachedItem] = []
+    if root is None:
+        return items
+    for md_path in dream_paths(root):
+        try:
+            content = md_path.read_text(encoding="utf-8", errors="replace").strip()
+        except Exception:  # noqa: BLE001 - filesystem boundary
+            continue
+        if not content:
+            continue
+        head = content[:_EXPLORATION_HEAD_CHARS]
+        embedding = _embed_text_impl(head)
+        if embedding is None:
+            continue
+        try:
+            mtime = md_path.stat().st_mtime
+        except Exception:  # noqa: BLE001 - filesystem boundary
+            mtime = 0.0
+        stem = md_path.stem
+        title = stem.lstrip("0123456789_-").replace("_", " ").strip() or stem
+        title = "dream: " + title[:60] + ("..." if len(title) > 60 else "")
+        try:
+            rel_path = str(md_path.relative_to(root.parent))
+        except ValueError:
+            rel_path = str(md_path)
+        items.append(
+            _CachedItem(
+                id=f"dream-{md_path.parent.name}-{stem}",
+                source="dream",
+                tier="topic",
+                title=title,
+                content=head,
+                path=rel_path,
+                filed_at_unix=mtime,
+                importance_score=0.4,
+                embedding=embedding,
+            )
+        )
+    return items
+
+
 def _find_letters_roots() -> list[Path]:
     roots: list[Path] = []
     for project in _PROJECT_ROOTS:
@@ -1406,6 +1480,7 @@ def _ensure_cache() -> None:
     _EMBEDDING_CACHE["letter"] = _load_letters()
     _EMBEDDING_CACHE["worklist"] = _load_worklist()
     _EMBEDDING_CACHE["moment"] = _load_moments()
+    _EMBEDDING_CACHE["dream"] = _load_dreams()
 
 
 # WHERE ITEM VECTORS COME FROM (2026-09-24). They used to be computed here with
@@ -1506,6 +1581,7 @@ def warm(progress: Any = None) -> dict[str, int]:
             _load_letters,
             _load_worklist,
             _load_moments,
+            _load_dreams,
         ):
             loader()
     finally:
@@ -1574,7 +1650,7 @@ def _shape_content(
             return "full", raw_content, ""
         snippet = " ".join(raw_content.split()[:60]) + " …"
         return "snippet", snippet, path
-    # exploration, letter
+    # exploration, letter, dream
     snippet = " ".join(raw_content.split()[:60]) + " …"
     return "snippet", snippet, path
 
