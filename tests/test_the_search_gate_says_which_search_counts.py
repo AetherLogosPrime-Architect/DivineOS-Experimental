@@ -60,6 +60,29 @@ def test_a_glob_that_names_the_folder_only_in_its_pattern_with_the_path_elsewher
     assert _seen("Glob", {"pattern": "tests/*closing_line*", "path": REPO_ROOT}) is False
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        CLASS_DIR.replace("/", "\\"),
+        CLASS_DIR + "/",
+        CLASS_DIR.replace("/", "\\") + "\\",
+        "c:/DIVINE OS/DivineOS-Experimental-Aria-new/tests",
+        "tests",
+    ],
+    ids=[
+        "backslashes",
+        "trailing slash",
+        "trailing backslash",
+        "lowercase drive",
+        "last segment only",
+    ],
+)
+def test_the_other_ways_a_path_is_the_folder_count_as_the_new_words_say(path):
+    """Walk walk-f6160d9c4483 (Aria, 2026-12-12): the refusal now describes what counts, so the shapes a hurried
+    writer would actually type on this machine are pinned here and the words cannot drift from the check."""
+    assert _seen("Grep", {"pattern": "x", "path": path}) is True
+
+
 def test_a_read_of_a_file_in_the_folder_does_not_count_by_design():
     assert _seen("Read", {"file_path": CLASS_DIR + "/test_a.py"}) is False
 

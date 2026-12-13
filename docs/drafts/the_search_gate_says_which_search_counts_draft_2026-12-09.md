@@ -17,6 +17,12 @@ Widen or narrow what counts as a consult. Say a shape counts that does not. The 
 ## Tests first
 The refusal text names the path-is-the-folder shape and warns about the pattern-only shape; a search shaped as the text now says passes the real check; a Glob with the pattern `<folder>/x*` and the path at the repository root is still refused (pinned, so the warning stays true). The existing tests for the gate are untouched and pass.
 
+## What the walk on the finished piece found (2026-12-12, Aria, walk-f6160d9c4483)
+
+I tried to break the new words with nine search shapes against the real check. Every shape counts or does not count exactly as the text now says: a path that is the folder (forward slashes, backslashes, a trailing slash of either kind, a lowercase drive letter), a Glob whose pattern is the folder plus a star, and a path that is only the last segment all count; a pattern that merely starts with the folder name while the path is the repository root does not, as the text warns; a Read does not. The five shapes a hurried writer would type on this machine are now pinned as tests, so the words cannot drift from the check.
+
+One consequence the new wording states rather than hides, and which I did not change because this piece must not widen or narrow what counts: a path that merely ENDS with the folder's last segment counts, so a path like `docs/tests` counts as a search of a different `tests` folder. That is a false-permit looseness in the check itself, older than this piece.
+
 ## Falsifier
 Over the next 10 refusals of this gate, read one by one, none is followed by a second refusal for a search the new text said would count. A search shaped as the text says that is still refused means the text is wrong.
 
