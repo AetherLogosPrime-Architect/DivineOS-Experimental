@@ -184,7 +184,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `must-read-gate.sh` | 2026-08-24 | must-read gate. |
 | `no-cliff-anchor-surface.sh` | 2026-07-18 | if the previous assistant turn had |
 | `no-cliff-prime.sh` | 2026-08-24 | compose-start prime for the no-cliff / |
-| `open-corrections-surface.sh` | 2026-08-24 | surface the 3 most recent OPEN Andrew- |
+| `open-corrections-surface.sh` | 2026-12-11 | surface the 3 most recent OPEN Andrew- |
 | `operator-gravity-set.sh` | 2026-08-24 | Andrew sets the gravity level for builds. |
 | `post-compaction-fingerprint-surface.sh` | 2026-07-18 | SessionStart:compact hook — surface a fingerprint of pre-compaction |
 | `post-correction-integration-prime.sh` | 2026-12-10 | post-correction integration prime. |
