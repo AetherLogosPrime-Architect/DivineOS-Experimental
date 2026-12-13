@@ -49,6 +49,21 @@ def _pin_this_ledger(monkeypatch) -> None:
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch) -> dict:
     """A work repo with one commit and a real bare repo as its remote `origin`."""
+    # Run inside a git hook (a commit or a push), the process inherits the hook's git environment, and every git
+    # command below would then act on the REAL repository: on 2026-12-12 it committed a stray a.txt into the
+    # branch under test and flipped core.bare on the shared repository. Strip it before any repository is made.
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_PREFIX",
+        "GIT_NAMESPACE",
+        "GIT_QUARANTINE_PATH",
+    ):
+        monkeypatch.delenv(name, raising=False)
     _pin_this_ledger(monkeypatch)
     bare = tmp_path / "remote.git"
     work = tmp_path / "work"
@@ -416,3 +431,54 @@ def test_the_hook_does_nothing_and_says_nothing_for_a_command_that_is_not_a_push
     assert result.returncode == 0, result.stderr
     assert "bypass key" not in (result.stdout + result.stderr).lower()
     assert sys.platform  # the hook never blocks a command; it only speaks when it refunds
+
+
+def test_these_tests_never_touch_a_repository_named_by_the_git_environment(tmp_path: Path) -> None:
+    """Run one of the tests that makes and commits in a throwaway repository, in a child process whose git
+    environment points at a decoy, the way a commit or push hook leaves it. The decoy must come out untouched:
+    no commit, no staged file, no identity written. This is the proof the fixture is hook-safe, because on
+    2026-12-12 it was not (a stray a.txt landed in the branch under test and core.bare flipped)."""
+    decoy = tmp_path / "decoy"
+    subprocess.run(["git", "init", "-q", str(decoy)], check=True)
+    env = dict(
+        os.environ,
+        GIT_DIR=str(decoy / ".git"),
+        GIT_INDEX_FILE=str(decoy / ".git" / "index"),
+        GIT_WORK_TREE=str(decoy),
+    )
+    here = Path(__file__).resolve()
+    run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            str(here),
+            "-k",
+            "test_a_push_that_landed_keeps_the_key_spent",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+        ],
+        env=env,
+        cwd=str(here.parents[1]),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    head = subprocess.run(
+        ["git", "-C", str(decoy), "rev-parse", "--verify", "--quiet", "HEAD"],
+        env=clean,
+        capture_output=True,
+        text=True,
+    )
+    assert head.returncode != 0, "a commit landed in the decoy repository"
+    assert not (decoy / "a.txt").exists(), "a file from the fixture landed in the decoy"
+    ident = subprocess.run(
+        ["git", "-C", str(decoy), "config", "--local", "--get", "user.email"],
+        env=clean,
+        capture_output=True,
+        text=True,
+    )
+    assert ident.stdout.strip() == "", "an identity was written into the decoy repository"
