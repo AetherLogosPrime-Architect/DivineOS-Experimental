@@ -163,6 +163,87 @@ def test_records_with_no_ids_still_count_as_before():
     assert len(_stumbles(records)) == 1
 
 
+# --- Aether's cold read of this piece, 2026-12-13: the later run counted as a pass on a flag the command text or
+# --- the background launcher can set. The pass is now read from what the run PRINTED: a real "N passed" and no
+# --- failure count, on a run that was not narrowed and ran no collection only.
+
+
+def _red_then(command, later_text, later_error=False):
+    return [
+        _run("a", "python -m pytest tests/test_x.py -q"),
+        _result("a", RED, True),
+        _run("b", command),
+        _result("b", later_text, later_error),
+    ]
+
+
+def test_a_later_run_sent_to_the_background_does_not_excuse_a_red():
+    """A background launch returns at once, not as an error, whatever the tests later do."""
+    started = (
+        "Command running in background with ID: bx1. Output is being written to: C:/tmp/bx1.output"
+    )
+    assert len(_stumbles(_red_then("python -m pytest tests/test_x.py -q", started))) == 1
+
+
+def test_a_later_run_whose_exit_code_was_masked_does_not_excuse_a_red():
+    for masked in (
+        "python -m pytest tests/test_x.py -q || true",
+        "python -m pytest tests/test_x.py -q; echo done",
+        "python -m pytest tests/test_x.py -q | cat",
+    ):
+        # the command lies about success; the output still says what happened
+        assert len(_stumbles(_red_then(masked, RED))) == 1, masked
+
+
+def test_a_later_run_that_printed_no_summary_does_not_excuse_a_red():
+    """Output filtered down to nothing proves nothing. This only ever SHOWS a stumble."""
+    assert len(_stumbles(_red_then("python -m pytest tests/test_x.py -q | grep zzz", ""))) == 1
+
+
+def test_a_later_run_that_printed_a_pass_next_to_a_failure_does_not_excuse_a_red():
+    assert (
+        len(
+            _stumbles(
+                _red_then("python -m pytest tests/test_x.py -q", "2 passed, 1 failed in 0.4s")
+            )
+        )
+        == 1
+    )
+
+
+def test_a_later_run_that_only_collected_does_not_excuse_a_red():
+    for collect in (
+        "python -m pytest tests/test_x.py --collect-only -q",
+        "python -m pytest tests/test_x.py --co -q",
+        "python -m pytest tests/test_x.py --setup-plan -q",
+    ):
+        assert len(_stumbles(_red_then(collect, "3 tests collected in 0.1s"))) == 1, collect
+        # and even a later line that looks like a pass must not rescue a command that runs no test
+        assert len(_stumbles(_red_then(collect, GREEN))) == 1, collect
+
+
+def test_a_later_run_narrowed_by_an_attached_flag_or_the_environment_does_not_excuse_a_red():
+    for narrowed in (
+        "python -m pytest tests/test_x.py -kfoo -q",
+        "python -m pytest tests/test_x.py -mslow -q",
+        'PYTEST_ADDOPTS="-k foo" python -m pytest tests/test_x.py -q',
+        "$env:PYTEST_ADDOPTS='-k foo'; python -m pytest tests/test_x.py -q",
+    ):
+        assert len(_stumbles(_red_then(narrowed, GREEN))) == 1, narrowed
+
+
+def test_a_real_whole_file_pass_still_excuses_after_all_of_that():
+    """The control for the control: the instrument can still say yes."""
+    piped = "python -m pytest tests/test_x.py -q 2>&1 | tail -3"
+    assert _stumbles(_red_then(piped, "3 passed in 0.4s")) == []
+
+
+def test_the_excusal_is_not_silent_even_when_nothing_else_stumbled():
+    assert room.excused_note(0) == ""
+    note = room.excused_note(2)
+    assert "2" in note and "test" in note.lower()
+
+
 def test_the_excusal_is_not_silent():
     records = [
         _run("a", "python -m pytest tests/test_x.py -q"),

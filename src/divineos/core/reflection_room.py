@@ -166,9 +166,37 @@ _TEST_FILE_RE = re.compile(r"[^\s\"'=]*tests[\\/][\w./\\-]+?\.py")
 # A run that picks out PART of what it names: one test by `::`, or a filter. It can pass while the rest of the
 # file is still red, so it can never stand in for the whole file (same walk). Same direction as above: a miss
 # here shows a stumble, it does not hide one.
+#
+# Added 2026-12-13 on Aether's cold read: the attached short forms (`-kfoo`, `-mslow`), the runs that run no test at
+# all (`--collect-only`, `--co`, `--setup-plan` and kin), and the same filter set through the environment
+# (`PYTEST_ADDOPTS`, which sits BEFORE the word pytest, so it is looked for in the whole command).
 _NARROWING_RE = re.compile(
     r"::|(?:^|\s)(?:-k|-m|--deselect|--lf|--last-failed|--ignore)(?:[\s=]|$)"
+    r"|(?:^|\s)-[km]\S|(?:^|\s)--(?:co[\w-]*|setup-[\w-]+)(?:[\s=]|$)"
 )
+
+# What a later run has to PRINT to count as a pass. The flag `is_error` is not evidence: a run sent to the
+# background returns at once without an error whatever the tests later do, and a command ending `|| true` hides a
+# red exit code. What the run printed cannot be set by the way it was typed: a "N passed" line, and no failure or
+# error count anywhere beside it. A run whose output was filtered away prints no summary, so it proves nothing;
+# that only ever SHOWS a stumble, it never hides one.
+_PASSED_RE = re.compile(r"\b\d+ passed\b")
+_FAILED_RE = re.compile(r"\b\d+ (?:failed|errors?)\b")
+
+
+def _printed_a_clean_pass(text: str) -> bool:
+    return bool(_PASSED_RE.search(text)) and not _FAILED_RE.search(text)
+
+
+def excused_note(count: int) -> str:
+    """One plain line for the case where nothing else stumbled, so an excusal is never invisible."""
+    if count <= 0:
+        return ""
+    plural = "" if count == 1 else "s"
+    return (
+        f"{count} failing test run{plural} this turn counted as meant-to-fail "
+        "(a later whole-file run printed a clean pass)."
+    )
 
 
 def _test_files(command: str) -> frozenset[str]:
@@ -178,7 +206,7 @@ def _test_files(command: str) -> frozenset[str]:
 def _narrows(command: str) -> bool:
     # Only what follows the runner's name: `python -m pytest` carries a `-m` of its own that is not a marker filter.
     after_runner = (command or "").partition("pytest")[2]
-    return bool(_NARROWING_RE.search(after_runner))
+    return bool(_NARROWING_RE.search(after_runner)) or "PYTEST_ADDOPTS" in (command or "")
 
 
 def _excused_test_run_ids(turn: list[dict]) -> set[str]:
@@ -191,7 +219,7 @@ def _excused_test_run_ids(turn: list[dict]) -> set[str]:
     counted. A multi-file red is excused only when every file it named has a later pass. Walk walk-ac0ebff9d711.
     """
     commands: dict[str, str] = {}
-    runs: list[tuple[str, frozenset[str], bool, bool]] = []
+    runs: list[tuple[str, frozenset[str], bool, bool, bool]] = []
     for rec in turn:
         content = (rec.get("message") or {}).get("content")
         if not isinstance(content, list):
@@ -205,16 +233,17 @@ def _excused_test_run_ids(turn: list[dict]) -> set[str]:
                 command = commands[c["tool_use_id"]]
                 files = _test_files(command)
                 if files and "pytest" in command:
-                    runs.append(
-                        (c["tool_use_id"], files, bool(c.get("is_error")), _narrows(command))
-                    )
+                    errored = bool(c.get("is_error"))
+                    clean = not errored and _printed_a_clean_pass(_text(c.get("content")))
+                    runs.append((c["tool_use_id"], files, errored, _narrows(command), clean))
     excused: set[str] = set()
-    for i, (tid, files, errored, _narrow) in enumerate(runs):
+    for i, (tid, files, errored, _narrow, _clean) in enumerate(runs):
         if not errored:
             continue
-        # Only a later run of the WHOLE file can fix it: a narrowed pass says nothing about the rest.
+        # Only a later run of the WHOLE file can fix it: a narrowed pass says nothing about the rest, and only a
+        # run that PRINTED a clean pass counts (Aether's cold read: not the flag, not the way it was typed).
         passed_later = {
-            f for _t, fs, err, narrow in runs[i + 1 :] if not err and not narrow for f in fs
+            f for _t, fs, _err, narrow, clean in runs[i + 1 :] if clean and not narrow for f in fs
         }
         if files <= passed_later:
             excused.add(tid)
