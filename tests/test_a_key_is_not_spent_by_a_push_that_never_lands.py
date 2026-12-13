@@ -60,6 +60,8 @@ def world(tmp_path: Path, monkeypatch) -> dict:
     _git(work, "add", "a.txt")
     _git(work, "commit", "-q", "-m", "one")
     _git(work, "remote", "add", "origin", str(bare))
+    # A spend writes down the commit each named ref carries, resolved where the push runs.
+    monkeypatch.chdir(work)
     return {"work": work, "bare": bare, "sha": _git(work, "rev-parse", "HEAD")}
 
 
@@ -316,6 +318,32 @@ def test_a_refunded_key_can_be_spent_again(world) -> None:
     assert bk.refund_if_not_landed(GATE, command, cwd=str(world["work"]), now=110.0) == "refunded"
     bk.spend(GATE, command, now=120.0)
     assert not bk.status().held
+
+
+def test_a_later_identical_push_that_fails_cannot_refund_a_spend_whose_push_landed(world) -> None:
+    """Found by reading the code, not the draft (Aria, 2026-12-12, walk on this piece).
+
+    The key was spent on a push that LANDED. Later, inside the window, the same command is run again with
+    new work in it and fails for some other reason. The remote then holds the OLD commit, and comparing that
+    with the CURRENT local commit read as 'never landed', so the first push's key came back for free."""
+    work = world["work"]
+    command = "git push origin HEAD:refs/heads/backup/x"
+    _spend(command)
+    _git(work, "push", "-q", "origin", "HEAD:refs/heads/backup/x")  # the spent push landed
+    (work / "a.txt").write_text("two", encoding="utf-8")
+    _git(work, "commit", "-q", "-am", "two")  # new work; the same command is tried again and fails
+    result = bk.refund_if_not_landed(GATE, command, cwd=str(work), now=110.0)
+    assert result == "landed", result
+    assert not bk.status().held, "the key was used by the first push and must stay spent"
+
+
+def test_a_spend_that_recorded_no_commit_is_doubt_not_a_clear_no(world) -> None:
+    """Every slot defaults to unknown (Minsky): a spend written before commits were recorded cannot be
+    compared with a remote, so it takes the once-per-lock doubt path and never counts as a clear no."""
+    command = "git push origin HEAD:refs/heads/backup/x"
+    bk._log(bk.SPENT, {"gate": GATE, "fingerprint": bk.fingerprint(command), "at": 100.0})
+    result = bk.refund_if_not_landed(GATE, command, cwd=str(world["work"]), now=110.0)
+    assert result == "refunded-on-doubt", result
 
 
 # The real hook, run for real, and the proof that it is registered (Bengio: automatic, not remembered).

@@ -50,6 +50,12 @@ So doubt returns the key, **once per unrepaired lock**: a `BYPASS_KEY_REFUNDED` 
 
 `refund_if_not_landed` over a real local bare repo as the remote: push lands, key stays spent; push rejected (non-fast-forward), key refunded; a remote that does not exist, key refunded; bare `git push`, stays spent; unreachable remote, stays spent; two refspecs with one landed, stays spent; a different command, stays spent; no key spent, nothing to refund; a refund restores `held`; and the real post hook run for real.
 
+## What the walk on the finished piece found (2026-12-12, Aria)
+
+Reading the code and not this page, I found that "a push that lands cannot be refunded" was true only on the day of the push. The spend recorded the command text and the refund compared the remote with the CURRENT local commit. So a later identical command, with new work in it, failing for some other reason inside the 30-minute window, found the remote holding the OLD commit, read "never landed", and handed back a key the first push had really used. Two tests, written red first, pin it: a later failing push cannot refund a landed spend, and a spend that recorded no commit is doubt, never a clear no.
+
+The fix is to write down, at spend time, the commit each named ref was about to carry (`shas` on the spend event; the hook passes the folder the push runs from), and to ask the remote about THAT commit. A spend from before this change has none recorded, so it can only take the once-per-lock doubt path. The same pass ran the neighbouring tests and found one already red on this branch: the refund hook was not declared in the list of hooks that never block, so `test_the_dark_set_can_shrink_but_never_grow` failed. It is declared now, with the reason.
+
 ## Falsifier
 
 A refunded key whose push in fact reached the remote. Or a key still spent after a push the remote never received.

@@ -12,7 +12,7 @@
 
 set +e
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0  # fail-soft: outside a git tree there is no push to refund, and a hook that runs after every command must say nothing
 [ -z "$REPO_ROOT" ] && exit 0
 cd "$REPO_ROOT" || exit 0
 
@@ -52,6 +52,6 @@ try:
         )
 except Exception:
     sys.exit(0)
-" 2>/dev/null
+" 2>/dev/null  # fail-soft: a refund that errors leaves the key spent (the safe side) and must never disturb the command it follows
 
 exit 0

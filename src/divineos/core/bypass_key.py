@@ -94,6 +94,9 @@ class KeyStatus:
     spent_gate: str = ""
     spent_fingerprint: str = ""
     spent_at: float = 0.0
+    # destination ref -> the commit the push carried, written down at spend time. Empty for a spend that
+    # recorded none, and then nothing can be compared with a remote.
+    spent_shas: dict = field(default_factory=dict)
     readable: bool = True
     known_ledger: bool = True
     last_reissue: dict = field(default_factory=dict)
@@ -153,6 +156,7 @@ def status() -> KeyStatus:
         spent_gate=str(payload.get("gate", "")),
         spent_fingerprint=str(payload.get("fingerprint", "")),
         spent_at=float(payload.get("at", 0.0)),
+        spent_shas=dict(payload.get("shas") or {}),
     )
 
 
@@ -190,7 +194,7 @@ def _log(event_type: str, payload: dict) -> None:
 INQUIRY = "BYPASS_KEY_INQUIRY"
 
 
-def spend(gate: str, command: str, now: float | None = None) -> None:
+def spend(gate: str, command: str, now: float | None = None, cwd: str | None = None) -> None:
     """Use the key on ``gate`` for ``command``. Raises KeySpent if there is none.
 
     A refusal with a spent key is not only a refusal. Andrew 2026-09-30: *"if
@@ -215,7 +219,15 @@ def spend(gate: str, command: str, now: float | None = None) -> None:
                 },
             )
         raise KeySpent(_refusal(st))
-    _log(SPENT, {"gate": gate, "fingerprint": fingerprint(command), "at": now or time.time()})
+    _log(
+        SPENT,
+        {
+            "gate": gate,
+            "fingerprint": fingerprint(command),
+            "at": now or time.time(),
+            "shas": _commits_the_push_carries(command, cwd),
+        },
+    )
 
 
 def _gate_commit_after(gate: str, since: float) -> float | None:
@@ -454,10 +466,28 @@ def _git_out(args: list[str], cwd: str | None) -> subprocess.CompletedProcess[st
         return None
 
 
-def _ref_landed(remote: str, source: str, destination: str, cwd: str | None) -> bool | None:
-    """True when the remote holds the sha that was pushed, False when it clearly does not, else None."""
-    local = _git_out(["rev-parse", "--verify", "--quiet", f"{source}^{{commit}}"], cwd)
-    if local is None or local.returncode != 0 or not local.stdout.strip():
+def _commits_the_push_carries(command: str, cwd: str | None) -> dict[str, str]:
+    """destination ref -> the commit its source resolves to, written down when the key is spent.
+
+    Found by reading the code, not the draft (Aria, 2026-12-12, walk on this piece): asking the remote
+    about the commit the source names AFTER the push meant a later identical command, with new work in it,
+    failing for some other reason, compared the remote's OLD commit with the NEW local one, read 'never
+    landed', and handed back a key the first push had really used. The commit has to be the one that was
+    about to be pushed, recorded before the push. A ref that cannot be resolved is left out, and a ref
+    left out is never a clear no."""
+    _remote, refs, _unclear = _named_refs(fingerprint(command))
+    carried: dict[str, str] = {}
+    for source, destination in refs:
+        resolved = _git_out(["rev-parse", "--verify", "--quiet", f"{source}^{{commit}}"], cwd)
+        if resolved is not None and resolved.returncode == 0 and resolved.stdout.strip():
+            carried[destination] = resolved.stdout.strip()
+    return carried
+
+
+def _ref_landed(remote: str, pushed: str | None, destination: str, cwd: str | None) -> bool | None:
+    """True when the remote holds the commit the spent push carried, False when it clearly does not,
+    else None. ``pushed`` is that commit as recorded at spend time; without it nothing can be compared."""
+    if not pushed:
         return None
     # A name that is not a configured remote and not a url or a path cannot have received anything.
     configured = _git_out(["remote", "get-url", "--push", remote], cwd)
@@ -470,7 +500,7 @@ def _ref_landed(remote: str, source: str, destination: str, cwd: str | None) -> 
         return None
     lines = [ln.split() for ln in asked.stdout.splitlines() if ln.strip()]
     held = next((ln[0] for ln in lines if len(ln) > 1 and ln[1] == destination), "")
-    return held == local.stdout.strip()
+    return held == pushed
 
 
 def refund_if_not_landed(
@@ -499,7 +529,10 @@ def refund_if_not_landed(
         return "chained"
     remote, refs, unclear = _named_refs(segment)
     answers = (
-        [_ref_landed(remote, source, destination, cwd) for source, destination in refs]
+        [
+            _ref_landed(remote, st.spent_shas.get(destination), destination, cwd)
+            for _s, destination in refs
+        ]
         if remote
         else []
     )
