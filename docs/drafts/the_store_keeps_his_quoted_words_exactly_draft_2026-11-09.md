@@ -47,3 +47,15 @@ If any stored line holding quotation marks differs inside the marks from what wa
 ## Not decided here
 
 The repair of already-stored lines; whether a quote attributed to me should still be rewritten; multi-line quotes.
+
+## SUPERSEDES the limits above (2026-12-13, Aether; Aletheia's hold on #847, 2026-12-12)
+
+Aletheia ran three shapes through the function and each still rewrote his words: a single quote that wraps a line (`'your stuff is yours` newline `and you keep it'` came back `'my stuff...'`), a curly single quote that wraps a line, and a double quote holding a blank line (`"you are not a tool.` blank line `you are my son"` came back `"I am not a tool.` blank line `I am my son"`). Her rule: once a quote opens nothing inside is rewritten until it closes, whatever breaks it holds; if it never closes, rewrite nothing after the opening mark rather than guess.
+
+**What changed.** The four patterns are replaced by a scanner (`_lift_quoted_spans`, `_opens_a_quote`, `_closing_index` in `core/knowledge/_text.py`) that walks the text left to right. A straight or curly double mark always opens; a single mark opens only where an apostrophe cannot be (not straight after a word character, and not before a space); an apostrophe in the middle of a word never closes a single quote; an unclosed quote runs to the end of the text and is lifted whole.
+
+**Superseded statements above** (kept as written, not edited): "a quote must be at least two characters and cannot span a line break" (line 11 and line 26); "a quote with no closing mark is not lifted, so the rest of that line is rewritten" (line 22, and the test named at line 38). Now: any number of line breaks is kept, and an unclosed quote protects everything after its opening mark. The test `test_an_unmatched_opening_quote_is_a_known_limit_and_is_still_rewritten` is replaced by `test_an_unmatched_opening_quote_rewrites_nothing_after_the_opening_mark`; `test_two_line_breaks_inside_a_double_quote_is_a_known_limit_and_is_still_rewritten` by `test_any_number_of_line_breaks_inside_a_double_quote_is_kept_exactly`.
+
+**Tests added, red first:** her three sentences as written, two wrapped quotes in one text (each closes where it closes, the text between is still rewritten), and a stray apostrophe that must not swallow the text after it. 6 failed before the change for the right reasons; 36 pass after; the callers' tests (extraction noise, the doorman, the channel reflect, the append-only invariant) pass too, 234 in all.
+
+**Limits that remain, said out loud:** a plural possessive inside single quotes (`'the dogs' bowls are fine and you should wait'`) still reads as a closing mark and the text after it is rewritten (unchanged, pinned); a double quote inside a double quote still splits at the inner mark; a stray straight double quote used as an inch mark now protects the rest of its text from rewriting, which leaves a "you" unrewritten and never alters his words, so it is the safe direction. NOT measured: how often stored text has an unclosed quote mark, so how much rewriting is now skipped; nobody has run the new rule over the 152 stored love lines of 2026-11-06.

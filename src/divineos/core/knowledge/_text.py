@@ -1137,15 +1137,63 @@ _VOICE_COMPILED = [(re.compile(pat, re.IGNORECASE), repl) for pat, repl in _VOIC
 # A quoted span is somebody's exact words. The rewrite below turned Dad's "your stuff" (said to Aria) into
 # "my stuff" and his "yes i dont" into "yes I dont" inside quotation marks, which put words in his mouth that
 # he did not type (found 2026-11-06 in 122 of 152 stored love lines). Quotes are lifted out, the rewrite runs on
-# what is left, and they go back untouched. An apostrophe inside a word never opens or closes a quote.
-# A double or curly quote may run across ONE line break (Aletheia on #847, 2026-11-22: his words wrapped at a
-# line end were still being rewritten); two or more line breaks inside an open quote is still not lifted.
-_QUOTED_SPAN = re.compile(
-    r"(?<![\w])'(?:[^'\n]|(?<=\w)'(?=\w)){2,}?'(?![\w])"
-    r'|"(?=[^"]{2})[^"\n]*(?:\n[^"\n]*)?"'
-    r"|“(?=[^”]{2})[^”\n]*(?:\n[^”\n]*)?”"
-    r"|‘(?:[^’\n]|(?<=\w)’(?=\w)){2,}?’(?![\w])"
-)
+# what is left, and they go back untouched.
+#
+# THE RULE (Aletheia on #847, 2026-12-12): once a quote opens, nothing inside it is rewritten until it closes,
+# whatever line breaks it holds. If it never closes, nothing after the opening mark is rewritten, rather than a
+# guess. The text is walked left to right and not matched by pattern: every pattern limited what a quote may hold
+# (one line break; none at all in single quotes) and each limit leaked his wrapped words into the rewrite, in
+# three shapes she ran. An apostrophe inside a word never opens or closes a quote (can't, Dad's); a plural
+# possessive ("the dogs' bowls") still reads as a closing mark, which is the limit pinned in the tests.
+_CLOSER_OF = {'"': '"', "“": "”", "'": "'", "‘": "’"}
+
+
+def _is_word_char(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _opens_a_quote(text: str, i: int) -> bool:
+    """A double or curly double mark always opens. A single mark opens only where an apostrophe cannot be: not
+    straight after a word character, and with something other than a space after it."""
+    if text[i] in ('"', "“"):
+        return True
+    if i > 0 and _is_word_char(text[i - 1]):
+        return False
+    return i + 1 < len(text) and not text[i + 1].isspace()
+
+
+def _closing_index(text: str, start: int) -> int:
+    """Index of the mark that closes the quote opened at ``start``, or -1 when it never closes."""
+    closer = _CLOSER_OF[text[start]]
+    single = closer in ("'", "’")
+    for k in range(start + 1, len(text)):
+        if text[k] != closer:
+            continue
+        if (
+            single
+            and _is_word_char(text[k - 1])
+            and k + 1 < len(text)
+            and _is_word_char(text[k + 1])
+        ):
+            continue  # an apostrophe in the middle of a word is not a closing mark
+        return k
+    return -1
+
+
+def _lift_quoted_spans(text: str, lift) -> str:
+    """The text with every quoted span replaced by ``lift(span)``; an unclosed quote runs to the end."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] in _CLOSER_OF and _opens_a_quote(text, i):
+            close = _closing_index(text, i)
+            end = n if close < 0 else close + 1
+            out.append(lift(text[i:end]))
+            i = end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
 
 
 def normalize_to_first_person(text: str) -> str:
@@ -1169,11 +1217,11 @@ def normalize_to_first_person(text: str) -> str:
     open_mark, close_mark = free[0], free[1]
     quotes: list[str] = []
 
-    def lift(match: re.Match[str]) -> str:
-        quotes.append(match.group(0))
+    def lift(span: str) -> str:
+        quotes.append(span)
         return f"{open_mark}{len(quotes) - 1}{close_mark}"
 
-    result = _rewrite_voice(_QUOTED_SPAN.sub(lift, text))
+    result = _rewrite_voice(_lift_quoted_spans(text, lift))
     # One pass: a quote pasted back is never re-scanned for placeholders.
     restore = re.compile(re.escape(open_mark) + r"(\d+)" + re.escape(close_mark))
     return restore.sub(lambda m: quotes[int(m.group(1))], result)

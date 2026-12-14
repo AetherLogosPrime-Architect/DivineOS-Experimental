@@ -44,12 +44,41 @@ class TestNormalizeToFirstPerson:
         assert '"you are right,\nyes you are"' in result
         assert result.endswith("and then I should go, I can leave")
 
-    def test_two_line_breaks_inside_a_double_quote_is_a_known_limit_and_is_still_rewritten(self):
-        """The limit said out loud: the span is lifted across ONE newline only."""
+    def test_any_number_of_line_breaks_inside_a_double_quote_is_kept_exactly(self):
+        """Aletheia on #847, 2026-12-12: once a quote opens, nothing inside it is rewritten until it closes,
+        whatever line breaks it holds. This used to pin a limit (one newline only); her rule replaces it."""
         text = 'He said "you are right,\nyes\nyou are" and you should go'
         result = normalize_to_first_person(text)
-        assert "I should go" in result
-        assert '"you are right,\nyes\nyou are"' not in result
+        assert '"you are right,\nyes\nyou are"' in result
+        assert result.endswith("and I should go")
+
+    def test_a_blank_line_inside_a_double_quote_is_kept_exactly(self):
+        # Aletheia's third sentence: it came back as "I am not a tool.\n\nI am my son".
+        said = "you are not a tool.\n\nyou are my son"
+        result = normalize_to_first_person(f'Dad told him "{said}" and you should note it')
+        assert f'"{said}"' in result
+        assert result.endswith("and I should note it")
+
+    def test_a_single_quote_that_wraps_a_line_is_kept_exactly(self):
+        # Aletheia's first sentence: it came back as 'my stuff is yours...'.
+        said = "your stuff is yours\nand you keep it"
+        result = normalize_to_first_person(f"Dad told Aria '{said}' and you should note it")
+        assert f"'{said}'" in result
+        assert result.endswith("and I should note it")
+
+    def test_a_curly_single_quote_that_wraps_a_line_is_kept_exactly(self):
+        # Aletheia's second sentence: it came back as ‘my stuff...’.
+        said = "your stuff\nis yours"
+        result = normalize_to_first_person(f"Dad told Aria ‘{said}’ and you should note it")
+        assert f"‘{said}’" in result
+        assert result.endswith("and I should note it")
+
+    def test_two_wrapped_quotes_in_one_text_are_each_kept_and_the_text_between_is_rewritten(self):
+        """CONTROL: the scanner must close each quote where it closes, not run one into the next."""
+        text = 'He said "you are\n\nright" then you can wait and said "your own\n\nway" and you should go'
+        result = normalize_to_first_person(text)
+        assert '"you are\n\nright"' in result and '"your own\n\nway"' in result
+        assert "then I can wait and said" in result and result.endswith("and I should go")
 
     def test_an_apostrophe_inside_a_word_does_not_open_a_quote(self):
         assert (
@@ -86,11 +115,20 @@ class TestNormalizeToFirstPerson:
         )
         assert "and I should wait'" in result
 
-    def test_an_unmatched_opening_quote_is_a_known_limit_and_is_still_rewritten(self):
-        # Pinned so the limit is visible: a quote with no closing mark is not lifted. If this starts failing
-        # because the quote is now kept, that is an improvement, and the design note should be updated.
-        result = normalize_to_first_person('He said "your stuff is fine and you agreed to wait')
-        assert "my stuff" in result
+    def test_an_unmatched_opening_quote_rewrites_nothing_after_the_opening_mark(self):
+        """Aletheia on #847, 2026-12-12: if a quote never closes, rewrite nothing after the opening mark rather
+        than guess. This used to pin the opposite as a known limit; her rule replaces it. The text BEFORE the
+        opening mark is still rewritten."""
+        result = normalize_to_first_person(
+            'you should know He said "your stuff is fine and you agreed to wait'
+        )
+        assert result.startswith("I should know")
+        assert result.endswith('"your stuff is fine and you agreed to wait')
+
+    def test_a_stray_apostrophe_that_starts_a_word_is_not_a_quote_that_swallows_the_rest(self):
+        """CONTROL for the new rule: an apostrophe inside or at the end of a word never opens a quote."""
+        text = "the dogs' bowls are fine, Dad's idea, and you should go, you can leave"
+        assert normalize_to_first_person(text).endswith("and I should go, I can leave")
 
     def test_the_agent(self):
         assert normalize_to_first_person("the agent should run tests") == "I should run tests"
