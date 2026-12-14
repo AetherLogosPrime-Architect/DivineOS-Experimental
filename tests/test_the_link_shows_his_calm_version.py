@@ -164,6 +164,90 @@ def test_his_open_worklist_rows_are_shown_as_his_calm_version_too(tmp_path, monk
     assert seen == [items[0].content]
 
 
+def _shelf_holding(monkeypatch, raw_words):
+    """A shelf that holds exactly one row, by its RAW words, and says what it was asked. The shelf holds the raw
+    words (the skipper's own docstring says its same-text check runs on BOTH the raw row and the version that will be
+    shown), so a loader must hand it the raw text, never only the calm one."""
+    asked = []
+
+    def skipper(lane, **kw):
+        def skip(raw, shown, embedding):
+            asked.append((raw, shown))
+            return raw == raw_words
+
+        return skip
+
+    monkeypatch.setattr(mlr, "_shelf_skipper", skipper)
+    return asked
+
+
+def _calm_replacements(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        door,
+        "REPLACEMENTS",
+        _write(
+            tmp_path,
+            [
+                {
+                    "anchor": "being told nothing needs you is a dismissal",
+                    "shown_instead": CALM,
+                    "said": "2026-10-30",
+                }
+            ],
+        ),
+    )
+
+
+def test_a_corrections_row_held_by_its_raw_words_does_not_load_even_when_a_calm_version_replaces_it(
+    tmp_path, monkeypatch
+):
+    """Aria's cold read of 92bb3da6e (2026-12-14): the loader swapped in the calm text BEFORE asking the shelf, so a
+    row on his shelf by its raw words, whose calm version is different text, passed the same-text check."""
+    import divineos.core.corrections as cmod
+
+    _calm_replacements(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        cmod,
+        "corrections_with_status",
+        lambda: [{"text": ANGRY, "timestamp": 1700000000.0}],
+    )
+    monkeypatch.setattr(mlr, "_embed_text_impl", lambda t: np.ones(4, dtype=np.float32))
+    asked = _shelf_holding(monkeypatch, ANGRY)
+    assert mlr._load_corrections() == []
+    assert asked and asked[0][0] == ANGRY and asked[0][1] != ANGRY
+
+
+def test_a_worklist_row_held_by_its_raw_words_does_not_load_even_when_a_calm_version_replaces_it(
+    tmp_path, monkeypatch
+):
+    import divineos.core.andrew_correction_tracker as tracker
+
+    _calm_replacements(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        tracker, "list_open", lambda: [{"id": 840, "text": ANGRY, "timestamp": 1700000000.0}]
+    )
+    monkeypatch.setattr(mlr, "_embed_text_impl", lambda t: np.ones(4, dtype=np.float32))
+    asked = _shelf_holding(monkeypatch, ANGRY)
+    assert mlr._load_worklist() == []
+    assert asked and asked[0][0] == ANGRY and asked[0][1] != ANGRY
+
+
+def test_a_row_the_shelf_does_not_hold_still_loads_as_its_calm_version(tmp_path, monkeypatch):
+    """The control: the same loaders, a shelf that holds something else, the calm version still shown."""
+    import divineos.core.corrections as cmod
+
+    _calm_replacements(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        cmod,
+        "corrections_with_status",
+        lambda: [{"text": ANGRY, "timestamp": 1700000000.0}],
+    )
+    monkeypatch.setattr(mlr, "_embed_text_impl", lambda t: np.ones(4, dtype=np.float32))
+    _shelf_holding(monkeypatch, "some other held words")
+    items = mlr._load_corrections()
+    assert len(items) == 1 and CALM in items[0].content
+
+
 def test_an_empty_anchor_matches_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(
         door,
