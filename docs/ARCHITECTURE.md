@@ -115,6 +115,7 @@ src/divineos/
     psf_commands.py            pending structural-fix obligations (list, mark-done)
     question_hold_commands.py  question-hold / release: see or escape the wait a question to Dad opens
     reach_commands.py          reach-check — surface prior work, then prove it was opened
+    reflection_note_commands.py  reflection-note — file a work turn's stumbles in my own place, owed lines becoming structural fixes
     obligation_commands.py     obligations check / is-write / list / disabled — substrate-write CLI surface for the obligation gate (#33 + #42 unified hook)
     synchronicity_commands.py  synchronicity — temporal co-occurrence detector (Pillar VI)
     voids_commands.py          voids — knowledge-void detector (Pillar VI cosmic-voids pull)
@@ -565,6 +566,7 @@ src/divineos/
     reflection_storage.py      Reflection storage — per-axis honest reflection capture.
     session_type.py            Session-type classifier — variety attenuation for the reflection surface.
     reflection_pairing.py      Reflection pairing — substrate lays the sources side-by-side; agent does the metacognition.
+    reflection_room.py         What stumbled this work turn: read from the log and taken up in the REFLECTION, or filed in my own place with reflection-note.
     prereg_candidate_surface.py Pre-registration candidate surface — forcing function for the prereg discipline.
     archive_export.py          Archive export — regenerates docs/archives/*.md from canonical SQLite.
     briefing_freshness.py      Briefing-freshness tracker — make briefing-loading load-bearing
@@ -743,6 +745,7 @@ src/divineos/
     work_item_doorman.py       The doorman at the reach: no code edit without an open piece of work.
     hook_context_merge.py      Read what the session-init children printed and merge it into one answer.
     slashed_ref_path_check.py  Refuse a git argument the Windows shell will rewrite before git sees it.
+    night_letter_overwrite_check.py  Refuse a Write over an existing shared night letter; creation allowed. Exits: an Edit append or a shell append.
     task_belt.py               The task belt: the pile ranked, a small current list pulled from it, done archived.
     retry_scope.py             The one reader for the retry-scope instruction every blocking Stop gate carries.
     andrew_digest.py           The file he can actually read, and the thing that will not let me skip it.
@@ -791,6 +794,10 @@ src/divineos/
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
     os_file_lock.py            One writer at a time on a small file, by the operating system's own lock.
+    reach_open_prs.py          Open pull requests as prior art for `reach open`.
+    push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
+    dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
+    pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
 
   analysis/
     _session_types.py          Session analysis type definitions

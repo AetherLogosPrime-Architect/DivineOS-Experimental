@@ -2080,7 +2080,14 @@ def register(cli: click.Group) -> None:
                     now = _time.time()
                     for row in andrew_open:
                         age_d = max(0, (now - row["timestamp"]) / 86400)
-                        preview = row["text"][:80].replace("\n", " ")
+                        # A row proposed for his shelf has no words here (the tracker withholds them);
+                        # without this branch its missing text key raised inside the loop and the
+                        # enclosing except swallowed it, so every row after it vanished silently.
+                        preview = (
+                            row["label"]
+                            if row.get("text_withheld")
+                            else row["text"][:80].replace("\n", " ")
+                        )
                         click.echo(
                             f"  andrew-#{row['id']:<5}  "
                             + click.style("MEDIUM  ", fg="yellow")

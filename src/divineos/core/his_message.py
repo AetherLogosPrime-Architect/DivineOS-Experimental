@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 _NOTICE_OPENERS = (
@@ -294,8 +295,8 @@ def hear(record: dict) -> Heard | Unclassified | None:
     )
 
 
-def heard_in(records: list[dict]) -> list[Heard]:
-    """Every message he typed across these records, each once.
+def heard_in(records: Iterable[dict]) -> list[Heard]:
+    """Every message he typed across these records, each once. Walks its input once, so a stream is enough.
 
     Deduplicated by record uuid (a resumed session copies records into its new
     file; 1,902 uuids appear twice in 400 transcripts). Never by text: he

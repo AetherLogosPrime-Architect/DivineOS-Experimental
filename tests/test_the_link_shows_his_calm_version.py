@@ -24,6 +24,16 @@ def _write(tmp_path, entries):
     return path
 
 
+def _no_shelf(monkeypatch):
+    """Main's loaders now ask his shelf (rows he has held) before loading a row, by text and by meaning, and an
+    unreadable shelf makes a lane stay silent. These tests are about the CALM VERSION, not the shelf (main has its own
+    tests for that), so the shelf is a clear one here: nothing is held. Found 2026-12-13 when bringing #867's current
+    head into this branch: all seven failed with an empty list until the shelf was named in the fixture."""
+    monkeypatch.setattr(
+        mlr, "_shelf_skipper", lambda lane, **kw: lambda text, shown, embedding: False
+    )
+
+
 def _loaded(monkeypatch, texts):
     import divineos.core.corrections as cmod
 
@@ -39,6 +49,7 @@ def _loaded(monkeypatch, texts):
         return np.ones(4, dtype=np.float32)
 
     monkeypatch.setattr(mlr, "_embed_text_impl", embed)
+    _no_shelf(monkeypatch)
     return mlr._load_corrections(), seen
 
 
@@ -147,6 +158,7 @@ def test_his_open_worklist_rows_are_shown_as_his_calm_version_too(tmp_path, monk
     monkeypatch.setattr(
         mlr, "_embed_text_impl", lambda t: seen.append(t) or np.ones(4, dtype=np.float32)
     )
+    _no_shelf(monkeypatch)
     items = mlr._load_worklist()
     assert CALM in items[0].content and "dismissal" not in items[0].content
     assert seen == [items[0].content]
