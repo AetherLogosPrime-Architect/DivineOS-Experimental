@@ -179,6 +179,11 @@ _DECIDED_NOT_TO_NEED_IT = {
     ),
     "cli/linkage_commands.py": "clears and counts the cache; prints no card text",
     "core/pre_response_context.py": "names the cache in a comment only",
+    # Found 2026-12-13 when this test ran on the live checkout, where the file exists and main does not have it
+    # yet. It reads the cache to sample sentences for an offline exam (`linkage probe`), and that command prints
+    # only counts and rates (read 2026-12-13: nothing prints card text); the explain path it calls hides a held
+    # row's words. If it ever prints a card's text, this entry has expired.
+    "core/link_scoreboard.py": "an offline exam that prints counts and rates, never card text",
 }
 
 
@@ -187,6 +192,10 @@ _DECIDED_NOT_TO_NEED_IT = {
 # judge, and it reaches only files that name the cache: a helper that hands cached cards to other files under a
 # different name would not be seen. Today the only other files that name it clear and count (three command-line
 # lines), so the reach is complete, and the next person who adds such a helper should widen it.
+# (`check` is the logged variant that lives on an unmerged hold branch and is not on main yet; it is named here so
+# the day it lands this test already accepts it. Today only `is_held` exists. A comment that spells out the call
+# itself, such as "# call pain_hold.is_held(x)", would still pass: this is a text check behind the behavioural
+# tests, and it is left at that on purpose.)
 _CALLS_THE_HOLD = re.compile(r"\bpain_hold\.(?:is_held|check)\(")
 
 
