@@ -148,6 +148,21 @@ class TestNormalizeToFirstPerson:
         text = f'the shelf is 5" tall and he said "{said}" and smiled'
         assert f'"{said}"' in normalize_to_first_person(text)
 
+    def test_a_real_quote_glued_to_a_digit_is_kept(self):
+        """Aria's cold read of bede7a8e1 (2026-12-13): `he said 3"you are not a tool, you are my son"` came back
+        rewritten, because a straight mark after a digit never opened. An inch mark is followed by a space,
+        punctuation or the end of the text; a real opener glued to a digit is followed by a letter."""
+        said = "you are not a tool, you are my son"
+        text = f'he said 3"{said}" and smiled'
+        assert f'"{said}"' in normalize_to_first_person(text)
+
+    def test_an_inch_mark_before_a_comma_or_a_full_stop_still_does_not_open(self):
+        said = "you are my son"
+        for tail in ('5" tall', '5", ', '5".'):
+            text = f'the shelf is {tail} and he said "{said}" and you should go'
+            result = normalize_to_first_person(text)
+            assert f'"{said}"' in result and result.endswith("and I should go"), tail
+
     def test_two_inch_marks_before_a_real_quote_still_keep_it(self):
         said = "you are my son"
         text = f'the board is 4" x 6" and he said "{said}" and you should go'

@@ -1165,7 +1165,11 @@ def _opens_a_quote(text: str, i: int) -> bool:
     if mark == '"':
         # Opens by what is BEFORE it, not what follows: stored text holds his words as `said: " words` with a space
         # after the opening mark (2 of 5,468 entries; a first draft that asked "not before a space" rewrote them).
-        return not (i > 0 and text[i - 1].isdigit())
+        # After a digit it is an inch mark (5" tall, 5", 5".) unless a letter follows: a real opener glued to a digit
+        # (3"you are...). Found by Aria's cold read of bede7a8e1, 2026-12-13.
+        if i > 0 and text[i - 1].isdigit():
+            return _is_word_char(text[i + 1])
+        return True
     if text[i + 1].isspace():
         return False
     return not (i > 0 and _is_word_char(text[i - 1]))
