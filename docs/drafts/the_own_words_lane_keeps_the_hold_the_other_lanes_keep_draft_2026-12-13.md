@@ -33,6 +33,11 @@ It does not touch the Stop-time own-words lane (`own_words_stop.hand_back`): tha
 - **Why a one-line patch is not enough (Deming, Meadows, Dawkins).** Every new lane is a new place to forget the hold, and lanes are built by copying the last one. So the structural test: every source file that reads the card cache either applies the hold or is named, with a reason, as decided not to need it. A new lane fails the test until someone decides. A larger fix is owed and named: one may-this-card-print function that every lane must call, so the only way to get printable text goes through the hold.
 - **Verified after the change (Polya, Breaker).** The original probe, rerun on the real store with the fixed lane loaded from this work copy: 14 held cards, 13 long enough to try, **0 came back**, and the control (a clean card's own words) still returned lines.
 
+## Named boundaries (Aether's cold read, 2026-12-13)
+
+- **The check reads `content` only.** A printed card's `path` could in principle carry held words; the retriever's two lanes and this one all check `content` and not `path`. The same boundary as theirs, not new here, and not fixed here.
+- **The structural test's reach.** It asks that a file which names the card cache also CALL the hold (`pain_hold.is_held(` or `pain_hold.check(`), not merely name it, so a comment or an unused import is flagged. It sees only files that name `_EMBEDDING_CACHE`; today the others clear and count. A helper that hands cached cards to other files under another name would not be seen, so whoever adds one must widen the check.
+
 ## Tests (red first)
 
 1. A held card's own words as my reply do NOT bring that card back through `own_words_block` (the probe as a test), with the control that a clean card's own words DO.
