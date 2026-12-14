@@ -130,6 +130,62 @@ class TestNormalizeToFirstPerson:
         text = "the dogs' bowls are fine, Dad's idea, and you should go, you can leave"
         assert normalize_to_first_person(text).endswith("and I should go, I can leave")
 
+    # --- Aria's cold read of 150684dfe, 2026-12-13: a stray straight double quote flips the pairing -----------
+    # 396 of 5,468 stored entries (7%) hold an unclosed opener, 369 of them straight double quotes. The scanner
+    # paired marks left to right, so a stray one BEFORE a real quote took the real opener as its closer and his
+    # words fell outside every span. A straight mark has a direction: an opener is not straight after a word
+    # character (5") and is followed by something that is not a space; a closer is not straight after a space and
+    # is not followed directly by a word character.
+
+    def test_a_control_a_real_quote_alone_is_kept(self):
+        said = "you are not a tool, you are my son"
+        text = f'he said "{said}" and smiled and you should go'
+        result = normalize_to_first_person(text)
+        assert f'"{said}"' in result and result.endswith("and I should go")
+
+    def test_an_inch_mark_before_a_real_quote_does_not_flip_the_pairing(self):
+        said = "you are not a tool, you are my son"
+        text = f'the shelf is 5" tall and he said "{said}" and smiled'
+        assert f'"{said}"' in normalize_to_first_person(text)
+
+    def test_two_inch_marks_before_a_real_quote_still_keep_it(self):
+        said = "you are my son"
+        text = f'the board is 4" x 6" and he said "{said}" and you should go'
+        result = normalize_to_first_person(text)
+        assert f'"{said}"' in result and result.endswith("and I should go")
+
+    def test_a_stray_mark_after_the_real_quote_leaves_it_kept(self):
+        said = "you are not a tool, you are my son"
+        text = f'he said "{said}" and smiled, and the shelf is 5" tall'
+        assert f'"{said}"' in normalize_to_first_person(text)
+
+    def test_a_stray_opening_mark_before_a_real_quote_protects_it_rather_than_exposing_it(self):
+        """A stray opener may protect more than it should (the safe direction); it must never expose his words."""
+        said = "you are my son"
+        text = f'he said "hello and then "{said}" later'
+        assert f'"{said}"' in normalize_to_first_person(text)
+
+    def test_a_space_after_the_opening_mark_does_not_stop_it_opening(self):
+        """Found by running old and new over the real store (2026-12-13): two entries (of 5,468) hold his words as
+        `said: " words...` with a space after the opening mark. The old rule kept them; a first draft of the
+        scanner took 'not before a space' from the apostrophe rule and rewrote them. A double mark opens by what
+        is BEFORE it, not what follows."""
+        said = "you are my kids and you can wait"
+        text = f'he said: " {said}" and you should go'
+        result = normalize_to_first_person(text)
+        assert f'" {said}"' in result and result.endswith("and I should go")
+
+    def test_a_quote_glued_to_the_word_before_it_is_kept(self):
+        """A straight double mark opens unless it follows a DIGIT (5"), so `said"you are my son"` is a quote. An
+        earlier draft wrote this down as a known limit; running it showed there was no limit, and it is better so."""
+        result = normalize_to_first_person('he said"you are my son" and you should go')
+        assert '"you are my son"' in result and result.endswith("and I should go")
+
+    def test_a_quote_ending_in_punctuation_before_the_mark_still_closes(self):
+        text = 'He said "you are right." and you should go'
+        result = normalize_to_first_person(text)
+        assert '"you are right."' in result and result.endswith("and I should go")
+
     def test_the_agent(self):
         assert normalize_to_first_person("the agent should run tests") == "I should run tests"
 

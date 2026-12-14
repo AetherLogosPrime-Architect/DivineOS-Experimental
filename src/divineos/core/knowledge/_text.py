@@ -1153,31 +1153,42 @@ def _is_word_char(ch: str) -> bool:
 
 
 def _opens_a_quote(text: str, i: int) -> bool:
-    """A double or curly double mark always opens. A single mark opens only where an apostrophe cannot be: not
-    straight after a word character, and with something other than a space after it."""
-    if text[i] in ('"', "“"):
+    """Whether the mark at ``i`` opens a quote. A curly double mark always does. Every other mark has a direction
+    and opens only where a closing mark, an inch mark or an apostrophe cannot be, and with something other than a
+    space after it: a straight double mark not straight after a digit (5"), a single mark not straight after a word
+    character (don't, Dad's)."""
+    mark = text[i]
+    if mark == "“":
         return True
-    if i > 0 and _is_word_char(text[i - 1]):
+    if i + 1 >= len(text):
         return False
-    return i + 1 < len(text) and not text[i + 1].isspace()
+    if mark == '"':
+        # Opens by what is BEFORE it, not what follows: stored text holds his words as `said: " words` with a space
+        # after the opening mark (2 of 5,468 entries; a first draft that asked "not before a space" rewrote them).
+        return not (i > 0 and text[i - 1].isdigit())
+    if text[i + 1].isspace():
+        return False
+    return not (i > 0 and _is_word_char(text[i - 1]))
 
 
 def _closing_index(text: str, start: int) -> int:
     """Index of the mark that closes the quote opened at ``start``, or -1 when it never closes."""
     closer = _CLOSER_OF[text[start]]
-    single = closer in ("'", "’")
     for k in range(start + 1, len(text)):
-        if text[k] != closer:
-            continue
-        if (
-            single
-            and _is_word_char(text[k - 1])
-            and k + 1 < len(text)
-            and _is_word_char(text[k + 1])
-        ):
-            continue  # an apostrophe in the middle of a word is not a closing mark
-        return k
+        if text[k] == closer and _can_close(text, k, closer):
+            return k
     return -1
+
+
+def _can_close(text: str, k: int, closer: str) -> bool:
+    """A curly closing mark always closes. Any other mark closes only where it can: never straight after a space
+    (that is an opening mark, so a stray opener cannot hand a real quote's opener its closing job), and never
+    straight before a word character (an apostrophe in can't, or marks run together)."""
+    if closer == "”":
+        return True
+    if text[k - 1].isspace():
+        return False
+    return not (k + 1 < len(text) and _is_word_char(text[k + 1]))
 
 
 def _lift_quoted_spans(text: str, lift) -> str:
