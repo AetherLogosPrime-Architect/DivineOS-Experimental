@@ -181,8 +181,10 @@ _DECIDED_NOT_TO_NEED_IT = {
     "core/pre_response_context.py": "names the cache in a comment only",
     # Found 2026-12-13 when this test ran on the live checkout, where the file exists and main does not have it
     # yet. It reads the cache to sample sentences for an offline exam (`linkage probe`), and that command prints
-    # only counts and rates (read 2026-12-13: nothing prints card text); the explain path it calls hides a held
-    # row's words. If it ever prints a card's text, this entry has expired.
+    # only counts and rates (read 2026-12-13 by both seats: nothing prints card text). The explain path it calls
+    # hides a held row's words ON MAIN; a checkout far behind main may still print a held row's opening to a
+    # deliberate `linkage why`, which is a deliberate ask and not this exam. If it ever prints a card's text,
+    # this entry has expired.
     "core/link_scoreboard.py": "an offline exam that prints counts and rates, never card text",
 }
 
