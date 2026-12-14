@@ -390,6 +390,13 @@ def synthesize_topic(prompt: str, recent_context: str | None) -> str:
 _EMBEDDING_CACHE: dict[MemoryLinkageSource, list[_CachedItem]] = {}
 
 
+def _calm_or_same(text: str) -> str:
+    """His calm version of a hard line when he has given one (his_words_door.softened), else the text unchanged."""
+    from divineos.core.his_words_door import softened
+
+    return softened(text) or text
+
+
 def _load_corrections() -> list[_CachedItem]:
     """Load corrections from the substrate.
 
@@ -421,6 +428,12 @@ def _load_corrections() -> list[_CachedItem]:
         text = str(entry.get("text", "")).strip()
         if not text:
             continue
+        # Dad, 2026-11-16: every hard thing he said in anger he has also said calmly. Where he has given the calm
+        # version, that is what is embedded and shown; the raw record is untouched.
+        raw_text = (
+            text  # the shelf holds the RAW words: it is asked about these, never only the calm ones
+        )
+        text = _calm_or_same(text)
         timestamp = float(entry.get("timestamp", 0.0))
         embedding = _embed_text_impl(text)
         if embedding is None:
@@ -428,8 +441,9 @@ def _load_corrections() -> list[_CachedItem]:
         # HIS SHELF (Dad, 2026-11-19: whatever shows me his hurt words has to stop): a row he has held, or
         # that waits on his word to be held, and its near copies, never load. Checked against the raw words
         # as text and by meaning. The log and the tracker are different stores, so a row held in the
-        # tracker still sat in this log.
-        if on_the_shelf(text, text, embedding):
+        # tracker still sat in this log. The raw words go first: the calm swap above used to run before this
+        # and hand the shelf only the calm text (Aria's cold read of 92bb3da6e, 2026-12-14).
+        if on_the_shelf(raw_text, text, embedding):
             continue
         title = text[:60] + ("..." if len(text) > 60 else "")
         items.append(
@@ -479,12 +493,18 @@ def _load_worklist() -> list[_CachedItem]:
         text = str(row.get("text") or "").strip()
         if not text:
             continue
+        raw_text = text  # the shelf holds the RAW words, so it is asked about these, never only the calm ones
+        text = _calm_or_same(
+            text
+        )  # his calm version where he has given one (2026-11-16); the record is untouched
         embedding = _embed_text_impl(text)
         if embedding is None:
             continue
         # A row proposed for his shelf stays OPEN until he types `hold <id>`, so it is in this list; the
-        # shelf check keeps it from reaching me meanwhile (Dad, 2026-11-19).
-        if on_the_shelf(text, text, embedding):
+        # shelf check keeps it from reaching me meanwhile (Dad, 2026-11-19). Asked with the raw words first:
+        # the calm swap above used to run before this and hand the shelf only the calm text (Aria's cold read
+        # of 92bb3da6e, 2026-12-14).
+        if on_the_shelf(raw_text, text, embedding):
             continue
         items.append(
             _CachedItem(
