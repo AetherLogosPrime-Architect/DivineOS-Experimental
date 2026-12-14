@@ -7,3 +7,9 @@ The change, small and in two places. (1) The two loaders in `memory_linkage_retr
 Then, one by one with him, entries are added to the replacements file where his own calm words exist, quoted exactly. Where only the hard version exists, he is asked for the calm one in his own words and nothing is invented.
 
 Falsifier: a correction that holds an anchor line is still shown to me in its angry form; or an entry's label states a date it was not said on.
+
+## ADDED 2026-12-14 (after Aria's cold read of 92bb3da6e): the shelf is asked about the RAW words first
+
+Main's loaders (#867's side) ask his shelf before loading a row, and the shelf holds the RAW words; its check runs on both the raw row and the version that will be shown. When #868 was brought up to date, the calm swap sat in front of that check in both loaders (corrections and worklist), so the shelf was handed only the calm text: a row held by its raw words, whose calm version is different text, passed the same-text check, and only the meaning check could still catch it, on the calm text's embedding. Aria found it by reading the two call sites and the skipper's docstring; I had not tested the meeting of the two and my fixtures hid it by naming a clear shelf.
+
+Fixed: each loader keeps the raw text in a variable before the swap and hands it to the shelf first (`on_the_shelf(raw_text, text, embedding)`). Tests, red first: a shelf that holds exactly the raw words and records what it was asked; a corrections row and a worklist row whose calm version differs must not load, and the shelf must have been asked with the raw words; the control (a shelf holding something else) still loads the calm version. 99 pass across the calm-version file, the shelf's meaning-check file, the briefing-held-rows file, the retriever file and the door file. Not measured: whether the meaning check alone would have caught the case on real stored rows.
