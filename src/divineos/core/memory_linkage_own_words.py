@@ -21,6 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+from divineos.core import pain_hold
+
 MAX_SENTENCES = 8
 MIN_WORDS = 8
 MAX_LINES = 2
@@ -183,6 +185,13 @@ def own_words_block(transcript_path: str | Path | None, his_ids: set[str]) -> Ow
                 if sim < bar or item.id in his_ids or item.id in previous:
                     continue
                 if _is_gate_text(item.content):
+                    continue
+                # His old hurt stays in the store and is never handed back unasked (core/pain_hold.py,
+                # Dad 2026-10-31). The two retriever lanes ask this; this lane read the cache directly and
+                # did not, so a sentence of mine near a held line brought it back (found 2026-12-13: in 6 of 8
+                # tries on the real store). Asked on the FULL stored text, before anything is cut, and before
+                # the card can take one of the lane's two places, so the next card fills it.
+                if pain_hold.is_held(item.source, item.content):
                     continue
                 if item.id not in best or best[item.id][0] < sim:
                     best[item.id] = (sim, item, sentence)
