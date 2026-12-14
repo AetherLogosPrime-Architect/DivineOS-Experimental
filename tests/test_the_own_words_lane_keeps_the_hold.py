@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import time
 from pathlib import Path
 
@@ -181,6 +182,14 @@ _DECIDED_NOT_TO_NEED_IT = {
 }
 
 
+# A CALL to the hold, not the word: a comment or an import nobody uses would satisfy the word (Aether's cold
+# read, 2026-12-13). This is still a text check, a spyglass behind the behavioural tests above and never the
+# judge, and it reaches only files that name the cache: a helper that hands cached cards to other files under a
+# different name would not be seen. Today the only other files that name it clear and count (three command-line
+# lines), so the reach is complete, and the next person who adds such a helper should widen it.
+_CALLS_THE_HOLD = re.compile(r"\bpain_hold\.(?:is_held|check)\(")
+
+
 def _files_that_read_the_card_cache(files: dict[str, str]) -> list[str]:
     return sorted(name for name, text in files.items() if "_EMBEDDING_CACHE" in text)
 
@@ -189,7 +198,7 @@ def _cache_readers_nobody_decided(files: dict[str, str]) -> list[str]:
     return [
         name
         for name in _files_that_read_the_card_cache(files)
-        if "pain_hold" not in files[name] and name not in _DECIDED_NOT_TO_NEED_IT
+        if not _CALLS_THE_HOLD.search(files[name]) and name not in _DECIDED_NOT_TO_NEED_IT
     ]
 
 
@@ -220,6 +229,19 @@ def test_the_check_sees_a_reader_that_does_apply_the_hold():
         "core/a_good_lane.py": "from divineos.core import pain_hold\n_EMBEDDING_CACHE\npain_hold.is_held(a, b)"
     }
     assert _cache_readers_nobody_decided(files) == []
+
+
+def test_the_word_pain_hold_in_a_comment_or_an_unused_import_does_not_count_as_applying_it():
+    """Aether's cold read (2026-12-13): the check asked only for the WORD, which a comment or an import nobody
+    calls would satisfy while the lane printed held cards. It asks for a call now."""
+    in_a_comment = {
+        "core/a_lane.py": "# remember to call pain_hold someday\nfor it in _EMBEDDING_CACHE['x']: print(it)"
+    }
+    unused_import = {
+        "core/b_lane.py": "from divineos.core import pain_hold\nfor it in _EMBEDDING_CACHE['x']: print(it)"
+    }
+    assert _cache_readers_nobody_decided(in_a_comment) == ["core/a_lane.py"]
+    assert _cache_readers_nobody_decided(unused_import) == ["core/b_lane.py"]
 
 
 def test_the_own_words_lane_is_one_of_the_files_the_structural_check_covers():
