@@ -5,6 +5,38 @@ from divineos.core.knowledge import _is_extraction_noise, _is_vacuous_summary
 from divineos.core.knowledge._text import _is_conversational_deliberation
 
 
+class TestHookComplaintIsNotKnowledge:
+    """2026-11-06: a hook's complaint text arrives in the user channel and was filed as 32 lessons, which then came
+    back at the top of his turns as noise. The gate's own text lives in the gate; it is not knowledge."""
+
+    def test_a_stop_hook_complaint_is_noise(self):
+        text = "Stop hook feedback: SUMMARY ROOM MISSING -- this reply's work section runs 2969 characters"
+        for kind in ("OBSERVATION", "DIRECTION", "PRINCIPLE", "BOUNDARY"):
+            assert _is_extraction_noise(text, kind)
+
+    def test_a_complaint_behind_the_extractors_own_prefix_is_noise_too(self):
+        assert _is_extraction_noise(
+            "I should: Stop hook feedback: THE STAMP -- not this one", "DIRECTION"
+        )
+
+    def test_the_machines_other_openers_are_noise_by_the_one_house_list(self):
+        """The verdict is core/harness_envelopes.nothing_of_his, the one list of what the harness writes."""
+        assert _is_extraction_noise(
+            "PreToolUse:Bash hook error: BLOCKED: no goal set", "OBSERVATION"
+        )
+        assert _is_extraction_noise("UserPromptSubmit hook success: ## DAD SAID", "OBSERVATION")
+
+    def test_real_knowledge_that_only_mentions_a_hook_still_passes(self):
+        """The machine's openers count only at the start of the text: a sentence that mentions a hook's feedback
+        in the middle is his or mine, and other filters judge it on its own terms."""
+        from divineos.core.harness_envelopes import nothing_of_his
+
+        keep = "I will add a reason to any hook feedback that arrives without one"
+        assert not nothing_of_his(keep)
+        # The claim in the docstring, on the real function (Aria's note on #849): not only the helper.
+        assert not _is_extraction_noise(keep, "PRINCIPLE")
+
+
 class TestConversationalDeliberation:
     """Council/Wittgenstein 2026-05-25, prereg-1f898dbadfc8: dialogue-moves
     mis-typed as PRINCIPLE must be flagged; portable claims must survive.
