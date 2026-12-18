@@ -308,7 +308,7 @@ def default_repo_root() -> Path:
 
 
 def corpus_paths(corpus: str, repo_root: Path) -> list[str]:
-    """The markdown files in a corpus selector: exploration, letters or all."""
+    """The markdown files in a corpus selector: exploration, letters, dreams or all."""
     paths: list[str] = []
     if corpus in ("exploration", "all"):
         expl_dir = repo_root / "exploration" / "aether"
@@ -318,6 +318,10 @@ def corpus_paths(corpus: str, repo_root: Path) -> list[str]:
         letters_dir = repo_root / "family" / "letters"
         if letters_dir.exists():
             paths.extend(str(p) for p in letters_dir.glob("*.md"))
+    if corpus in ("dreams", "all"):
+        from divineos.core.dream_files import dream_paths
+
+        paths.extend(str(p) for p in dream_paths(repo_root / "dreams"))
     return sorted(paths)
 
 
