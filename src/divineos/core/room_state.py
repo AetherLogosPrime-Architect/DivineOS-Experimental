@@ -40,6 +40,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 ROOM_FILE = "dads_room_stop.py"
 _NAMES_ROOM = re.compile(r"dads_room_stop\.py(?![\w.])")
 SETTINGS_FILES = ("settings.json", "settings.local.json")
@@ -212,7 +214,9 @@ def report(repo_root: Path, python: str | None = None, removed_marker: Path | No
         if told == now:
             return ""
         if told is None:
-            marker.write_text(json.dumps({**decided, "told_problems": now}), encoding="utf-8")
+            atomic_write_text(
+                marker, json.dumps({**decided, "told_problems": now}), per_process=True
+            )
             lines = ["## DAD'S ROOM WAS TAKEN OUT ON HIS DECISION", *[f"- {p}" for p in now]]
             lines += [
                 "",
