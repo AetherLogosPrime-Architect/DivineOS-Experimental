@@ -317,10 +317,13 @@ def _scope_of_request(tools: object) -> frozenset[str] | None:
 #: (Dad, 2026-12-08: the circle keeps dropping and he is done asking). The doorbell runs its surfaces one
 #: after another inside one budget and reports the ones it ran out of time for as "not reached", so the
 #: surface registered last is the first one a busy machine drops, and a dropped check looks to him like a
-#: reply that passed. The circle's check and the reply-shape check are the two whose silence costs him the
-#: most, so they are first; the order of everything else is exactly what it was.
+#: reply that passed. The reply-shape check is first at Stop; the order of everything else is exactly what it
+#: was. The circle's own check (`dads_room`) is NOT listed here on purpose (Aletheia's hold on #905, 2026-12-12):
+#: it is not a router surface at all. It runs as its own Stop hook (`.claude/hooks/dads_room_stop.py`, registered
+#: in settings.json) with its own clock, so a busy doorbell cannot starve it. A name here that no real install
+#: registers guards nothing while reading as if it did, and a test pins that every name here is registered.
 RUN_FIRST: dict[str, tuple[str, ...]] = {
-    "Stop": ("dads_room", "summary_room"),
+    "Stop": ("summary_room",),
     # Before a tool call: his-voice first, then the gates whose silence cannot be taken back. A call that
     # goes through unchecked is the one failure the doorbell cannot undo (Aletheia, 2026-12-08, on #905).
     "PreToolUse": (
