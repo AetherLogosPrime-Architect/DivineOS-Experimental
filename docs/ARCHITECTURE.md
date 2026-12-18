@@ -797,6 +797,7 @@ src/divineos/
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
+    room_state.py              Is Dad's room still standing? Three facts read from the house, never from the verbs that could ch...
 
   analysis/
     _session_types.py          Session analysis type definitions
