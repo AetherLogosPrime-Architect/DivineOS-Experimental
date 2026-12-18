@@ -399,13 +399,24 @@ class CloudRunList:
     start: str
     end: str
     read_at: str
+    # Each entry's commit at the window's end (Aletheia's hold on #893): a branch granted the lane keeps it
+    # only while its head is still that commit, so work pushed after the run is never read as the run's.
+    pins: dict[str, str] = field(default_factory=dict)
+
+
+_CLOUD_ENTRY = re.compile(r"^(?P<name>\S+)(?:\s+at\s+(?P<pin>[0-9a-f]{7,40}))?$")
 
 
 def parse_cloud_run_list(text: str, read_at: str) -> CloudRunList | None:
     """The list, or None when it has no good header. A list that cannot be read is never an empty
-    grant: None reads as cannot-check, an empty list would read as nothing granted and hide an outage."""
+    grant: None reads as cannot-check, an empty list would read as nothing granted and hide an outage.
+
+    An entry is a branch name, then `at <sha>` (seven to forty lowercase hex) for the commit the branch had
+    when the window ended. A name with no pin is listed and grants nothing; a pin that is not a sha makes the
+    whole list unreadable, since a typo that quietly drops the pin would quietly widen the grant."""
     declared = window = None
     branches: set[str] = set()
+    pins: dict[str, str] = {}
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -418,10 +429,13 @@ def parse_cloud_run_list(text: str, read_at: str) -> CloudRunList | None:
             window = _CLOUD_WINDOW.match(line)
             if window is None:
                 return None
-        elif " " in line:
-            return None
         else:
-            branches.add(line)
+            entry = _CLOUD_ENTRY.match(line)
+            if entry is None:
+                return None
+            branches.add(entry.group("name"))
+            if entry.group("pin"):
+                pins[entry.group("name")] = entry.group("pin")
     if declared is None or window is None or window.group("start") > window.group("end"):
         return None
     return CloudRunList(
@@ -431,14 +445,20 @@ def parse_cloud_run_list(text: str, read_at: str) -> CloudRunList | None:
         start=window.group("start"),
         end=window.group("end"),
         read_at=read_at,
+        pins=pins,
     )
 
 
 def cloud_grant(
-    branch: str, listing: CloudRunList | None, opened_on: str | None
+    branch: str,
+    listing: CloudRunList | None,
+    opened_on: str | None,
+    head_sha: str | None = None,
 ) -> tuple[str | None, str]:
     """``(basis, reason)``: the printed basis when the list grants the cloud lane to this branch, else
-    ``(None, why not)``. ``opened_on`` is the day GitHub says the request was opened (``YYYY-MM-DD``)."""
+    ``(None, why not)``. ``opened_on`` is the day GitHub says the request was opened (``YYYY-MM-DD``);
+    ``head_sha`` is the commit GitHub says the request's branch is at now, which must still be the commit
+    the list pinned the entry to."""
     if branch.startswith(tuple(f"{seat}/" for seat in SEATS)):
         return (
             None,
@@ -458,6 +478,25 @@ def cloud_grant(
             "grant of the cloud lane to a branch not named cloud/, and a name may withhold a pass, "
             "never grant one",
         )
+    pin = listing.pins.get(branch)
+    if pin is None:
+        return (
+            None,
+            f"this branch is listed in {CLOUD_LIST_PATH} with no pin, so there is no commit to hold "
+            "its head against; an entry with no pin is listed and grants nothing",
+        )
+    if not head_sha:
+        return (
+            None,
+            "cannot check the branch's head against GitHub: no head commit was read, and a head that "
+            "cannot be read is never a grant",
+        )
+    if not head_sha.lower().startswith(pin):
+        return (
+            None,
+            f"this branch's head moved since the run: the list pins it at {pin[:9]} and GitHub says it "
+            f"is at {head_sha[:9]}; work added after the window is not the run's",
+        )
     if opened_on is None:
         return (
             None,
@@ -471,7 +510,7 @@ def cloud_grant(
             f"{listing.start} to {listing.end}; refused for that reason, not for its name",
         )
     basis = (
-        f"listed in {CLOUD_LIST_PATH} at main {listing.read_at[:9]}; declared by andrew "
+        f"listed in {CLOUD_LIST_PATH} at main {listing.read_at[:9]}, pinned at {pin[:9]}; declared by andrew "
         f'{listing.declared_on}: "{listing.quote}" (window {listing.start} to {listing.end}; '
         f"opened per GitHub {opened_on})"
     )
@@ -483,6 +522,7 @@ def declared_owner(
     owners_dir: Path,
     opened_on: str | None = None,
     listing: CloudRunList | None = None,
+    head_sha: str | None = None,
 ) -> tuple[str, str]:
     """``(state, seat)`` — who declared themselves owner of this branch.
 
@@ -517,7 +557,7 @@ def declared_owner(
     if not named:
         return ("undeclared", "")
     if HELPER_LANE in named and not branch.startswith(HELPER_BRANCH_PREFIX):
-        granted, why = cloud_grant(branch, listing, opened_on)
+        granted, why = cloud_grant(branch, listing, opened_on, head_sha)
         if granted is None:
             return ("cannot-read", why)
     if len(named) > 1:
@@ -566,6 +606,7 @@ def check_cold_read_station(
     owners_dir: Path,
     opened_on: str | None = None,
     listing: CloudRunList | None = None,
+    head_sha: str | None = None,
 ) -> StationResult:
     """Station 4 — a COLD READ of the finished work by a seat outside the making.
 
@@ -592,7 +633,7 @@ def check_cold_read_station(
             "4-cold-read", Status.CANNOT_CHECK, f"letters dir not readable: {letters_dir}"
         )
 
-    state, detail = declared_owner(branch, owners_dir, opened_on, listing)
+    state, detail = declared_owner(branch, owners_dir, opened_on, listing, head_sha)
     if state == "cannot-read":
         return StationResult(
             "4-cold-read",
@@ -628,7 +669,7 @@ def check_cold_read_station(
         basis = (
             ""
             if branch.startswith(HELPER_BRANCH_PREFIX)
-            else cloud_grant(branch, listing, opened_on)[0]
+            else cloud_grant(branch, listing, opened_on, head_sha)[0]
         )
         for seat in SEATS:
             result = _reading_declared_by(seat, branch, letters_dir)
@@ -686,6 +727,7 @@ def author_of(
     owners_dir: Path,
     opened_on: str | None = None,
     listing: CloudRunList | None = None,
+    head_sha: str | None = None,
 ) -> str | None:
     """Who wrote a request: its own ``Author:`` line, else the cloud helper's lane.
 
@@ -703,7 +745,7 @@ def author_of(
         if declared.lower() == HELPER_LANE and not branch.startswith(f"{HELPER_LANE}/"):
             return None
         return declared
-    state, seat = declared_owner(branch, owners_dir, opened_on, listing)
+    state, seat = declared_owner(branch, owners_dir, opened_on, listing, head_sha)
     if state == "declared" and seat == HELPER_LANE:
         return HELPER_LANE
     return None

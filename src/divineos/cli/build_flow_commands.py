@@ -261,6 +261,12 @@ def _cloud_listing() -> CloudRunList | None:
     text = _git_out(["show", f"origin/main:{CLOUD_LIST_PATH}"])
     if not sha or text is None:
         return None
+    # A seat can move its own local `origin/main` (Aletheia, hold on #893), so the list is read only when that
+    # label is the commit GitHub says main is at. A GitHub that cannot be asked reads no list, never a stale one.
+    asked = _git_out(["ls-remote", "origin", "refs/heads/main"])
+    remote_tip = asked.split()[0] if asked and asked.split() else None
+    if remote_tip != sha.strip():
+        return None
     return parse_cloud_run_list(text, sha)
 
 
@@ -1157,12 +1163,21 @@ def collect(
             anchor, anchor_detail = _anchor_for(branch, deep, n)
             st.stations = [
                 StationResult("2-council", Status.CANNOT_CHECK, "changed files unreadable"),
-                check_cold_read_station(branch, _LETTERS, _OWNERS, opened_on, cloud_list),
+                check_cold_read_station(
+                    branch, _LETTERS, _OWNERS, opened_on, cloud_list, pr.get("headRefOid")
+                ),
                 check_scope_station(None, branch),
                 check_aria_station(
                     branch,
                     _LETTERS,
-                    author_of(pr.get("body"), branch, _OWNERS, opened_on, cloud_list),
+                    author_of(
+                        pr.get("body"),
+                        branch,
+                        _OWNERS,
+                        opened_on,
+                        cloud_list,
+                        pr.get("headRefOid"),
+                    ),
                 ),
                 check_draft_station(pr.get("isDraft")),
                 check_audit_station(
@@ -1202,13 +1217,22 @@ def collect(
                 _other_seat_lenses(paths),
                 coverage=coverage,
             ),
-            check_cold_read_station(branch, _LETTERS, _OWNERS, opened_on, cloud_list),
+            check_cold_read_station(
+                branch, _LETTERS, _OWNERS, opened_on, cloud_list, pr.get("headRefOid")
+            ),
             check_scope_station(paths, branch),
             check_build_station(paths),
             check_aria_station(
                 branch,
                 _LETTERS,
-                author_of(pr.get("body"), branch, _OWNERS, opened_on, cloud_list),
+                author_of(
+                    pr.get("body"),
+                    branch,
+                    _OWNERS,
+                    opened_on,
+                    cloud_list,
+                    pr.get("headRefOid"),
+                ),
             ),
             check_test_station(
                 paths,

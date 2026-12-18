@@ -20,20 +20,29 @@ from divineos.core import build_flow
 from divineos.core.build_flow import (
     CLOUD_LIST_PATH,
     author_of,
-    cloud_grant,
     declared_owner,
     parse_cloud_run_list,
 )
+from divineos.core.build_flow import cloud_grant as _cloud_grant
 
 _QUOTE = "Anthropic gifted us $250 in cloud credits so you and Aether ran cloud agents"
+# Every entry is pinned to the commit its branch had at the window's end (Aletheia's hold on #893). The pin
+# rule itself is tested in test_the_cloud_lane_entry_is_pinned_to_the_commit_at_the_windows_end.py; here the
+# head always sits at the pin, so these tests keep asking only what they were written to ask.
+_PIN = "a1b2c3d4e5f6"
+_HEAD = _PIN + "0" * 28
 _LIST = f"""# The branches that ran on the gifted cloud credits, 2026-11-02 to 2026-11-04.
 Declared-by: andrew, 2026-11-27: "{_QUOTE}"
 Window: 2026-11-02 to 2026-11-04
 
-claude/listed-one
-claude/listed-two
+claude/listed-one at {_PIN}
+claude/listed-two at {_PIN}
 """
 _MAIN = "2b294e4fc25ef4636fe6bfe83ae9a7fff7fcdda6"
+
+
+def cloud_grant(branch, listing, opened_on):
+    return _cloud_grant(branch, listing, opened_on, _HEAD)
 
 
 def _listing():
@@ -160,11 +169,17 @@ def test_attack_one_any_twenty_characters_of_his_words_do_not_grant(tmp_path: Pa
         "Window: 2000-01-01 to 2099-12-31\n",
     )
     state, detail = declared_owner(
-        "claude/my-own-local-work", owners, opened_on="2026-11-03", listing=_listing()
+        "claude/my-own-local-work",
+        owners,
+        opened_on="2026-11-03",
+        listing=_listing(),
+        head_sha=_HEAD,
     )
     assert state == "cannot-read"
     assert "not on the list" in detail
-    assert author_of(None, "claude/my-own-local-work", owners, "2026-11-03", _listing()) is None
+    assert (
+        author_of(None, "claude/my-own-local-work", owners, "2026-11-03", _listing(), _HEAD) is None
+    )
 
 
 def test_attack_two_a_window_the_file_writes_for_itself_limits_nothing(tmp_path: Path):
@@ -172,7 +187,7 @@ def test_attack_two_a_window_the_file_writes_for_itself_limits_nothing(tmp_path:
     owners = tmp_path / "owners"
     _owner_file(owners, "claude/listed-one", "Window: 2000-01-01 to 2099-12-31\n")
     state, detail = declared_owner(
-        "claude/listed-one", owners, opened_on="2026-12-01", listing=_listing()
+        "claude/listed-one", owners, opened_on="2026-12-01", listing=_listing(), head_sha=_HEAD
     )
     assert state == "cannot-read"
     assert "outside" in detail
@@ -182,9 +197,11 @@ def test_the_twin_a_listed_branch_in_the_window_is_declared_cloud(tmp_path: Path
     owners = tmp_path / "owners"
     _owner_file(owners, "claude/listed-one")
     assert declared_owner(
-        "claude/listed-one", owners, opened_on="2026-11-03", listing=_listing()
+        "claude/listed-one", owners, opened_on="2026-11-03", listing=_listing(), head_sha=_HEAD
     ) == ("declared", "cloud")
-    assert author_of(None, "claude/listed-one", owners, "2026-11-03", _listing()) == "cloud"
+    assert (
+        author_of(None, "claude/listed-one", owners, "2026-11-03", _listing(), _HEAD) == "cloud"
+    )
 
 
 def test_a_cloud_prefixed_branch_needs_no_list(tmp_path: Path):
@@ -237,14 +254,19 @@ def _git(answers: dict[str, str | None]):
 def test_the_board_reads_origin_main_and_never_the_working_tree(monkeypatch):
     """A request that edits the list on its own branch grants itself nothing: only main is asked."""
     fake, asked = _git(
-        {"rev-parse origin/main": _MAIN, f"show origin/main:{CLOUD_LIST_PATH}": _LIST}
+        {
+            "rev-parse origin/main": _MAIN,
+            f"show origin/main:{CLOUD_LIST_PATH}": _LIST,
+            "ls-remote origin refs/heads/main": f"{_MAIN}\trefs/heads/main",
+        }
     )
     monkeypatch.setattr(bfc, "_git_out", fake)
     listing = bfc._cloud_listing()
     assert listing is not None
     assert listing.branches == frozenset({"claude/listed-one", "claude/listed-two"})
     assert listing.read_at == _MAIN
-    assert all("origin/main" in " ".join(a) for a in asked)
+    assert all("main" in " ".join(a) for a in asked)
+    assert not any("show" in a[0] and "origin/main" not in " ".join(a) for a in asked)
 
 
 @pytest.mark.parametrize(
@@ -252,7 +274,11 @@ def test_the_board_reads_origin_main_and_never_the_working_tree(monkeypatch):
     [
         {"rev-parse origin/main": _MAIN},  # the file is not on main
         {f"show origin/main:{CLOUD_LIST_PATH}": _LIST},  # main's commit cannot be named
-        {"rev-parse origin/main": _MAIN, f"show origin/main:{CLOUD_LIST_PATH}": "no header\n"},
+        {
+            "rev-parse origin/main": _MAIN,
+            f"show origin/main:{CLOUD_LIST_PATH}": "no header\n",
+            "ls-remote origin refs/heads/main": f"{_MAIN}\trefs/heads/main",
+        },
         {},
     ],
 )
