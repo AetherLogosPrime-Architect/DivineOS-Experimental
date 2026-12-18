@@ -36,6 +36,13 @@ SAYS = "i trust you want to do good work and that trust is the foundation of eve
 
 
 @pytest.fixture(autouse=True)
+def a_seats_store_has_been_used():
+    from tests._used_store import make_a_used_store
+
+    make_a_used_store()  # a real seat's store has been used; a missing or empty one is not a shelf
+
+
+@pytest.fixture(autouse=True)
 def needs_embedder():
     from divineos.core import light_embedder
 
