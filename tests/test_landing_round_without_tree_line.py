@@ -37,6 +37,58 @@ def test_a_pr_with_no_round_gets_no_false_explanation() -> None:
     assert _says(814) == []
 
 
+@pytest.mark.parametrize(
+    "focus",
+    ["pull 5 commits", "issue#7 fixed", "pr 7th attempt", "pull 7 times"],
+)
+def test_a_number_that_does_not_stand_alone_does_not_name_the_pr(focus: str) -> None:
+    from divineos.core.landing_homework import _names_pr
+
+    for pr in (5, 7):
+        assert not _names_pr(pr).search(focus), (focus, pr)
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        "PR 7 changes the clerk warning",
+        "PR 7 files a round",
+        "PR 7 issues a warning",
+        "pr 7 items are listed in the note",
+        "pull request 7 days later was merged",
+    ],
+)
+def test_a_count_word_after_pr_is_also_a_verb_so_it_never_hides_the_pr(focus: str) -> None:
+    """Aria's cold read of #832: the count exclusion dropped `PR 7 changes the clerk warning`, so a round
+    written like that was not found and the clerk went quiet, the direction that hides. After `PR` or
+    `pull request` the number names the PR whatever word follows; only the bare git word `pull` keeps
+    the count exclusion (`pull 5 commits`)."""
+    from divineos.core.landing_homework import _names_pr
+
+    assert _names_pr(7).search(focus), focus
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        "pull-request 7",
+        "PR No. 7",
+        "pr/7",
+        "https://github.com/o/r/pull/7",
+        "#7",
+        "PR 7",
+        "PR-7",
+        "pr7",
+        "pull request 7: fix",
+        "(#7)",
+    ],
+)
+def test_every_way_of_writing_the_pr_still_names_it(focus: str) -> None:
+    from divineos.core.landing_homework import _names_pr
+
+    assert _names_pr(7).search(focus), focus
+
+
 def test_a_longer_pr_number_is_not_this_pr() -> None:
     submit_round("user", "PR 8120 hand made")
     assert _says(812) == []
@@ -122,6 +174,46 @@ def test_the_listing_says_so_when_the_rounds_cannot_be_read(monkeypatch) -> None
 
     out = _listing(monkeypatch, NEVER_TOLD, [{"number": 63, "headRefName": "x"}], rounds_error=True)
     assert "Could not read the audit rounds" in out and "not a clean bill" in out
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        "pull 50 hand made",
+        "PR-50 hand made",
+        "pr50 hand made",
+        "pull request 50 hand made",
+        "Pull Request #50",
+    ],
+)
+def test_every_way_of_writing_the_pr_is_named(focus: str) -> None:
+    assert rounds_without_tree_line(50, [_Round(focus, "just notes")]) != []
+
+
+@pytest.mark.parametrize("focus", ["pull 500 hand made", "PR-501", "pr5", "pull request 5"])
+def test_other_pr_numbers_are_not_named(focus: str) -> None:
+    assert rounds_without_tree_line(50, [_Round(focus, "just notes")]) == []
+
+
+OLDER = "1" * 40
+
+
+def test_a_round_for_an_older_head_is_explained_when_the_tree_is_given() -> None:
+    older = _Round("PR 50 hand made", f"tree-hash: {OLDER}", "round-old")
+    assert her_confirm_filed_at(older.notes, [_Finding()], TREE) is None
+    said = rounds_without_tree_line(50, [older], TREE)
+    assert len(said) == 1 and "round-old" in said[0] and "different tree" in said[0]
+    assert "has no tree-hash line" not in said[0]
+
+
+def test_a_round_for_this_head_is_not_explained_even_with_the_tree() -> None:
+    mine = _Round("PR 50 hand made", f"tree-hash: {TREE}")
+    assert rounds_without_tree_line(50, [mine], TREE) == []
+
+
+def test_without_the_tree_a_round_with_a_line_is_not_judged() -> None:
+    older = _Round("PR 50 hand made", f"tree-hash: {OLDER}")
+    assert rounds_without_tree_line(50, [older]) == []
 
 
 @pytest.mark.parametrize("name", list(_FORMS))
