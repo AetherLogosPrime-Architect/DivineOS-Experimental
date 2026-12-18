@@ -23,6 +23,22 @@ def _own_slot(tmp_path, monkeypatch):
     monkeypatch.delenv(load.SKIP_ENV_VAR, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _a_machine_of_a_known_size(monkeypatch):
+    """These tests mean a 32 GB machine with 16 cores, wherever they run.
+
+    Aletheia's hold on #922 (2026-12-18): on her box (2 CPUs, 7 GB) four of them failed, because the new fair-share
+    ceiling reads the host's TOTAL memory and the tests left it to the host. Pinned here the way the free
+    memory and core counts already are, so 'go', 'wait' and '-n auto' mean the same thing anywhere. A test that
+    wants a different machine says so itself, as test_waiting_ends_with_a_plain_refusal does."""
+    monkeypatch.setattr(
+        suite_slot.psutil,
+        "virtual_memory",
+        lambda: type("vm", (), {"available": 100 * GB, "total": 32 * GB})(),
+    )
+    monkeypatch.setattr(os, "cpu_count", lambda: 16)
+
+
 @pytest.fixture
 def live_pids():
     """Real running processes, so a claim's owner is alive when the slot checks. Asserted live
