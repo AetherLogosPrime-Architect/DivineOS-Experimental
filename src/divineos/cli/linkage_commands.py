@@ -60,6 +60,59 @@ def register(cli: click.Group) -> None:
             f"grief-shelf rows with no stored vector (nearness not checked at load): "
             f"{state.get('held_unvectored', 0)}"
         )
+        # Rows his shelf kept out of the two lanes that read his whole log and his open list (Dad,
+        # 2026-11-19). A quiet lane must never read as an empty one: if the shelf is not empty and
+        # both numbers are zero, the check is not matching anything.
+        click.echo(
+            f"rows kept out for his shelf: corrections lane "
+            f"{state.get('corrections_skipped_for_shelf', 0)}, worklist lane "
+            f"{state.get('worklist_skipped_for_shelf', 0)}"
+        )
+
+        # How close the closest row LEFT IN came to the nearness bar (2026-12-10: 0.740 against 0.75 on
+        # Aria's store). Each row added to the shelf can pull its neighbours nearer, so the margin is
+        # watched here; "none" means no shelf row had a stored vector to compare against.
+        def _nearest(lane: str) -> str:
+            value = state.get(f"{lane}_nearest_kept_in")
+            return "none" if value is None else f"{value:.3f}"
+
+        click.echo(
+            f"nearest row left in to his shelf, bar "
+            f"{memory_linkage_retriever._SHELF_NEAR_FLOOR:.2f}: corrections {_nearest('corrections')}, "
+            f"worklist {_nearest('worklist')}"
+        )
+        # A lane that loaded nothing because his shelf could not be read is not an empty lane, and shows
+        # "0 kept out" above; this line is what tells the two apart.
+        for lane in ("corrections", "worklist"):
+            if state.get(f"{lane}_shelf_unreadable"):
+                click.echo(
+                    f"LANE SILENT: the {lane} lane loaded nothing because his shelf could not be read"
+                )
+        # The shelf itself, by size and place, and how many of the corrections notebook's rows it keeps off the
+        # printers (walk-910cd69d7b33, Schneier and Pearl). A lane that read an EMPTY twin store would print
+        # "0 kept out" and look careful; 0 where 11 are expected shows here. A failure to read says so.
+        try:
+            from divineos.core import andrew_correction_tracker as tracker
+            from divineos.core.corrections import open_corrections, open_corrections_for_display
+
+            opens = len(open_corrections())
+            shown = len(open_corrections_for_display())
+            click.echo(
+                f"his shelf: {len(tracker.list_held())} held, {len(tracker.list_proposed_holds())} "
+                f"proposed, read from {tracker._db_path()}; notebook rows kept off for it: "
+                f"{opens - shown} of {opens} open"
+            )
+        except Exception as exc:  # noqa: BLE001 - a status line that cannot be read says so, never blank
+            click.echo(f"his shelf could not be read for this line: {type(exc).__name__}")
+        # Rows kept in on their words alone because the meaning check could not run for them (no embedding,
+        # or a shelf row with no stored vector). Said here and in the block I see every prompt.
+        for lane in ("corrections", "worklist"):
+            unchecked = state.get(f"{lane}_meaning_check_could_not_run", 0)
+            if unchecked:
+                click.echo(
+                    f"MEANING CHECK COULD NOT RUN for {unchecked} rows in the {lane} lane "
+                    "(kept in on exact words only)"
+                )
         # The second line's pain signal: nonzero means somebody tried to mark something that reads
         # as loss. Never the words, only the count (walk-5fa33c17ed13).
         click.echo(
