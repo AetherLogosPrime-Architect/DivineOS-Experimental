@@ -793,6 +793,7 @@ src/divineos/
     hold_log.py                A record of each time the room hold and the follow-through hold stopped a reply or let one pass.
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
+    hook_over_limit.py         Runs that went past their own time limit, which "started and never ended" cannot see.
     reach_open_prs.py          Open pull requests as prior art for `reach open`.
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
@@ -869,7 +870,7 @@ bootcamp/                      Training exercises (debugging, analysis)
 setup/                         Hook setup scripts (bash + powershell)
 .claude/hooks/                 Claude Code enforcement hooks (9 hooks)
   load-briefing.sh             Marks briefing as loaded
-  require-goal.sh              PreToolUse gate (briefing + goal enforcement)
+  doorbell-pre-tool-use.sh     PreToolUse doorbell (the goal and briefing gate runs inside it as a router surface)
   resume-session.sh            Shows context on session resume
   session-checkpoint.sh        PostToolUse checkpoint and context monitoring
   run-tests.sh                 Auto-run tests on changes
