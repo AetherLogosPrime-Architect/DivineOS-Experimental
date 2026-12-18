@@ -52,7 +52,13 @@ _WIRED = re.compile(r"^\s*[^#\n]*\bhook_say_nothing_ran\w*\b", re.MULTILINE)
 # auto-cycle-token-trigger refuses on the state of the compaction ritual rather
 # than on anything about the command. It never consumes stdin, and teaching it
 # to would change what a live gate does for the sake of a footer.
-NO_PAYLOAD_TO_DESCRIBE = {"auto-cycle-token-trigger.sh"}
+#
+# letter_bell_rearm_stop.sh runs at Stop and never reads its stdin (a first version
+# did, and the bell never armed). Its exit 2 means a letter arrived or the bell
+# could not be started, and "nothing on this line ran" would be false there. Main
+# cannot register it: the settings entry that runs it names the seat and is per
+# house, so this test cannot classify it by event and it is named here instead.
+NO_PAYLOAD_TO_DESCRIBE = {"auto-cycle-token-trigger.sh", "letter_bell_rearm_stop.sh"}
 
 
 def _refusing_hooks() -> list[Path]:
