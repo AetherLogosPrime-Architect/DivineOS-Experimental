@@ -269,14 +269,21 @@ def test_the_check_itself_cannot_be_dropped_from_session_start_unseen():
 def test_the_wrapper_never_passes_silently_when_it_cannot_find_the_repo(tmp_path):
     """Aether's second read of 768: the one path that exited with nothing on screen was git failing to find a root.
     A verifier that fails silently reads as a clean house, so that path says it is not a clean bill too."""
+    import os
     import subprocess
 
     # The script goes in on stdin: Git's bash cannot open a script by drive-letter path when Python starts it.
     script = (REPO / ".claude" / "hooks" / "session-start-verify-room.sh").read_bytes()
+    # "Not a repository" has to be TRUE wherever pytest's temp folder lives. The house conftest moves it to
+    # <repo>/tmp/pytest/run-<pid>, so a plain cwd=tmp_path sits INSIDE the repo, git finds the root, and the
+    # path under test never runs (Aletheia, 2026-12-18). GIT_DIR at a folder that does not exist makes git
+    # fail to find a repository from any cwd.
+    env = {**os.environ, "GIT_DIR": str(tmp_path / "no-such-git-dir")}
     done = subprocess.run(
         ["bash", "-s"],
         input=script,
-        cwd=str(tmp_path),  # not a git repository
+        cwd=str(tmp_path),
+        env=env,
         capture_output=True,
         timeout=60,
     )
