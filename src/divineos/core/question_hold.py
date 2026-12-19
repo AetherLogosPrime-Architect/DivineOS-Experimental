@@ -32,6 +32,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from divineos.core.atomic_io import atomic_write_text
+
 
 def _home() -> Path:
     # EACH SEAT'S OWN HOME (2026-10-01). This was Path.home()/".divineos" -- one
@@ -109,9 +111,10 @@ def _answered_path() -> Path:
 def _post_answered(question: str, words: str) -> None:
     try:
         BOARD.mkdir(parents=True, exist_ok=True)
-        _answered_path().write_text(
+        atomic_write_text(
+            _answered_path(),
             json.dumps({"question": question, "words": words, "at": time.time()}),
-            encoding="utf-8",
+            per_process=True,
         )
     except OSError:
         pass  # display only -- his answer is already filed in the ask store
@@ -171,7 +174,7 @@ def new_answers() -> list[str]:
         )
     if lines:
         try:
-            ANSWERS_SEEN.write_text(json.dumps(seen), encoding="utf-8")
+            atomic_write_text(ANSWERS_SEEN, json.dumps(seen), per_process=True)
         except OSError:
             pass  # display only
     return lines
