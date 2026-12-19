@@ -47,11 +47,13 @@ def _link_dir(link: Path, target: Path) -> str:
     privilege. Returns which kind it made; raises OSError only when neither can be made, so the linked-folder
     test runs on the machine that has the problem and skips only where it truly cannot be built."""
     try:
+        # link-target-outside-tmp: the only caller passes a folder made under tmp_path, so the link never leaves the sandbox
         link.symlink_to(target, target_is_directory=True)
         return "symlink"
     except OSError:
         if os.name != "nt":
             raise
+    # link-target-outside-tmp: the same tmp_path-made folder as above, joined by mklink where a symlink needs a privilege
     done = subprocess.run(
         ["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True
     )
