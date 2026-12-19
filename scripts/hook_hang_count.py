@@ -133,6 +133,35 @@ def scoped(rows: list[dict], session: str) -> tuple[Counter, Counter, list[str]]
     return unclosed, started, broken
 
 
+def over_limit_section(rows: list[dict], session: str) -> None:
+    """Runs that ended but went past their own entry's time limit.
+
+    "Started and never ended" is blind to a hook the harness cut at its limit and the wrapper still
+    logged late; that is what the notice "a hook didn't answer in time" describes (Aria 2026-11-28:
+    1 unclosed in 12,142 while hundreds ran over 10 s). Each run is joined to its own timeout.
+    """
+    from pathlib import Path
+
+    from divineos.core import hook_over_limit as hol
+
+    settings = Path(__file__).resolve().parents[1] / ".claude" / "settings.json"
+    result = hol.over_limit(rows, session, hol.limits_from_settings(settings))
+    tot_o = sum(result.over.values())
+    tot_f = sum(result.finished.values())
+    rate = (tot_o / tot_f * 100) if tot_f else 0.0
+    print(f"\n  OVER ITS OWN LIMIT: {tot_o} of {tot_f} finished runs  ({rate:.2f}%)")
+    print(f"  {'hook':<40}{'over':>8}{'ran':>8}{'worst s':>9}")
+    print("  " + "-" * 65)
+    for h, n in sorted(result.over.items(), key=lambda kv: -kv[1])[:10]:
+        print(f"  {h[:38]:<40}{n:>8}{result.finished[h]:>8}{result.worst[h]:>9.1f}")
+    if result.no_limit:
+        print(
+            f"  (not judged, no limit on its settings entry: {sum(result.no_limit.values())} runs)"
+        )
+    print("  Limit = the smallest timeout among a hook's registrations; the log does not say which")
+    print("  registration a run came from.")
+
+
 def report(rows: list[dict], session: str) -> None:
     unclosed, started, broken = scoped(rows, session)
     print(f"\n  SESSION  : {session}")
@@ -158,6 +187,7 @@ def report(rows: list[dict], session: str) -> None:
             break
     if not shown:
         print("  (nothing unclosed in this session, excluding broken instruments)")
+    over_limit_section(rows, session)
     if broken:
         print("\n  EXCLUDED as broken instruments (never write an end row):")
         for h in broken:
