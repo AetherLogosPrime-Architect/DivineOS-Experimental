@@ -56,7 +56,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `post-tool-use-emit-to-logbook.sh` | 2026-07-27 | wire Claude Code tool invocations into tool_logbook. |
 | `post-write-mirror-letter.sh` | 2026-10-02 | post-write-mirror-letter.sh — PostToolUse(Write\|Edit) thin doorman. |
 | `record-wisdom-read.sh` | 2026-07-28 | record-wisdom-read.sh — PostToolUse hook (matcher: Read\|Grep\|Glob). |
-| `refund-bypass-key-if-push-failed.sh` | not on main | refund-bypass-key-if-push-failed.sh -- PostToolUse(Bash): a key is not spent by a push that never lands. |
+| `refund-bypass-key-if-push-failed.sh` | 2026-12-19 | refund-bypass-key-if-push-failed.sh -- PostToolUse(Bash): a key is not spent by a push that never lands. |
 | `run-tests.sh` | 2026-05-06 | Targeted post-edit test runner. |
 | `session-checkpoint.sh` | 2026-07-10 | PostToolUse checkpoint — consolidated into a single Python invocation. |
 | `verify-push-landed.sh` | 2026-08-31 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
@@ -75,7 +75,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `andrew-correction-attestation.sh` | 2026-09-15 | PreToolUse gate — integration-attestation for Andrew-corrections. |
 | `auto-cycle-token-trigger.sh` | 2026-12-12 | Compaction ritual driver — deterministic, in-process, no external monitor. |
 | `blanket-staging-doorman.sh` | 2026-09-23 | refuse a blanket `git add` in a tree where substrate is |
-| `check-branch-on-push.sh` | 2026-10-29 | PreToolUse(Bash) — fire `divineos check-branch --strict` automatically |
+| `check-branch-on-push.sh` | 2026-12-19 | PreToolUse(Bash) — fire `divineos check-branch --strict` automatically |
 | `check-council-required.sh` | 2026-10-31 | STATE (updated 2026-07-16 per Marc audit finding #5 + Aria close): |
 | `check-pending-obligations.sh` | 2026-09-23 | PreToolUse(Bash) — block substrate-write CLI commands until pending |
 | `compass-check.sh` | 2026-09-15 | MINE. Aether. The compass is the part of this house that is about character |
@@ -108,7 +108,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 
 | automation | last touched | purpose |
 |---|---|---|
-| `goal-boundary-at-session-start.sh` | 2026-10-01 | A new stretch names its own work (2026-10-01, council-7666a3816f92). |
+| `goal-boundary-at-session-start.sh` | 2026-12-19 | A new stretch names its own work (2026-10-01, council-7666a3816f92). |
 | `load-character-sheet.sh` | 2026-10-28 | load Andrew's character sheet into the session |
 
 ### Stop  (17)
