@@ -13,14 +13,37 @@
 # miss was an inapplicable question. I had compared the two sides carefully and
 # neither of them to the code. An inherited test caught it; my reading did not.
 #
-# So this runs the tests that cover the resolved files, before the merge is
-# committed. It is mechanical on purpose: the conflicted set is already known
-# to the merge, so nothing depends on me remembering which files they were.
+# So this runs the tests that cover what the merge could have changed the
+# meaning of, before the merge is committed. It is mechanical on purpose: the
+# set comes from the merge itself, so nothing depends on me remembering which
+# files mattered.
+#
+# WHAT IT TESTS (changed 2026-12-20; until then it took every path that differed
+# between the two sides, which on a branch a few commits behind was 70 paths and
+# 732 test files for a four-file branch -- about four hours, longer than the
+# harness lets a background commit run, so a stale branch could not be merged at
+# all). The set is now what MY side could have broken or changed:
+#   - every path my side changed since the merge base (a deleted or renamed one
+#     under its OLD name too), which also covers a conflict resolved by taking
+#     the other side whole, because my side changed that path;
+#   - every path whose staged result matches NEITHER parent: a hand resolution,
+#     an auto-merge of both sides, or an edit made inside the merge to a file no
+#     side touched (the old rule never saw that last one);
+#   - every file that imports one of the above, whoever changed the importer,
+#     because a test of main's caller names the caller and not my file.
+# If either side changed shared test setup (a conftest.py, pyproject.toml,
+# pytest.ini, setup.cfg, tox.ini, a requirements file, tests/__init__.py) the
+# scope falls back to the old full one, and says which file did it.
+# What it NO LONGER promises: a test that names only a file main changed, with
+# nothing of mine importing or resolving it, is not run here. Main's own checks
+# and the push's full suite run it.
 #
 # WHAT IT CANNOT DO, said plainly so nobody relaxes on it: a resolved file with
 # no test covering it passes here, and that is reported rather than hidden. The
 # check proves that what IS covered still holds. It does not prove the
-# resolution was right.
+# resolution was right. Matching of tests is lexical: a test that exercises a
+# module without naming it, or a module whose changed file I did not touch but
+# whose behaviour I changed through another, is invisible here.
 #
 # REFUSES ONLY DURING A MERGE. Outside one it exits 0 in silence -- there is no
 # conflicted set to reason about, and a check that fires on every commit would
@@ -37,16 +60,89 @@ if [[ ! -f "$REPO_ROOT/.git/MERGE_HEAD" ]] && [[ ! -f "$(git rev-parse --git-dir
     exit 0
 fi
 
-# The conflicted set, from the merge itself rather than from memory. Files that
-# conflicted are staged by the time a commit is attempted, so the unmerged list
-# is empty here -- the record of WHICH files conflicted lives in the rerere
-# index and in the merge's own output, neither of which is reliable at this
-# point. So the set used is every path the merge touched, which is wider than
-# the conflicted set and wrong in the safe direction.
-mapfile -t CHANGED < <(git diff --name-only HEAD MERGE_HEAD 2>/dev/null)  # fail-soft: the empty result is caught on the very next line and announced as could-not-read rather than as a clean pass, which is the whole point of this check
-if [[ "${#CHANGED[@]}" -eq 0 ]]; then
-    echo "[merge-test] could not read the merge's changed paths -- NOT a clean pass" >&2
+# The scope, from the merge itself rather than from memory. Every git call is
+# checked: a failed call must read as could-not-look, never as an empty set,
+# because an empty set is a clean pass and a broken git would otherwise earn one.
+could_not() {
+    echo "[merge-test] could not read $1 -- NOT a clean pass" >&2
     exit 1
+}
+names() {  # the paths git lists for a diff, one per line; non-zero when git itself failed
+    local out
+    out="$(git diff --name-only --no-renames "$@" 2>/dev/null)" || return 1  # fail-soft: the caller turns a non-zero return into could_not, which exits
+    [[ -n "$out" ]] && printf '%s\n' "$out"
+    return 0
+}
+
+BASE="$(git merge-base HEAD MERGE_HEAD 2>/dev/null)"  # fail-soft: an empty base is caught on the next line and announced as could-not-read
+[[ -n "$BASE" ]] || could_not "the merge base"
+MINE_RAW="$(names "$BASE" HEAD)" || could_not "the paths my side changed"
+THEIRS_RAW="$(names "$BASE" MERGE_HEAD)" || could_not "the paths the other side changed"
+STAGED_VS_OURS="$(names --cached HEAD)" || could_not "the staged merge against my side"
+STAGED_VS_THEIRS="$(names --cached MERGE_HEAD)" || could_not "the staged merge against the other side"
+OLD_RAW="$(names HEAD MERGE_HEAD)" || could_not "the paths that differ between the sides"
+BOTH_RAW="$(comm -12 <(printf '%s\n' "$STAGED_VS_OURS" | sort -u) <(printf '%s\n' "$STAGED_VS_THEIRS" | sort -u))"
+
+# Shared test setup changes the meaning of every test and no test names it, so
+# when either side touched one the narrowing does not apply.
+WIDE_FILE=""
+while IFS= read -r wide_path; do
+    [[ -z "$wide_path" ]] && continue
+    case "$(basename "$wide_path")" in
+        conftest.py|pytest.ini|setup.cfg|tox.ini|pyproject.toml|requirements*.txt) WIDE_FILE="$wide_path"; break ;;
+    esac
+    [[ "$wide_path" == "tests/__init__.py" ]] && { WIDE_FILE="$wide_path"; break; }
+done < <(printf '%s\n%s\n' "$MINE_RAW" "$THEIRS_RAW")
+
+declare -A SET=()
+add_paths() {
+    local p
+    while IFS= read -r p; do
+        [[ -n "$p" ]] && SET["$p"]=1
+    done
+}
+add_paths < <(printf '%s\n' "$MINE_RAW")
+add_paths < <(printf '%s\n' "$BOTH_RAW")
+N_MINE="$(printf '%s\n' "$MINE_RAW" | grep -c .)"  # fail-soft: grep -c prints 0 for nothing and exits non-zero, which is a real zero here, not a failure
+N_BOTH="$(printf '%s\n' "$BOTH_RAW" | grep -c .)"  # fail-soft: same, a real zero
+N_OLD="$(printf '%s\n' "$OLD_RAW" | grep -c .)"  # fail-soft: same, a real zero
+if [[ -n "$WIDE_FILE" ]]; then
+    add_paths < <(printf '%s\n' "$OLD_RAW")
+fi
+
+# Files that import one of those modules, whoever changed them. A test of the
+# other side's caller names the caller and not my file, so it would be invisible
+# without this. A deleted or renamed module is searched under its old name, so a
+# caller added by the other side that still imports it is found and its test runs.
+declare -A IMPORTERS=()
+for path in "${!SET[@]}"; do
+    case "$path" in
+        tests/*|*.sh) continue ;;
+        *.py) ;;
+        *) continue ;;
+    esac
+    stem="$(basename "$path" .py)"
+    [[ "$stem" =~ ^[A-Za-z0-9_]+$ ]] || continue
+    [[ "$stem" == "__init__" || "$stem" == "__main__" ]] && continue
+    while IFS= read -r hit; do
+        [[ -n "$hit" && -z "${SET[$hit]:-}" ]] && IMPORTERS["$hit"]=1
+    done < <(git grep -l -E "^[[:space:]]*(from|import)[[:space:]]+[A-Za-z0-9_.]*\b${stem}\b" -- '*.py' ':!tests/_archive' 2>/dev/null)  # fail-soft: git grep exits non-zero simply by matching nothing, which is the ordinary case for most modules
+done
+for hit in "${!IMPORTERS[@]}"; do
+    SET["$hit"]=1
+done
+
+if [[ -n "$WIDE_FILE" ]]; then
+    echo "[merge-test] scope: WIDENED to every path the merge touched ($N_OLD) because $WIDE_FILE changed; shared test setup can change every test" >&2
+else
+    echo "[merge-test] scope: my side changed $N_MINE path(s), $N_BOTH differ from both parents, ${#IMPORTERS[@]} import one of those; widened: no (the old rule would have taken $N_OLD path(s))" >&2
+fi
+
+CHANGED=("${!SET[@]}")
+if [[ "${#CHANGED[@]}" -eq 0 ]]; then
+    echo "[merge-test] nothing to test: my side changed no path and nothing in the merge differs from both parents." >&2
+    echo "[merge-test] That is a found-nothing answer from a merge I could read, not a could-not-look." >&2
+    exit 0
 fi
 
 # Map each changed source path to test files that name it. Lexical, and that is
@@ -65,6 +161,7 @@ for path in "${CHANGED[@]}"; do
     [[ -z "$base" ]] && continue
     while IFS= read -r hit; do
         [[ "$hit" == */tests/_archive/* ]] && continue
+        hit="${hit#"$REPO_ROOT"/}"  # one spelling per file, so a test reached by its own path and by name is counted once
         [[ -n "$hit" ]] && TESTS["$hit"]=1
     done < <(grep -rl --include='test_*.py' -F "$base" "$REPO_ROOT/tests" 2>/dev/null)  # fail-soft: this search exits non-zero simply by matching nothing, which is the ordinary case for most changed paths and is not an error worth printing
 done

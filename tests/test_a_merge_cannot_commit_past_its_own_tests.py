@@ -221,3 +221,194 @@ def test_no_covering_test_is_reported_as_absence_not_as_a_pass(tmp_path: Path):
     assert "NOT a pass" in result.stderr, (
         "the guard went quiet on an uncovered merge, which reads as approval"
     )
+
+
+# --- 2026-12-20: the scope is what MY side could have changed the meaning of, not everything main did.
+# Tonight a catch-up merge of main into a four-file branch picked 732 test files (about four hours, longer than
+# the harness lets a background commit run), so a stale branch could not be merged at all. These cases run real
+# repositories on both sides of the change: the narrowing must be proved harmless where it matters and proved
+# to drop the unrelated work, and each of Aether's four holes is a case of its own.
+
+_A_TEST_THAT_NAMES_ONLY_MAINS_FILE = (
+    "from other import X\n\n\ndef test_x():\n"
+    "    assert False, 'a failing test that names only a file main changed'\n"
+)
+
+
+def _write(repo: Path, rel: str, text: str) -> None:
+    target = repo / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+
+
+def _two_sided(tmp_path: Path, base: dict, mine: dict, theirs: dict, deleted_by_me=()) -> Path:
+    """A real repo: `base` on main; branch `work` (HEAD, my side) gets `mine`; main gets `theirs`; then main is
+    merged into work with --no-commit, so the guard sees a live, clean merge whose HEAD is my side."""
+    repo = _repo(tmp_path)
+    for rel, text in base.items():
+        _write(repo, rel, text)
+    _commit(repo, "base")
+    _git("checkout", "-b", "work", cwd=repo)
+    for rel in deleted_by_me:
+        (repo / rel).unlink()
+    for rel, text in mine.items():
+        _write(repo, rel, text)
+    _commit(repo, "mine")
+    _git("checkout", "main", cwd=repo)
+    for rel, text in theirs.items():
+        _write(repo, rel, text)
+    _commit(repo, "theirs")
+    _git("checkout", "work", cwd=repo)
+    merge = _git("merge", "--no-commit", "--no-ff", "main", cwd=repo)
+    assert merge.returncode == 0, "expected a clean merge: " + merge.stdout + merge.stderr
+    assert (repo / ".git" / "MERGE_HEAD").exists(), "no live merge to check"
+    return repo
+
+
+_MINE_MOD = {
+    "mine_mod.py": "V = 1\n",
+    "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 1\n",
+}
+_MAINS_ONLY = {
+    "other.py": "X = 1\n",
+    "tests/test_other_only.py": _A_TEST_THAT_NAMES_ONLY_MAINS_FILE,
+}
+
+
+def test_a_catch_up_does_not_run_tests_that_name_only_files_main_changed(tmp_path: Path):
+    """The point of the change. Main changed other.py; my side changed only mine_mod.py. The test that names
+    only other.py fails, and the old rule ran it and refused a merge that had nothing to do with it."""
+    repo = _two_sided(
+        tmp_path,
+        base={**_MINE_MOD, **_MAINS_ONLY},
+        mine={
+            "mine_mod.py": "V = 2\n",
+            "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+        },
+        theirs={"other.py": "X = 2\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "test_other_only" not in result.stdout + result.stderr
+    assert "widened: no" in result.stderr, result.stderr
+    assert "running 1 test file" in result.stderr, result.stderr
+
+
+def test_the_control_my_own_broken_change_is_still_refused_beside_the_dropped_ones(tmp_path: Path):
+    """Without this the case above only proves the guard can go quiet. Same layout, but my change breaks my own
+    test: it must still be refused, and the unrelated failing test must still not be the reason."""
+    repo = _two_sided(
+        tmp_path,
+        base={**_MINE_MOD, **_MAINS_ONLY},
+        mine={"mine_mod.py": "V = 2\n"},  # the test still expects 1
+        theirs={"other.py": "X = 2\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+    assert "test_other_only" not in result.stdout + result.stderr
+
+
+def test_a_hand_edit_inside_the_merge_to_a_file_neither_side_touched_is_tested(tmp_path: Path):
+    """The old rule compared the two commits, so an edit made while resolving, to a file neither side had
+    changed, was invisible to it. The staged result differs from BOTH parents there."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            **_MINE_MOD,
+            "other.py": "X = 1\n",
+            "tests/test_other.py": "from other import X\n\n\ndef test_x():\n    assert X == 1\n",
+        },
+        mine={
+            "mine_mod.py": "V = 2\n",
+            "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+        },
+        theirs={"third.py": "Y = 1\n"},
+    )
+    _write(repo, "other.py", "X = 5\n")
+    _git("add", "other.py", cwd=repo)
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+
+
+def test_a_caller_main_changed_is_tested_when_i_changed_what_it_calls(tmp_path: Path):
+    """Aether's first hole. Main changed user.py (a caller of lib.py); I changed lib.py. The only test names
+    user.py, never lib.py. Without the importer step it is invisible and the break shows up fifteen minutes
+    later in the push gate, which is the treadmill again."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "lib.py": "def f():\n    return 1\n",
+            "user.py": "from lib import f\n\n\ndef g():\n    return f()\n",
+            "tests/test_user.py": "from user import g\n\n\ndef test_g():\n    assert g() == 1\n",
+        },
+        mine={"lib.py": "def f():\n    return 2\n"},
+        theirs={
+            "user.py": "from lib import f\n\n\ndef g():\n    # main touched this file\n    return f()\n"
+        },
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+    assert "import one of those" in result.stderr
+
+
+def test_a_module_i_deleted_that_main_now_imports_is_caught(tmp_path: Path):
+    """Aether's second hole. I deleted gone.py; main added newuser.py importing it, with a passing test on
+    main. Neither a path I changed nor a path that differs from both parents has a test naming it; only the
+    old name, searched for importers, finds the break where it is."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "gone.py": "def helper():\n    return 1\n",
+            "keep.py": "K = 1\n",
+            "tests/test_keep.py": "from keep import K\n\n\ndef test_k():\n    assert K == 1\n",
+        },
+        mine={},
+        theirs={
+            "newuser.py": "from gone import helper\n\n\ndef run():\n    return helper()\n",
+            "tests/test_newuser.py": "from newuser import run\n\n\ndef test_run():\n    assert run() == 1\n",
+        },
+        deleted_by_me=("gone.py",),
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+
+
+def test_a_changed_shared_test_setup_file_widens_the_scope_and_says_which(tmp_path: Path):
+    """Aether's third hole. Main changed pyproject.toml, which changes the meaning of every test and which no
+    test names. The scope falls back to everything the merge touched, so the failing test that names only
+    other.py runs again, and the message names the file that forced it."""
+    repo = _two_sided(
+        tmp_path,
+        base={**_MINE_MOD, **_MAINS_ONLY, "pyproject.toml": "[tool.x]\nv = 1\n"},
+        mine={
+            "mine_mod.py": "V = 2\n",
+            "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+        },
+        theirs={"other.py": "X = 2\n", "pyproject.toml": "[tool.x]\nv = 2\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "WIDENED" in result.stderr and "pyproject.toml" in result.stderr, result.stderr
+
+
+def test_a_conflict_resolved_by_taking_the_other_side_whole_is_still_tested(tmp_path: Path):
+    """The cheapest bad path past the narrowing: take main's version of a conflicted file wholesale, which
+    drops my side's work. The result then equals one parent, so it is not 'different from both'; the term for
+    paths my side changed is what keeps it in the set."""
+    repo = _repo(tmp_path)
+    _conflicting_merge(repo)
+    _resolve(repo, "2")  # the side that was merged in, wholesale; the test expects 1
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
