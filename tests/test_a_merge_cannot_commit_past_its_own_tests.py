@@ -388,17 +388,51 @@ def test_a_changed_shared_test_setup_file_widens_the_scope_and_says_which(tmp_pa
     other.py runs again, and the message names the file that forced it."""
     repo = _two_sided(
         tmp_path,
-        base={**_MINE_MOD, **_MAINS_ONLY, "pyproject.toml": "[tool.x]\nv = 1\n"},
+        base={
+            **_MINE_MOD,
+            **_MAINS_ONLY,
+            "pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-q"\n',
+        },
         mine={
             "mine_mod.py": "V = 2\n",
             "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
         },
-        theirs={"other.py": "X = 2\n", "pyproject.toml": "[tool.x]\nv = 2\n"},
+        theirs={
+            "other.py": "X = 2\n",
+            "pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-x"\n',
+        },
     )
 
     result = _run_guard(repo)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "WIDENED" in result.stderr and "pyproject.toml" in result.stderr, result.stderr
+
+
+def test_a_version_bump_in_pyproject_does_not_widen_the_scope(tmp_path: Path):
+    """Aether's read of the guard (2026-12-20): pyproject.toml is the likeliest file to have changed on a branch a
+    month behind, and a version or dependency line changes no test, so widening on it would send the stale
+    branches this check was narrowed for straight back to the old scope. Only the pytest tables widen it."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            **_MINE_MOD,
+            **_MAINS_ONLY,
+            "pyproject.toml": '[project]\nversion = "1.0.0"\n\n[tool.pytest.ini_options]\naddopts = "-q"\n',
+        },
+        mine={
+            "mine_mod.py": "V = 2\n",
+            "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+        },
+        theirs={
+            "other.py": "X = 2\n",
+            "pyproject.toml": '[project]\nversion = "1.0.1"\n\n[tool.pytest.ini_options]\naddopts = "-q"\n',
+        },
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "widened: no" in result.stderr, result.stderr
+    assert "test_other_only" not in result.stdout + result.stderr
 
 
 def test_a_conflict_resolved_by_taking_the_other_side_whole_is_still_tested(tmp_path: Path):

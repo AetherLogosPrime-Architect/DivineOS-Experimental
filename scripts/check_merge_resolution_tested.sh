@@ -31,9 +31,12 @@
 #     side touched (the old rule never saw that last one);
 #   - every file that imports one of the above, whoever changed the importer,
 #     because a test of main's caller names the caller and not my file.
-# If either side changed shared test setup (a conftest.py, pyproject.toml,
-# pytest.ini, setup.cfg, tox.ini, a requirements file, tests/__init__.py) the
-# scope falls back to the old full one, and says which file did it.
+# If either side changed shared test setup (a conftest.py, the pytest tables of
+# pyproject.toml, pytest.ini, setup.cfg, tox.ini, a requirements file,
+# tests/__init__.py) the scope falls back to the old full one, and says which
+# file did it. A pyproject.toml change that is only a version or a dependency
+# line does not widen it: that is the likeliest change on a stale branch, and
+# widening on it would defeat the narrowing for exactly those branches.
 # What it NO LONGER promises: a test that names only a file main changed, with
 # nothing of mine importing or resolving it, is not run here. Main's own checks
 # and the push's full suite run it.
@@ -42,8 +45,17 @@
 # no test covering it passes here, and that is reported rather than hidden. The
 # check proves that what IS covered still holds. It does not prove the
 # resolution was right. Matching of tests is lexical: a test that exercises a
-# module without naming it, or a module whose changed file I did not touch but
-# whose behaviour I changed through another, is invisible here.
+# module without naming it, a hook or script that runs a Python file by its
+# path instead of importing it (the importer search only reads import lines),
+# or a module whose changed file I did not touch but whose behaviour I changed
+# through another, is invisible here.
+#
+# A CHICKEN AND EGG, said here because it will recur: the commit hook runs the
+# copy of this script that lives in the tree being committed. A stale branch's
+# own merge is therefore judged by the OLD script until this one reaches that
+# branch, so until it is on main a branch that is far behind still cannot finish
+# its catch-up merge. The fix is to land this file first, never to copy it into
+# an unrelated pull request.
 #
 # REFUSES ONLY DURING A MERGE. Outside one it exits 0 in silence -- there is no
 # conflicted set to reason about, and a check that fires on every commit would
@@ -86,13 +98,28 @@ BOTH_RAW="$(comm -12 <(printf '%s\n' "$STAGED_VS_OURS" | sort -u) <(printf '%s\n
 # Shared test setup changes the meaning of every test and no test names it, so
 # when either side touched one the narrowing does not apply.
 WIDE_FILE=""
+PYPROJECT_CHANGED=0
 while IFS= read -r wide_path; do
     [[ -z "$wide_path" ]] && continue
     case "$(basename "$wide_path")" in
-        conftest.py|pytest.ini|setup.cfg|tox.ini|pyproject.toml|requirements*.txt) WIDE_FILE="$wide_path"; break ;;
+        conftest.py|pytest.ini|setup.cfg|tox.ini|requirements*.txt) WIDE_FILE="$wide_path"; break ;;
+        pyproject.toml) PYPROJECT_CHANGED=1 ;;
     esac
     [[ "$wide_path" == "tests/__init__.py" ]] && { WIDE_FILE="$wide_path"; break; }
 done < <(printf '%s\n%s\n' "$MINE_RAW" "$THEIRS_RAW")
+
+# pyproject.toml is the file most likely to have changed on a branch a month behind (a version bump, a
+# dependency line), and widening on any of that would send exactly the stale branches this check was
+# narrowed for back to the full scope. Only the pytest tables change what a test means, so only those widen it.
+pytest_tables() {  # the pytest tables of pyproject.toml at one revision; a revision without the file has none
+    git show "$1:pyproject.toml" 2>/dev/null | awk '/^\[/{p = ($0 ~ /^\[tool\.pytest/)} p'  # fail-soft: no file means no tables, a real empty answer, and a difference from a side that has them still widens
+}
+if [[ -z "$WIDE_FILE" && "$PYPROJECT_CHANGED" -eq 1 ]]; then
+    base_tables="$(pytest_tables "$BASE")"
+    if [[ "$base_tables" != "$(pytest_tables HEAD)" || "$base_tables" != "$(pytest_tables MERGE_HEAD)" ]]; then
+        WIDE_FILE="pyproject.toml (the pytest settings in it)"
+    fi
+fi
 
 declare -A SET=()
 add_paths() {
