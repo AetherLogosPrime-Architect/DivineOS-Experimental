@@ -21,7 +21,7 @@ def _his(text):
     return {"type": "user", "message": {"role": "user", "content": text}}
 
 
-def _run(tid, command, name="PowerShell"):
+def _shell_call(tid, command, name="PowerShell"):
     return {
         "type": "assistant",
         "message": {
@@ -54,24 +54,24 @@ def _stumbles(records):
 
 def test_red_then_green_on_the_same_file_is_not_a_stumble():
     records = [
-        _run("a", "python -m pytest tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest tests/test_x.py -q"),
         _result("a", RED, True),
-        _run("b", "python -m pytest tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest tests/test_x.py -q"),
         _result("b", GREEN, False),
     ]
     assert _stumbles(records) == []
 
 
 def test_red_and_never_green_is_still_a_stumble():
-    records = [_run("a", "python -m pytest tests/test_x.py -q"), _result("a", RED, True)]
+    records = [_shell_call("a", "python -m pytest tests/test_x.py -q"), _result("a", RED, True)]
     assert len(_stumbles(records)) == 1
 
 
 def test_a_green_run_of_a_different_file_does_not_excuse_it():
     records = [
-        _run("a", "python -m pytest tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest tests/test_x.py -q"),
         _result("a", RED, True),
-        _run("b", "python -m pytest tests/test_other.py -q"),
+        _shell_call("b", "python -m pytest tests/test_other.py -q"),
         _result("b", GREEN, False),
     ]
     assert len(_stumbles(records)) == 1
@@ -87,9 +87,9 @@ def test_a_green_run_that_picked_out_one_test_does_not_excuse_the_whole_file():
         "python -m pytest tests/test_x.py --deselect tests/test_x.py::test_a -q",
     ):
         records = [
-            _run("a", "python -m pytest tests/test_x.py -q"),
+            _shell_call("a", "python -m pytest tests/test_x.py -q"),
             _result("a", RED, True),
-            _run("b", narrowed),
+            _shell_call("b", narrowed),
             _result("b", GREEN, False),
         ]
         assert len(_stumbles(records)) == 1, narrowed
@@ -99,9 +99,9 @@ def test_a_green_run_in_another_checkout_does_not_excuse_a_red_one_in_this_one()
     """The same file name in a different folder is a different file: a red run in one work copy was being
     cleared by a green run of the same-named test in another."""
     records = [
-        _run("a", "python -m pytest C:/w-one/tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest C:/w-one/tests/test_x.py -q"),
         _result("a", RED, True),
-        _run("b", "python -m pytest C:/w-two/tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest C:/w-two/tests/test_x.py -q"),
         _result("b", GREEN, False),
     ]
     assert len(_stumbles(records)) == 1
@@ -109,9 +109,9 @@ def test_a_green_run_in_another_checkout_does_not_excuse_a_red_one_in_this_one()
 
 def test_a_green_run_before_the_red_one_does_not_excuse_it():
     records = [
-        _run("a", "python -m pytest tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest tests/test_x.py -q"),
         _result("a", GREEN, False),
-        _run("b", "python -m pytest tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest tests/test_x.py -q"),
         _result("b", RED, True),
     ]
     assert len(_stumbles(records)) == 1
@@ -119,25 +119,25 @@ def test_a_green_run_before_the_red_one_does_not_excuse_it():
 
 def test_a_failing_command_that_names_no_test_file_is_counted():
     records = [
-        _run("a", "python -m pytest -q"),
+        _shell_call("a", "python -m pytest -q"),
         _result("a", RED, True),
-        _run("b", "python -m pytest tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest tests/test_x.py -q"),
         _result("b", GREEN, False),
     ]
     assert len(_stumbles(records)) == 1
 
 
 def test_a_multi_file_red_is_excused_only_when_every_named_file_has_a_later_pass():
-    both_red = _run("a", "python -m pytest tests/test_x.py tests/test_y.py -q")
+    both_red = _shell_call("a", "python -m pytest tests/test_x.py tests/test_y.py -q")
     only_one_fixed = [
         both_red,
         _result("a", RED, True),
-        _run("b", "python -m pytest tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest tests/test_x.py -q"),
         _result("b", GREEN, False),
     ]
     assert len(_stumbles(only_one_fixed)) == 1
     both_fixed = only_one_fixed + [
-        _run("c", "python -m pytest tests/test_y.py -q"),
+        _shell_call("c", "python -m pytest tests/test_y.py -q"),
         _result("c", GREEN, False),
     ]
     assert _stumbles(both_fixed) == []
@@ -145,9 +145,9 @@ def test_a_multi_file_red_is_excused_only_when_every_named_file_has_a_later_pass
 
 def test_a_non_test_failure_is_never_excused_by_a_later_pass():
     records = [
-        _run("a", "git push origin main"),
+        _shell_call("a", "git push origin main"),
         _result("a", "Exit code 1\nrejected", True),
-        _run("b", "python -m pytest tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest tests/test_x.py -q"),
         _result("b", GREEN, False),
     ]
     assert len(_stumbles(records)) == 1
@@ -172,9 +172,9 @@ def test_records_with_no_ids_still_count_as_before():
 
 def _red_then(command, later_text, later_error=False):
     return [
-        _run("a", "python -m pytest tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest tests/test_x.py -q"),
         _result("a", RED, True),
-        _run("b", command),
+        _shell_call("b", command),
         _result("b", later_text, later_error),
     ]
 
@@ -217,9 +217,9 @@ def test_a_later_run_that_printed_a_pass_next_to_a_failure_does_not_excuse_a_red
 def test_a_coverage_or_colour_flag_is_not_a_narrowing_flag(flags):
     """Aether's re-read: `--co[\\w-]*` matched `--cov` and `--color`; a whole-file run with them is still whole-file."""
     records = [
-        _run("a", "python -m pytest tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest tests/test_x.py -q"),
         _result("a", RED, True),
-        _run("b", f"python -m pytest tests/test_x.py {flags} -q"),
+        _shell_call("b", f"python -m pytest tests/test_x.py {flags} -q"),
         _result("b", GREEN, False),
     ]
     assert _stumbles(records) == []
@@ -266,9 +266,9 @@ def test_the_excusal_is_not_silent_even_when_nothing_else_stumbled():
 
 def test_the_excusal_is_not_silent():
     records = [
-        _run("a", "python -m pytest tests/test_x.py -q"),
+        _shell_call("a", "python -m pytest tests/test_x.py -q"),
         _result("a", RED, True),
-        _run("b", "python -m pytest tests/test_x.py -q"),
+        _shell_call("b", "python -m pytest tests/test_x.py -q"),
         _result("b", GREEN, False),
     ]
     assert room.excused_test_runs([_his("go ahead")] + records) == 1
