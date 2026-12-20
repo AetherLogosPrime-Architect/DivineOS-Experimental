@@ -16,8 +16,9 @@ Output: a JSON decision on stdout, empty stdout = allow, always exit 0 (Claude C
 decision in the JSON, not the exit code). Machinery that fails open does so on purpose and says so
 (see _record_gate_failure).
 
-The older history behind these notes is archived at
-docs/archives/code_notes/pre_tool_use_gate_notes_2026-11-06.md.
+The older history behind these notes is in this file as it stood at commit bb4f56aa1 (on GitHub), and in full
+in docs/archives/code_notes/pre_tool_use_gate_notes_2026-11-06.md, which for now lives only on the live branch
+and is not yet on main.
 """
 
 from __future__ import annotations
@@ -395,10 +396,11 @@ _CD_PREFIX_RE = re.compile(r"^\s*cd\s+(?:[\"'][^\"'$`]+[\"']|[^\s;&|`$]+)\s*&&\s
 
 # Safe output-filter tails: a bypass command may end in any number of ` | <filter> [args]` segments,
 # each filter on _SAFE_OUTPUT_FILTERS, plus an optional ` 2>&1`, so `divineos ask "topic" | head
-# -20` still bypasses (blocking it made the gate refuse its own documented remedy). Args may not
-# contain shell metacharacters (;, &&, backtick, $(, >, <), so awk or sed on the list cannot smuggle
-# a payload. The list is closed; out of scope: `| tee` (writes), `| xargs CMD`, `| bash`, `| sh`, `|
-# python`.
+# -20` still bypasses (blocking it made the gate refuse its own documented remedy). Args containing
+# shell metacharacters (;, &&, backtick, $(, >, <) are refused. That does NOT make every filter safe:
+# an awk program that calls system(), sed's `e` command and `sort -o FILE` are not caught by that check
+# (a known old hole, same on main before this change, to be fixed in its own request). The list is
+# closed; out of scope: `| tee` (writes), `| xargs CMD`, `| bash`, `| sh`, `| python`.
 _SAFE_OUTPUT_FILTERS = frozenset(
     {"head", "tail", "grep", "less", "more", "cat", "wc", "sort", "uniq", "awk", "sed"}
 )
