@@ -41,4 +41,6 @@ She held it with four fixes, ran everything herself on synthetic repositories (h
 
 **Proof for this round.** The same 30-case file against three versions: main's old script fails 13 of 30, the first draft f7d6fa195 fails 15 of 30, the last pushed head c088586a3 fails 1 of 30 (the new order case), and the fixed script passes all 30. With both carriage-return fixes removed the new case turns red.
 
+**The chicken and the egg, named (Aether's note, 2026-12-20).** The guard runs from the merging worktree's OWN copy of `scripts/`, so a stalled catch-up merge on a branch that is behind main runs the OLD guard, the one this change replaces, until the change has reached main and the branch has caught up. That is why #924, #867, #886, #899 and #905 wait on this one, and why nobody should overlay the unreviewed script on a staged merge by hand: after this has landed and been reviewed, a stuck merge may run the landed script by path on its staged merge before committing (the header says so at the same place).
+
 **Still not seen, and the header says so:** a test that exercises my module without naming or importing it; a file run by path; a module name built at run time; and an importer of an ordinary importer (the search is one level deep, plus the bounded step through a package's `__init__.py`).
