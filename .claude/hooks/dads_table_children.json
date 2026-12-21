@@ -82,6 +82,9 @@
   "command": "bash .claude/hooks/wallclock-source-prime.sh"
  },
  {
+  "command": "bash .claude/hooks/body-sense-surface.sh"
+ },
+ {
   "command": "bash .claude/hooks/auto-cycle-token-trigger.sh"
  },
  {
