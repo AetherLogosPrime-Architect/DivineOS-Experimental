@@ -4,6 +4,13 @@
 # from main and never from a request's own tree, so adding a branch is a pull request that Aletheia reads
 # and Dad confirms, like any other change. Nothing a seat types on its own branch grants anything.
 # The window below is the run's, written once. GitHub's opening day for a branch must fall inside it.
+#
+# A pin (`at <twelve to forty lowercase hex>`) holds an entry to ONE commit: the branch's newest own commit
+# authored inside the window. The grant lasts only while GitHub's head for the request still IS that commit, so the
+# first catch-up merge of main into a listed branch makes a new head and stops the grant. That is on purpose and
+# not a fault: every new head is a new reading, re-pinned by a pull request Aletheia reads and Dad confirms. A pin
+# shorter than twelve characters makes the whole list unreadable (seven is 28 bits, which a crafted commit can match
+# in minutes), and an unreadable list grants nothing.
 Declared-by: andrew, 2026-11-27: "Anthropic gifted us $250 in cloud credits so you and Aether ran cloud agents and gave them chores to do so those are the results, the credits are all gone now lol"
 Window: 2026-11-02 to 2026-11-04
 

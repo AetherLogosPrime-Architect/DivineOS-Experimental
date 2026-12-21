@@ -404,14 +404,17 @@ class CloudRunList:
     pins: dict[str, str] = field(default_factory=dict)
 
 
-_CLOUD_ENTRY = re.compile(r"^(?P<name>\S+)(?:\s+at\s+(?P<pin>[0-9a-f]{7,40}))?$")
+# A pin is at least twelve characters (Aletheia's hold on #893, 2026-12-20): seven is 28 bits, and a commit crafted to
+# begin with the pinned seven is minutes of hashing on one machine, so anyone who could push to a listed branch's name
+# could make its head "equal" the pin. Twelve is 48 bits. A shorter pin is not a pin, and the whole list is unreadable.
+_CLOUD_ENTRY = re.compile(r"^(?P<name>\S+)(?:\s+at\s+(?P<pin>[0-9a-f]{12,40}))?$")
 
 
 def parse_cloud_run_list(text: str, read_at: str) -> CloudRunList | None:
     """The list, or None when it has no good header. A list that cannot be read is never an empty
     grant: None reads as cannot-check, an empty list would read as nothing granted and hide an outage.
 
-    An entry is a branch name, then `at <sha>` (seven to forty lowercase hex) for the commit the branch had
+    An entry is a branch name, then `at <sha>` (twelve to forty lowercase hex) for the commit the branch had
     when the window ended. A name with no pin is listed and grants nothing; a pin that is not a sha makes the
     whole list unreadable, since a typo that quietly drops the pin would quietly widen the grant."""
     declared = window = None

@@ -33,7 +33,9 @@ _HEADER = f"""Declared-by: andrew, 2026-11-27: "{_QUOTE}"
 Window: 2026-11-02 to 2026-11-04
 
 """
-_LIST = _HEADER + f"claude/listed-one at {_PIN_ONE}\nclaude/listed-two at {_PIN_TWO}\nclaude/unpinned\n"
+_LIST = (
+    _HEADER + f"claude/listed-one at {_PIN_ONE}\nclaude/listed-two at {_PIN_TWO}\nclaude/unpinned\n"
+)
 _MAIN = "2b294e4fc25ef4636fe6bfe83ae9a7fff7fcdda6"
 _HEAD_AT_PIN = _PIN_ONE + "7890123456789012345678"[: 40 - len(_PIN_ONE)]
 _HEAD_MOVED = "ffff0000ffff0000ffff0000ffff0000ffff0000"
@@ -52,14 +54,30 @@ def test_an_entry_reads_as_a_name_and_the_commit_it_is_pinned_to():
     assert "claude/unpinned" not in listing.pins
 
 
-@pytest.mark.parametrize("pin", ["abc12", "zzzzzzzz", "a1b2c3d4e5f6a", "A1B2C3D4E5F6" + "0" * 29])
-def test_a_pin_that_is_not_seven_to_forty_lowercase_hex_is_not_a_list(pin: str):
-    """Too short to name one commit, not hex, or longer than a full sha: the whole list is refused."""
+@pytest.mark.parametrize(
+    "pin",
+    [
+        "abc12",  # five
+        "a1b2c3d",  # seven: 28 bits, a commit crafted to begin with it takes minutes of hashing (Aletheia, #893)
+        "a1b2c3d4e5f",  # eleven: still under the floor
+        "zzzzzzzzzzzz",  # twelve characters, not hex
+        "A1B2C3D4E5F6" + "0" * 29,  # forty-one, and upper case
+    ],
+)
+def test_a_pin_that_is_not_twelve_to_forty_lowercase_hex_is_not_a_list(pin: str):
+    """Too short to name one commit safely, not hex, or longer than a full sha: the whole list is refused."""
     text = _HEADER + f"claude/listed-one at {pin}\n"
-    if len(pin) == 13:  # thirteen lowercase hex is a legal length; it is the control for the others
-        assert parse_cloud_run_list(text, _MAIN) is not None
-    else:
-        assert parse_cloud_run_list(text, _MAIN) is None
+    assert parse_cloud_run_list(text, _MAIN) is None
+
+
+@pytest.mark.parametrize(
+    "pin", ["a1b2c3d4e5f6", "a1b2c3d4e5f6a", "0123456789abcdef0123456789abcdef01234567"]
+)
+def test_the_controls_twelve_thirteen_and_forty_lowercase_hex_are_a_list(pin: str):
+    """The same line with a legal length reads, so the refusals above are about the length and not the header."""
+    text = _HEADER + f"claude/listed-one at {pin}\n"
+    parsed = parse_cloud_run_list(text, _MAIN)
+    assert parsed is not None and parsed.pins == {"claude/listed-one": pin}
 
 
 def test_the_twin_a_head_that_is_the_pinned_commit_is_granted_with_the_pin_in_its_basis():
@@ -99,7 +117,9 @@ def test_the_pin_is_checked_through_the_owner_and_the_author_too(tmp_path: Path)
     (owners / "claude__listed-one.txt").write_text("Owner: cloud\n", encoding="utf-8")
     moved = declared_owner("claude/listed-one", owners, "2026-11-03", _listing(), _HEAD_MOVED)
     assert moved[0] == "cannot-read" and "moved" in moved[1]
-    assert author_of(None, "claude/listed-one", owners, "2026-11-03", _listing(), _HEAD_MOVED) is None
+    assert (
+        author_of(None, "claude/listed-one", owners, "2026-11-03", _listing(), _HEAD_MOVED) is None
+    )
     held = declared_owner("claude/listed-one", owners, "2026-11-03", _listing(), _HEAD_AT_PIN)
     assert held == ("declared", "cloud")
     assert (
