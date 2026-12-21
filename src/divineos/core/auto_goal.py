@@ -157,6 +157,27 @@ def derive_goal_text(prompt: str, max_chars: int = 120) -> str:
     return trimmed.rstrip() + "..."
 
 
+_BANNER_OPEN = "[SYSTEM NOTIFICATION"
+
+
+def _his_part(prompt: str, strip_envelopes) -> str:
+    """The words to file as his goal, once the message is known to hold something of his.
+
+    The machine's text is cut away only where it can be told from his: a notice that OPENS the message is
+    stripped, and the bracketed banner is cut off where it follows his words. A tag written inside his own
+    sentence (`Fix the way a <system-reminder> tag is shown`) is his word and is kept whole: the shared stripper
+    cannot tell a wrapper from a mention, so it is not asked to when his sentence starts the message (Aletheia,
+    #907 hold, 2026-12-21: three such messages were filed worse than on main).
+    """
+    text = prompt
+    cut = text.find(_BANNER_OPEN)
+    if cut > 0 and text[:cut].strip():
+        text = text[:cut]
+    if text.lstrip().startswith("<"):
+        text = strip_envelopes(text)
+    return text
+
+
 def derive_and_set_goal_from_prompt(prompt: str) -> str | None:
     """Derive a goal from prompt and set it if no session-fresh goal exists.
 
@@ -180,7 +201,7 @@ def derive_and_set_goal_from_prompt(prompt: str) -> str | None:
     # the later event, by which time the goal gate has already read the noise as his ask (walk-9a4c272c5b2b).
     if nothing_of_his(prompt):
         return None
-    prompt = strip_envelopes(prompt)
+    prompt = _his_part(prompt, strip_envelopes)
 
     if not is_work_shape_prompt(prompt):
         return None

@@ -144,8 +144,27 @@ def test_his_real_words_after_an_envelope_are_still_his_goal(goals):
 
 def test_a_real_ask_that_mentions_a_tag_in_a_sentence_is_still_his(goals):
     goal = derive_and_set_goal_from_prompt("Fix the way a <system-reminder> tag is shown to me")
-    assert goal is not None
+    assert goal == "Fix the way a <system-reminder> tag is shown to me"
     assert len(goals()) == 1
+    assert goals()[0]["text"] == "Fix the way a <system-reminder> tag is shown to me"
+
+
+def test_a_whole_tag_pair_inside_his_sentence_is_kept_whole(goals):
+    """Aletheia's case 2: the shared stripper deleted the pair and filed 'Fix how looks to me'."""
+    said = "Fix how <system-reminder>x</system-reminder> looks to me"
+    assert derive_and_set_goal_from_prompt(said) == said
+    assert goals()[0]["text"] == said
+
+
+def test_his_words_followed_by_the_banner_are_filed_without_the_banner(goals):
+    """Aletheia's case 3: the banner rode into the goal text. Main filed it clean."""
+    said = (
+        "Please fix the letter monitor tonight [SYSTEM NOTIFICATION - NOT USER INPUT] "
+        "This is an automated background-task event, NOT a message from the user."
+    )
+    assert derive_and_set_goal_from_prompt(said) == "Please fix the letter monitor tonight"
+    assert goals()[0]["text"] == "Please fix the letter monitor tonight"
+    assert "SYSTEM NOTIFICATION" not in goals()[0]["original_words"]
 
 
 def test_an_envelope_that_never_closes_then_his_words_is_not_derived_a_known_edge(goals):
