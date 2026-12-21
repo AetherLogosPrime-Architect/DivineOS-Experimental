@@ -199,9 +199,7 @@ def test_the_twin_a_listed_branch_in_the_window_is_declared_cloud(tmp_path: Path
     assert declared_owner(
         "claude/listed-one", owners, opened_on="2026-11-03", listing=_listing(), head_sha=_HEAD
     ) == ("declared", "cloud")
-    assert (
-        author_of(None, "claude/listed-one", owners, "2026-11-03", _listing(), _HEAD) == "cloud"
-    )
+    assert author_of(None, "claude/listed-one", owners, "2026-11-03", _listing(), _HEAD) == "cloud"
 
 
 def test_a_cloud_prefixed_branch_needs_no_list(tmp_path: Path):
