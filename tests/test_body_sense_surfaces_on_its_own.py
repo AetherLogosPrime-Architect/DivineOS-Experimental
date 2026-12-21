@@ -115,6 +115,23 @@ def test_the_three_answers_are_three_different_things(tmp_path):
     assert unavailable.startswith("## BODY SENSE unavailable")
 
 
+def test_a_stale_sense_is_could_not_look_and_never_found_nothing(tmp_path):
+    """Aletheia, 2026-12-21: replacing this branch with `return None` left every test green, so the promise the
+    feature is built on (could-not-look is never found-nothing) was unpinned. A sensor that can only hand back a
+    reading stamped two hours ago leaves the history stale after the look; the answer must be the unavailable line."""
+    path = tmp_path / "readings.jsonl"
+    out = bm.surface(
+        now=NOW,
+        path=path,
+        standing_path=tmp_path / "standing.json",
+        tags_path=tmp_path / "t.json",
+        take=lambda now: _reading(now - 2 * HOUR),
+    )
+    assert out is not None, "a stale history was read as an all-clear"
+    assert out.startswith("## BODY SENSE unavailable")
+    assert "not an all-clear" in out
+
+
 # -- the reuse rule and its boundaries ---------------------------------------------------------------
 
 
@@ -375,8 +392,9 @@ def test_through_the_real_table_the_warning_reaches_me_and_the_drawer_stays_empt
     )
 
 
-def _run_hook(tmp_path, home_override=None):
+def _run_hook(tmp_path, home_override=None, extra_env=None):
     env = dict(os.environ)
+    env.update(extra_env or {})
     home = str(home_override or tmp_path)
     env["HOME"] = home
     env["USERPROFILE"] = home
@@ -460,6 +478,41 @@ def test_the_hook_on_a_clean_home_takes_a_real_reading_and_says_nothing_or_a_mea
     assert (tmp_path / ".divineos" / "body_memory_readings.jsonl").is_file(), (
         "the reading must be kept"
     )
+
+
+@needs_bash
+def test_a_look_that_times_out_is_remembered_and_the_next_message_does_not_pay_for_it_again(
+    tmp_path,
+):
+    """Aletheia, 2026-12-21: a look killed at the wrapper's limit stores nothing, so every following message would
+    start the same look and wait the full limit. The look's length is shortened here so the test can make one time
+    out (BODY_SENSE_LOOK_SECONDS); the second call, within the retry window, must answer at once and name the reason,
+    and a call after the window must look again. The marker clears when a look finishes."""
+    home = tmp_path / "home"
+    (home / ".divineos").mkdir(parents=True)
+    marker = home / ".divineos" / "body_sense_failed_look"
+
+    first, _ = _run_hook(
+        tmp_path, home_override=home, extra_env={"BODY_SENSE_LOOK_SECONDS": "0.001"}
+    )
+    assert first.stdout.startswith("## BODY SENSE unavailable"), first.stdout + first.stderr
+    assert "took longer than 0.001 seconds" in first.stdout
+    assert marker.is_file(), "the timed-out look was not remembered"
+
+    second, secs = _run_hook(
+        tmp_path, home_override=home, extra_env={"BODY_SENSE_LOOK_SECONDS": "0.001"}
+    )
+    assert "the last look timed out" in second.stdout, second.stdout
+    assert "not an all-clear" in second.stdout
+    assert secs < 5, f"the second message paid for a look again ({secs:.1f}s)"
+
+    old = (
+        time.time() - 600
+    )  # a marker older than the retry window is ignored: the look is tried again
+    os.utime(marker, (old, old))
+    third, _ = _run_hook(tmp_path, home_override=home)
+    assert "the last look timed out" not in third.stdout, third.stdout
+    assert not marker.exists(), "a look that finished did not clear the marker"
 
 
 @needs_bash

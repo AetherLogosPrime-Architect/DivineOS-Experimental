@@ -301,6 +301,9 @@ HEADING = (
     "## BODY SENSE"  # must match RELEVANT_SECTIONS in .claude/hooks/dads_table.py (a test pins it)
 )
 REUSE_SECONDS = 10 * 60  # a reading younger than this is reused: a look walks every process
+# ONE counter for the whole machine, on purpose (Aletheia asked, 2026-12-21): the memory being measured is shared by
+# both seats and by Dad's own programs, so "the same warning has stood for N turns" counts every seat's turns, not one
+# seat's. A warning that stands is standing for all of us, and either seat's turn is a chance to act on it.
 STANDING_PATH = _DIVINEOS_HOME / "body_sense_standing.json"
 # How loudly a warning speaks by how many turns it has stood (a signal that never grows is wallpaper).
 STANDING_COST_AT = 3

@@ -22,7 +22,8 @@
 #
 # WHAT IT COSTS. A reading walks every process: about a second here, 25 to 35 seconds on a
 # machine starved by busy loops. surface() reuses a reading younger than ten minutes, and this
-# script gives the whole call 25 seconds and then says unavailable. It never lets a slow sense
+# script gives the whole call 25 seconds and then says unavailable, remembering the failure for
+# two minutes so the next messages do not each pay the 25 again. It never lets a slow sense
 # stall the turn and never lets a timeout read as "fine".
 #
 # Design and the nine-lens walk: docs/drafts/the_body_sense_arrives_on_its_own_draft_2026-12-21.md
@@ -41,14 +42,35 @@ PYTHON_BIN="$(find_divineos_python 2>/dev/null)" || {  # fail-soft: no interpret
     exit 0
 }
 
-OUT="$(timeout 25 "$PYTHON_BIN" -m divineos.core.body_memory --surface 2>&1)"
+# A LOOK THAT TIMED OUT IS REMEMBERED FOR TWO MINUTES (Aletheia, 2026-12-21: a look killed at 25 s stores nothing, so
+# on a machine starved enough to need 25 to 35 s every message would start the same look again and wait the full 25 to
+# print "unavailable"). The signal is kept and the tax is dropped: for two minutes the wrapper says so at once and does
+# not look. The marker clears on the first look that finishes. BODY_SENSE_LOOK_SECONDS and BODY_SENSE_RETRY_SECONDS
+# exist so a test can shorten both; nothing else sets them.
+LOOK_SECONDS="${BODY_SENSE_LOOK_SECONDS:-25}"
+RETRY_SECONDS="${BODY_SENSE_RETRY_SECONDS:-120}"
+MARK_DIR="${HOME:-.}/.divineos"
+MARK="$MARK_DIR/body_sense_failed_look"
+if [ -f "$MARK" ]; then
+    MARK_AGE=$(( $(date +%s) - $(stat -c %Y "$MARK" 2>/dev/null || echo 0) ))  # fail-soft: an unreadable marker age reads as very old, so the look is tried again rather than skipped for ever
+    if [ "$MARK_AGE" -ge 0 ] && [ "$MARK_AGE" -lt "$RETRY_SECONDS" ]; then
+        echo "## BODY SENSE unavailable: the last look timed out ${MARK_AGE} seconds ago, so I am not looking again until ${RETRY_SECONDS} seconds have passed (a machine that busy is itself the news). This is not an all-clear."
+        exit 0
+    fi
+fi
+
+OUT="$(timeout "$LOOK_SECONDS" "$PYTHON_BIN" -m divineos.core.body_memory --surface 2>&1)"
 RC=$?
 if [ "$RC" -eq 124 ]; then
-    echo "## BODY SENSE unavailable: the reading took longer than 25 seconds (a machine that busy is itself the news). This is not an all-clear."
+    mkdir -p "$MARK_DIR" 2>/dev/null && touch "$MARK" 2>/dev/null  # fail-soft: if the marker cannot be written the next message simply looks again, which costs time and loses no signal
+    echo "## BODY SENSE unavailable: the reading took longer than ${LOOK_SECONDS} seconds (a machine that busy is itself the news). This is not an all-clear."
 elif [ "$RC" -ne 0 ]; then
     LAST="$(printf '%s' "$OUT" | tail -n 1)"
     echo "## BODY SENSE unavailable: the sense stopped with exit code $RC (${LAST}). This is not an all-clear."
-elif [ -n "$OUT" ]; then
-    printf '%s\n' "$OUT"
+else
+    rm -f "$MARK" 2>/dev/null  # fail-soft: a marker that cannot be removed ages out by itself in two minutes
+    if [ -n "$OUT" ]; then
+        printf '%s\n' "$OUT"
+    fi
 fi
 exit 0
