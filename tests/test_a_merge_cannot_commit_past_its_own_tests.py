@@ -658,12 +658,10 @@ def test_a_file_that_only_mentions_the_module_name_is_not_an_importer(tmp_path: 
     assert "1 import one of those" in result.stderr, result.stderr
 
 
-def test_a_change_to_a_packages_init_is_searched_under_the_packages_name(tmp_path: Path):
-    """A hole I found while answering Aletheia's findings, in the rule the first draft inherited: __init__.py was
-    skipped when looking for importers, but a package's __init__.py is what `import pkg` runs, so a change to it
-    reaches every importer of the package. The search uses the directory's name for it. Main only touched app.py,
-    whose only test names app and never pkg."""
-    repo = _two_sided(
+def _init_change_breaks_app(tmp_path: Path) -> Path:
+    """My side changes a package's __init__.py in a way that breaks app.py's test. Main only touched app.py, whose
+    only test names app and never pkg."""
+    return _two_sided(
         tmp_path,
         base={
             "pkg/__init__.py": "X = 1\n",
@@ -673,6 +671,70 @@ def test_a_change_to_a_packages_init_is_searched_under_the_packages_name(tmp_pat
         mine={"pkg/__init__.py": "X = 2\n"},
         theirs={
             "app.py": "import pkg\n\n\ndef run():\n    # main touched this\n    return pkg.X\n"
+        },
+    )
+
+
+def test_a_change_to_a_packages_init_is_searched_under_the_packages_name(tmp_path: Path):
+    """A hole I found while answering Aletheia's findings, in the rule the first draft inherited: __init__.py was
+    skipped when looking for importers, but a package's __init__.py is what `import pkg` runs, so a change to it
+    reaches every importer of the package. The search uses the directory's name for it."""
+    repo = _init_change_breaks_app(tmp_path)
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+
+
+def test_a_missing_dirname_still_refuses_a_broken_package_init(tmp_path: Path):
+    """Aletheia's second hold: the package name was taken with dirname, a tool the door check did not list, so with
+    it failing the guard passed with no tests run. The name is taken by parameter expansion now, with no
+    subprocess. The control is the same merge with nothing hidden."""
+    repo = _init_change_breaks_app(tmp_path)
+
+    control = _run_guard(repo)
+    assert control.returncode == 1, (
+        "control: nothing hidden, the break is refused\n" + control.stderr
+    )
+
+    hidden = _run_guard_with(
+        repo, 'dirname() { echo "dirname: command not found" >&2; return 127; }; export -f dirname'
+    )
+    assert hidden.returncode == 1, hidden.stdout + hidden.stderr
+    assert "REFUSED" in hidden.stderr, hidden.stderr
+
+
+def test_a_failing_git_grep_is_could_not_look_never_no_candidates(tmp_path: Path):
+    """Aletheia's second hold: the step that nominates candidate importers was not pinned. With `git grep` failing
+    the guard must say it could not read the files that name a changed module, never read the failure as nobody
+    imports it."""
+    repo = _init_change_breaks_app(tmp_path)
+
+    hidden = _run_guard_with(
+        repo,
+        'git() { for a in "$@"; do [ "$a" = grep ] && { echo "fatal: simulated failure" >&2; return 128; }; '
+        'done; command git "$@"; }; export -f git',
+    )
+    assert hidden.returncode == 1, hidden.stdout + hidden.stderr
+    assert "could not read the files that name a changed module" in hidden.stderr, hidden.stderr
+
+
+def test_a_caller_that_reaches_my_module_only_through_a_packages_reexport_is_found(tmp_path: Path):
+    """Aletheia measured the gap on this repository's own source: 471 of 7,960 `from X import name` lines in the
+    tests (6 percent) reach a module only through a package's re-export, and 238 of them go to one module. The
+    package's __init__.py imports my module; the caller imports the package and never names my module. When an
+    importer found is a package's __init__.py, the package's name is searched too."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "pkg/__init__.py": "from .lib import f\n",
+            "pkg/lib.py": "def f():\n    return 1\n",
+            "app.py": "from pkg import f\n\n\ndef run():\n    return f()\n",
+            "tests/test_app.py": "import app\n\n\ndef test_run():\n    assert app.run() == 1\n",
+        },
+        mine={"pkg/lib.py": "def f():\n    return 2\n"},
+        theirs={
+            "app.py": "from pkg import f\n\n\ndef run():\n    # main touched this\n    return f()\n"
         },
     )
 

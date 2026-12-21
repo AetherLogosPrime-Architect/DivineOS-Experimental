@@ -57,9 +57,13 @@
 # module without naming it, a hook or script that runs a Python file by its
 # path instead of importing it, a module name built at run time, or a module
 # whose changed file I did not touch but whose behaviour I changed through
-# another, is invisible here. Importers are found ONE level deep: a file that
-# imports a changed module is run, a file that imports THAT file is not (a
-# re-export through a package's __init__.py is the usual way this bites). The
+# another, is invisible here. Importers are found one level deep, plus one
+# bounded step: a file that imports a changed module is run, and when such an
+# importer is a package's __init__.py (a re-export) the package's name is
+# searched too, up to three rounds. A file that imports an ordinary importer
+# is not run. Aletheia measured the re-export gap on this repository's source
+# (471 of 7,960 `from X import name` lines in the tests reach a module only
+# through a package's re-export, 6 percent) before it was closed. The
 # first draft's importer search was a text match
 # and missed the commonest import form (222 of 2,059 real relationships in this
 # repository, measured by Aletheia on 2026-12-20); the parser reads it now, and
@@ -218,6 +222,32 @@ for path in unread:
 '
 declare -A IMPORTERS=()
 declare -A UNREADABLE=()
+# One round of the search for the given module names: a text search nominates, the parser decides. Adds to
+# IMPORTERS and UNREADABLE; a failed step is could-not-look and ends the guard, never an empty answer.
+scan_stems() {
+    local grep_args=() name grep_rc=0 candidates scan_py scan_path scan_out kind hit
+    for name in "$@"; do
+        grep_args+=(-e "$name")
+    done
+    candidates="$(git -C "$REPO_ROOT" grep -l -w -F "${grep_args[@]}" -- '*.py' ':!tests/_archive' 2>/dev/null)" || grep_rc=$?  # fail-soft: exit 1 is only 'no file names any of them', the ordinary case; anything above 1 is a real failure and is refused on the next line
+    [[ "$grep_rc" -le 1 ]] || could_not "the files that name a changed module"
+    [[ -n "$candidates" ]] || return 0
+    scan_py="$(mktemp)" || could_not "a scratch file for the import scan"
+    printf '%s\n' "$IMPORT_SCAN" > "$scan_py"
+    scan_path="$scan_py"
+    if command -v cygpath >/dev/null 2>&1; then
+        scan_path="$(cygpath -m "$scan_py")"
+    fi
+    scan_out="$({ printf '%s\n' "$*"; printf '%s\n' "$candidates"; } | (cd "$REPO_ROOT" && "$PY" "$scan_path"))" || { rm -f "$scan_py"; could_not "the importers of the changed modules (the Python parser step failed)"; }
+    rm -f "$scan_py"
+    while IFS=$'\t' read -r kind hit; do
+        [[ -n "$hit" ]] || continue
+        [[ -z "${SET[$hit]:-}" ]] || continue
+        IMPORTERS["$hit"]=1
+        [[ "$kind" == "UNREADABLE" ]] && UNREADABLE["$hit"]=1
+    done <<< "$scan_out"
+    return 0
+}
 STEMS=()
 for path in "${!SET[@]}"; do
     case "$path" in
@@ -226,36 +256,40 @@ for path in "${!SET[@]}"; do
         *) continue ;;
     esac
     stem="$(basename "$path" .py)"
-    # A package's __init__.py is what `import pkg` runs, so it is searched under the directory's name.
-    [[ "$stem" == "__init__" ]] && stem="$(basename "$(dirname "$path")")"
+    # A package's __init__.py is what `import pkg` runs, so it is searched under the directory's name. The name
+    # is taken by parameter expansion, not by dirname: a tool the door check does not list would be a way to not
+    # know that reads as nothing (Aletheia, 2026-12-20).
+    if [[ "$stem" == "__init__" ]]; then
+        pkg_dir="${path%/*}"
+        [[ "$pkg_dir" != "$path" ]] || continue
+        stem="${pkg_dir##*/}"
+    fi
     [[ "$stem" =~ ^[A-Za-z0-9_]+$ ]] || continue
     [[ "$stem" == "__main__" ]] && continue
     STEMS+=("$stem")
 done
 if [[ "${#STEMS[@]}" -gt 0 ]]; then
-    grep_args=()
-    for stem in "${STEMS[@]}"; do
-        grep_args+=(-e "$stem")
+    scan_stems "${STEMS[@]}"
+    # A caller can reach my module only through a package that re-exports it (the package's __init__.py imports my
+    # module and the caller imports the package, never naming mine). Aletheia measured it on this repository's own
+    # source: 471 of 7,960 `from X import name` lines in the tests, 6 percent. So when an importer found is a
+    # package's __init__.py, the package's name is searched too; bounded at three rounds, and only packages are added.
+    SEEN_STEMS=" ${STEMS[*]} "
+    for _round in 1 2 3; do
+        NEXT_STEMS=()
+        for hit in "${!IMPORTERS[@]}"; do
+            [[ "${hit##*/}" == "__init__.py" ]] || continue
+            pkg_dir="${hit%/*}"
+            [[ "$pkg_dir" != "$hit" ]] || continue
+            pkg="${pkg_dir##*/}"
+            [[ "$pkg" =~ ^[A-Za-z0-9_]+$ ]] || continue
+            [[ "$SEEN_STEMS" != *" $pkg "* ]] || continue
+            SEEN_STEMS+="$pkg "
+            NEXT_STEMS+=("$pkg")
+        done
+        [[ "${#NEXT_STEMS[@]}" -gt 0 ]] || break
+        scan_stems "${NEXT_STEMS[@]}"
     done
-    grep_rc=0
-    CANDIDATES="$(git -C "$REPO_ROOT" grep -l -w -F "${grep_args[@]}" -- '*.py' ':!tests/_archive' 2>/dev/null)" || grep_rc=$?  # fail-soft: exit 1 is only 'no file names any of them', the ordinary case; anything above 1 is a real failure and is refused on the next line
-    [[ "$grep_rc" -le 1 ]] || could_not "the files that name a changed module"
-    if [[ -n "$CANDIDATES" ]]; then
-        SCAN_PY="$(mktemp)" || could_not "a scratch file for the import scan"
-        printf '%s\n' "$IMPORT_SCAN" > "$SCAN_PY"
-        SCAN_PATH="$SCAN_PY"
-        if command -v cygpath >/dev/null 2>&1; then
-            SCAN_PATH="$(cygpath -m "$SCAN_PY")"
-        fi
-        SCAN_OUT="$({ printf '%s\n' "${STEMS[*]}"; printf '%s\n' "$CANDIDATES"; } | (cd "$REPO_ROOT" && "$PY" "$SCAN_PATH"))" || { rm -f "$SCAN_PY"; could_not "the importers of the changed modules (the Python parser step failed)"; }
-        rm -f "$SCAN_PY"
-        while IFS=$'\t' read -r kind hit; do
-            [[ -n "$hit" ]] || continue
-            [[ -z "${SET[$hit]:-}" ]] || continue
-            IMPORTERS["$hit"]=1
-            [[ "$kind" == "UNREADABLE" ]] && UNREADABLE["$hit"]=1
-        done <<< "$SCAN_OUT"
-    fi
 fi
 for hit in "${!IMPORTERS[@]}"; do
     SET["$hit"]=1
