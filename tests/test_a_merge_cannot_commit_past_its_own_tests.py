@@ -656,3 +656,26 @@ def test_a_file_that_only_mentions_the_module_name_is_not_an_importer(tmp_path: 
     assert "must not run" not in result.stdout + result.stderr, "app.py only mentions the name"
     # exactly one importer, and it is the test that really does `from pkg import lib`; app.py is not counted
     assert "1 import one of those" in result.stderr, result.stderr
+
+
+def test_a_change_to_a_packages_init_is_searched_under_the_packages_name(tmp_path: Path):
+    """A hole I found while answering Aletheia's findings, in the rule the first draft inherited: __init__.py was
+    skipped when looking for importers, but a package's __init__.py is what `import pkg` runs, so a change to it
+    reaches every importer of the package. The search uses the directory's name for it. Main only touched app.py,
+    whose only test names app and never pkg."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "pkg/__init__.py": "X = 1\n",
+            "app.py": "import pkg\n\n\ndef run():\n    return pkg.X\n",
+            "tests/test_app.py": "import app\n\n\ndef test_run():\n    assert app.run() == 1\n",
+        },
+        mine={"pkg/__init__.py": "X = 2\n"},
+        theirs={
+            "app.py": "import pkg\n\n\ndef run():\n    # main touched this\n    return pkg.X\n"
+        },
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr

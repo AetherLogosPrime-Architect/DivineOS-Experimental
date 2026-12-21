@@ -223,8 +223,10 @@ for path in "${!SET[@]}"; do
         *) continue ;;
     esac
     stem="$(basename "$path" .py)"
+    # A package's __init__.py is what `import pkg` runs, so it is searched under the directory's name.
+    [[ "$stem" == "__init__" ]] && stem="$(basename "$(dirname "$path")")"
     [[ "$stem" =~ ^[A-Za-z0-9_]+$ ]] || continue
-    [[ "$stem" == "__init__" || "$stem" == "__main__" ]] && continue
+    [[ "$stem" == "__main__" ]] && continue
     STEMS+=("$stem")
 done
 if [[ "${#STEMS[@]}" -gt 0 ]]; then
