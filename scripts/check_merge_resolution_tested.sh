@@ -57,7 +57,10 @@
 # module without naming it, a hook or script that runs a Python file by its
 # path instead of importing it, a module name built at run time, or a module
 # whose changed file I did not touch but whose behaviour I changed through
-# another, is invisible here. The first draft's importer search was a text match
+# another, is invisible here. Importers are found ONE level deep: a file that
+# imports a changed module is run, a file that imports THAT file is not (a
+# re-export through a package's __init__.py is the usual way this bites). The
+# first draft's importer search was a text match
 # and missed the commonest import form (222 of 2,059 real relationships in this
 # repository, measured by Aletheia on 2026-12-20); the parser reads it now, and
 # the list above is what is still not read.
