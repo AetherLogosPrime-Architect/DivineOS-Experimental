@@ -15,6 +15,12 @@
 - The waits fail on a stall, not on a total time: no new look for 300 seconds (the watcher writes a heartbeat every four looks and a look can take 35 seconds, so 140 seconds between lines is health), with a 900-second ceiling. The four scenario tests carry a 1,200-second pytest timeout mark instead of the 30-second default.
 - A control: a test that the waits can fail. A log with no looks in it must fail all three waits and say which, and the same waits must pass on a log that says so.
 
+## Aletheia's hold, and what it added (2026-12-21 03:55)
+
+Making the stand-ins live 1,800 s turned a one-minute leak into a half-hour one, and she reproduced it: after two runs of the file she found sixteen stand-ins alive, their parents dead, each asleep for the full lifetime. On Windows killing a parent does not kill its child, and the cleanup only killed the hook, the decoy, the watcher and the worker numbers: the hook's own child (the test run) was reached by none of them, because the scenario kills the hook early ON PURPOSE (so the watcher sees its parent go) and after that nobody owns the run. An orphan also holds a handle on the folder it started in, so a work copy around this test could not be deleted until they were stopped. I found 28 of my own left by the many runs of the night, and stopped them by number.
+
+The fix, three parts: the hook's descendants are written down before the hook is killed; the cleanup walks and kills whole trees (`_kill_tree`); and every scenario starts its stand-ins with a unique marker in their command line and, after cleanup, asserts that no live process carries it (killing any it finds, so a leak cannot outlive the failure that reports it). Two controls: the check can SEE a running stand-in, and the tree kill removes a parent's child too. Proof: after clearing the leftovers of earlier intermediate versions, one whole run left **zero** stand-ins alive (before the descendants fix, the new check itself failed every scenario with one process left, which is how I know it bites).
+
 ## Proof, counted on one test, the killed-helper one
 
 | machine | old test | new test |
