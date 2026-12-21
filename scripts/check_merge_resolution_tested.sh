@@ -63,7 +63,12 @@
 # searched too, up to three rounds. A file that imports an ordinary importer
 # is not run. Aletheia measured the re-export gap on this repository's source
 # (471 of 7,960 `from X import name` lines in the tests reach a module only
-# through a package's re-export, 6 percent) before it was closed. The
+# through a package's re-export, 6 percent) before it was closed. THE PRICE of
+# closing it, measured by her on a real stalled merge of main: a one-line edit
+# to core/knowledge/_base.py selects 829 of the 1,168 test files on main (71
+# percent, about what the old rule cost), because that module's package is
+# imported nearly everywhere; an ordinary module stays narrow. The guard is
+# slow where the risk is highest and fast elsewhere, on purpose. The
 # first draft's importer search was a text match
 # and missed the commonest import form (222 of 2,059 real relationships in this
 # repository, measured by Aletheia on 2026-12-20); the parser reads it now, and
@@ -151,7 +156,10 @@ if [[ -z "$WIDE_FILE" && "$PYPROJECT_CHANGED" -eq 1 ]]; then
     base_tables="$(pytest_tables "$BASE")"
     # The empty revision reads the staged file (":pyproject.toml"), which is the only place an edit made while
     # resolving shows up: it is in neither side.
-    if [[ "$base_tables" != "$(pytest_tables HEAD)" || "$base_tables" != "$(pytest_tables MERGE_HEAD)" || "$base_tables" != "$(pytest_tables "")" ]]; then
+    # Same here as everywhere above: only when ALL FOUR agree does it stay narrow, so any difference widens.
+    if [[ "$base_tables" == "$(pytest_tables HEAD)" && "$base_tables" == "$(pytest_tables MERGE_HEAD)" && "$base_tables" == "$(pytest_tables "")" ]]; then
+        :  # all four agree: the pytest settings did not change in any way that matters
+    else
         WIDE_FILE="pyproject.toml (the pytest settings in it)"
     fi
 fi
@@ -189,6 +197,7 @@ for cand in "$REPO_ROOT/.venv/Scripts/python.exe" "$REPO_ROOT/.venv/bin/python";
     [[ -x "$cand" ]] && { PY="$cand"; break; }
 done
 IMPORT_SCAN='import ast, sys
+sys.stdout.reconfigure(newline="\n")
 stems = set(sys.stdin.readline().split())
 hits, unread = [], []
 for line in sys.stdin:
@@ -241,6 +250,10 @@ scan_stems() {
     scan_out="$({ printf '%s\n' "$*"; printf '%s\n' "$candidates"; } | (cd "$REPO_ROOT" && "$PY" "$scan_path"))" || { rm -f "$scan_py"; could_not "the importers of the changed modules (the Python parser step failed)"; }
     rm -f "$scan_py"
     while IFS=$'\t' read -r kind hit; do
+        # Native Python on Windows writes CRLF, and `read` keeps the carriage return on every line but the last, so a
+        # path would carry a hidden character: `__init__.py` would not equal `__init__.py`, the re-export round
+        # would silently do nothing, and a file already in the set would be counted twice (Aletheia, 2026-12-20).
+        hit="${hit%$'\r'}"
         [[ -n "$hit" ]] || continue
         [[ -z "${SET[$hit]:-}" ]] || continue
         IMPORTERS["$hit"]=1

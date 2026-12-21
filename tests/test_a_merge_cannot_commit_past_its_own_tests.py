@@ -719,6 +719,33 @@ def test_a_failing_git_grep_is_could_not_look_never_no_candidates(tmp_path: Path
     assert "could not read the files that name a changed module" in hidden.stderr, hidden.stderr
 
 
+def test_the_reexport_round_fires_whatever_order_the_importers_come_in(tmp_path: Path):
+    """Aletheia's third hold: native Python writes CRLF, and the loop that reads the scan's answer kept the carriage
+    return on every line but the last, so an `__init__.py` that was not the last importer read as `__init__.py` plus
+    a hidden character and the re-export round silently did nothing. The first case below passed only because the
+    package's __init__ happened to be the one and only (so, last) importer. Here other importers sort before and
+    after it, so the case cannot pass by order."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "pkg/__init__.py": "from .lib import f\n",
+            "pkg/lib.py": "def f():\n    return 1\n",
+            "aa_first.py": "from pkg import lib\n",
+            "zz_last.py": "from pkg import lib\n",
+            "app.py": "from pkg import f\n\n\ndef run():\n    return f()\n",
+            "tests/test_app.py": "import app\n\n\ndef test_run():\n    assert app.run() == 1\n",
+        },
+        mine={"pkg/lib.py": "def f():\n    return 2\n"},
+        theirs={
+            "app.py": "from pkg import f\n\n\ndef run():\n    # main touched this\n    return f()\n"
+        },
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+
+
 def test_a_caller_that_reaches_my_module_only_through_a_packages_reexport_is_found(tmp_path: Path):
     """Aletheia measured the gap on this repository's own source: 471 of 7,960 `from X import name` lines in the
     tests (6 percent) reach a module only through a package's re-export, and 238 of them go to one module. The
