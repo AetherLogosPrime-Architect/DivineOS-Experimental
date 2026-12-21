@@ -12,4 +12,22 @@ Four holes Aether named, all taken (his letters of 9:12 PM and 12:08 AM): (1) a 
 
 Tests, added to the existing real-repository file `tests/test_a_merge_cannot_commit_past_its_own_tests.py`: (1) a clean merge where main changed many unrelated files and my branch changed one does not run tests that name only main's files, proved by a failing test that names only a main-changed file and is NOT run; (2) the control: my own changed file still pulls its covering test into the run, and a wrong hand resolution is still refused; (3) a file auto-merged from both sides (differs from both parents) is still tested; (4) an importer of my changed file, changed by main only, has its test run; (5) a file I deleted that a main-side file still imports is caught; (6) a changed `conftest.py` widens the scope and the guard says so.
 
-Not covered, said plainly: matching stays lexical; nothing here changes what the push gate runs.
+Not covered, said plainly: matching of tests stays lexical; nothing here changes what the push gate runs.
+
+## Aletheia's hold on the first draft (#929 at f7d6fa195, 2026-12-20 12:53) and what changed
+
+She held it with four fixes, ran everything herself on synthetic repositories (her scripts are `aletheia_seat/ledger/repro/pr929/`), and reproduced my field numbers exactly. Three of the four holes she attacked were real, and one number of mine was wrong.
+
+**The number I had wrong.** I wrote that all eight new tests fail against main's old script, copying the push gate's pin line, while the same document said five of seven first-round cases fail and two agree. She put main's old script back and counted: **six** fail. Two (taken whole, deleted module) pass either way by design, because the old rule took everything; they guard against narrowing too far, and she broke the script to show they bite. Filed as correction 521.
+
+**What changed, by her finding:**
+1. A failing `comm` read as an empty set (the scope line said 0, a breaking hand edit went through with exit 0). Fixed: the call is checked, and the tools the guard leans on (comm, sort, awk, grep, mktemp, basename) are looked for before anything is read, because a tool missing inside a process substitution gives the next stage empty input and no exit status says so.
+2. An edit made INSIDE the merge to shared setup (a conftest.py, the pytest tables of pyproject.toml) was in neither side's list and did not widen. Fixed: the widening scan reads the three lists, and the pyproject tables are compared at the staged file as well as at the base and the two sides.
+3. The importer search was a text match that took the first dotted name after the keyword, and missed `from package import module` (the commonest form), its aliased form, a parenthesised multi-line import, and `importlib.import_module("pkg.lib")`. She measured 222 of 2,059 real importer relationships missed in this repository (11 percent). Fixed: a text search only nominates files that name a changed module as a whole word, and Python's parser decides (every import, every from-import name, every import_module call with a string). A file the parser cannot read counts as an importer and the scope line says how many.
+4. The header claimed the push's full suite was the backstop, which goes stale if #859 lands, and said nothing about running the landed script. Fixed: it says where the backstop is and that it can move, and that once this has landed and been reviewed, a stuck catch-up merge may run the landed script by path before committing.
+
+**The invariant, now in the header:** every way of not knowing (a failed command, a missing tool, a file the parser cannot read) may only widen what runs or refuse outright, never narrow it.
+
+**Proof, three ways.** (a) Eleven new cases in the same real-repository test file (the importer one is five spellings, one of them a control). With the first draft's script swapped in (f7d6fa195), 10 of the 11 fail; the one that passes is the control, the import form the first draft already read. (b) With main's old script swapped back in, 12 of the 25 cases in the file fail: 6 first-round and 6 new; the four wrong-spelling importer cases pass on the old script because the old rule took everything. (c) With the fixed script all 25 pass. Field check on the real stalled #924 merge: scope 6 paths mine, 2 differ from both parents, 4 importers (the parser found one more than before), 9 test files, 143 passed, 21 skipped in 33 seconds, 51 seconds for the whole guard.
+
+**Still not seen, and the header says so:** a test that exercises my module without naming or importing it; a file run by path; a module name built at run time.

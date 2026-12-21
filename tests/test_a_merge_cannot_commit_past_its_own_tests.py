@@ -446,3 +446,213 @@ def test_a_conflict_resolved_by_taking_the_other_side_whole_is_still_tested(tmp_
     result = _run_guard(repo)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "REFUSED" in result.stderr
+
+
+# --- 2026-12-20, Aletheia's hold on the first draft of this change (#929 at f7d6fa195). Three of the four holes she
+# attacked were real. The invariant these cases pin: every way of NOT KNOWING (a failed command, a missing tool, a file
+# the parser cannot read) may only widen what runs or refuse outright, never narrow it. Her synthetic repositories
+# were the template; each case below fails on the first draft and passes on the fix, and the control inside each one
+# proves the scenario really is a break before the guard is asked to find it.
+
+
+def _run_guard_with(repo: Path, prelude: str) -> subprocess.CompletedProcess:
+    """The guard run from a shell where `prelude` has first been defined: a function that shadows a tool, so the
+    tool 'fails' or 'is missing' without anything on the machine being touched."""
+    assert BASH is not None
+    script = f'{prelude}\n"{Path(BASH).as_posix()}" "{GUARD.as_posix()}"'
+    return subprocess.run(
+        [BASH, "-c", script], capture_output=True, text=True, cwd=str(repo), timeout=300
+    )
+
+
+def _hand_edit_breaks_other(tmp_path: Path) -> Path:
+    """A clean merge, then an edit made INSIDE it to a file neither side touched, which breaks that file's test."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            **_MINE_MOD,
+            "other.py": "X = 1\n",
+            "tests/test_other.py": "from other import X\n\n\ndef test_x():\n    assert X == 1\n",
+        },
+        mine={
+            "mine_mod.py": "V = 2\n",
+            "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+        },
+        theirs={"third.py": "Y = 1\n"},
+    )
+    _write(repo, "other.py", "X = 5\n")
+    _git("add", "other.py", cwd=repo)
+    return repo
+
+
+def test_a_failing_comm_is_could_not_look_never_an_empty_set(tmp_path: Path):
+    """Aletheia's finding 1. The intersection of the two staged diffs comes from comm, and an unchecked failure of
+    it read as 'nothing differs from both parents': the scope line said 0 and a hand edit that breaks a test went
+    through with exit 0. The control comes first: with comm working, the same merge is refused."""
+    repo = _hand_edit_breaks_other(tmp_path)
+
+    control = _run_guard(repo)
+    assert control.returncode == 1, (
+        "control: with comm present the break must be found\n" + control.stderr
+    )
+    assert "REFUSED" in control.stderr
+
+    broken = _run_guard_with(
+        repo, 'comm() { echo "bash: comm: command not found" >&2; return 127; }; export -f comm'
+    )
+    assert broken.returncode == 1, broken.stdout + broken.stderr
+    assert "could not read" in broken.stderr and "NOT a clean pass" in broken.stderr, broken.stderr
+
+
+def test_a_tool_the_guard_depends_on_that_is_missing_refuses_before_anything_is_read(
+    tmp_path: Path,
+):
+    """The same finding at the door: a tool absent from the path inside a process substitution reads as empty input
+    and no exit status ever says so, so the tools are looked for first. `command` is shadowed so that every lookup
+    answers 'not found', which is what a machine without them would say."""
+    repo = _two_sided(
+        tmp_path,
+        base=_MINE_MOD,
+        mine={"mine_mod.py": "V = 1\n# mine\n"},
+        theirs={"third.py": "Y = 1\n"},
+    )
+
+    result = _run_guard_with(repo, "command() { return 1; }; export -f command")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "is not on this shell's path" in result.stderr, result.stderr
+    assert "NOT a clean pass" in result.stderr
+
+
+def _two_modules(extra_base=None) -> dict:
+    files = {"tests/conftest.py": "# shared setup\n"}
+    for name in ("alpha_widget", "bravo_gadget"):
+        files[f"{name}.py"] = "def v():\n    return 1\n"
+        files[f"tests/test_{name}.py"] = (
+            f"import {name}\n\n\ndef test_it():\n    assert {name}.v() == 1\n"
+        )
+    files.update(extra_base or {})
+    return files
+
+
+def test_a_shared_setup_file_edited_inside_the_merge_widens_the_scope(tmp_path: Path):
+    """Aletheia's finding 2. The widening scan read only the two sides, so a conftest.py edited WHILE resolving,
+    which neither side touched, was listed as 'differs from both parents' and never widened: with an edit that breaks
+    only bravo's test, the first draft passed and the old rule refused. The other side changing it already widened."""
+    repo = _two_sided(
+        tmp_path,
+        base=_two_modules(),
+        mine={"alpha_widget.py": "def v():\n    return 1\n# mine\n"},
+        theirs={"bravo_gadget.py": "def v():\n    return 1\n# main touched this\n"},
+    )
+    _write(
+        repo,
+        "tests/conftest.py",
+        "import pytest\n\n\n@pytest.fixture(autouse=True)\ndef _boom(request):\n"
+        "    assert 'bravo_gadget' not in request.node.nodeid, 'shared setup now breaks bravo'\n",
+    )
+    _git("add", "tests/conftest.py", cwd=repo)
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "WIDENED" in result.stderr and "conftest.py" in result.stderr, result.stderr
+
+
+def test_the_test_runner_tables_edited_inside_the_merge_widen_the_scope(tmp_path: Path):
+    """Aletheia's finding 2, the other half: the runner's own settings in pyproject.toml edited inside the merge only.
+    The control beside it: the same file edited inside the merge in a line that changes no test (the version) does
+    not widen, so the narrowing is kept for the likeliest edit."""
+    pyproject = '[project]\nversion = "1.0.0"\n\n[tool.pytest.ini_options]\naddopts = "{}"\n'
+    base = {**_MINE_MOD, **_MAINS_ONLY, "pyproject.toml": pyproject.format("-q")}
+    mine = {
+        "mine_mod.py": "V = 2\n",
+        "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+    }
+
+    repo = _two_sided(tmp_path / "tables", base=base, mine=mine, theirs={"other.py": "X = 2\n"})
+    _write(repo, "pyproject.toml", pyproject.format("-x"))
+    _git("add", "pyproject.toml", cwd=repo)
+    widened = _run_guard(repo)
+    assert "WIDENED" in widened.stderr and "pyproject.toml" in widened.stderr, widened.stderr
+
+    repo = _two_sided(tmp_path / "version", base=base, mine=mine, theirs={"other.py": "X = 2\n"})
+    _write(repo, "pyproject.toml", pyproject.format("-q").replace("1.0.0", "1.0.1"))
+    _git("add", "pyproject.toml", cwd=repo)
+    kept = _run_guard(repo)
+    assert "widened: no" in kept.stderr, kept.stderr
+    assert kept.returncode == 0, kept.stdout + kept.stderr
+
+
+_IMPORT_SPELLINGS = [
+    pytest.param("import pkg.lib as lib", id="control-the-form-the-first-draft-read"),
+    pytest.param("from pkg import lib", id="from-package-import-module"),
+    pytest.param("from pkg import lib as lib", id="from-package-import-module-aliased"),
+    pytest.param("from pkg import (\n    lib,\n)", id="parenthesised-over-several-lines"),
+    pytest.param(
+        "import importlib\nlib = importlib.import_module('pkg.lib')", id="loaded-by-a-string"
+    ),
+]
+
+
+@pytest.mark.parametrize("spelling", _IMPORT_SPELLINGS)
+def test_a_caller_main_touched_is_found_however_it_imports_my_module(tmp_path: Path, spelling: str):
+    """Aletheia's finding 3, the largest: the importer search read only the first dotted name after the keyword, so
+    the commonest idiom (from package import module) was invisible, 222 of 2,059 real importer relationships in
+    this repository. My side breaks pkg/lib.py; main only touched app.py, whose only test names app and never lib.
+    A text match may help the guard run MORE tests, never decide it runs fewer, so the parser reads the file."""
+    app = f"{spelling}\n\n\ndef run():\n    return lib.f()\n"
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "pkg/__init__.py": "",
+            "pkg/lib.py": "def f():\n    return 1\n",
+            "app.py": app,
+            "tests/test_app.py": "import app\n\n\ndef test_run():\n    assert app.run() == 1\n",
+        },
+        mine={"pkg/lib.py": "def f():\n    return 2\n"},
+        theirs={"app.py": app + "# main touched this\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+
+
+def test_a_file_the_parser_cannot_read_is_counted_as_an_importer_not_as_nothing(tmp_path: Path):
+    """The widening half of the same finding: where the parser cannot read a file that mentions my module, the
+    guard cannot say it is not an importer, so it counts as one and says so on the scope line."""
+    repo = _two_sided(
+        tmp_path,
+        base={"pkg/__init__.py": "", "pkg/lib.py": "def f():\n    return 1\n"},
+        mine={"pkg/lib.py": "def f():\n    return 2\n"},
+        theirs={
+            "oddfile.py": "from pkg import lib\ndef (:\n",
+            "tests/test_oddfile.py": "import oddfile\n\n\ndef test_it():\n    assert True\n",
+        },
+    )
+
+    result = _run_guard(repo)
+    assert "unreadable" in result.stderr, result.stderr
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_a_file_that_only_mentions_the_module_name_is_not_an_importer(tmp_path: Path):
+    """The control against the opposite error: a comment, a variable and a string that spell the module's name are
+    not an import, and counting them would give back the narrowing the whole change exists for."""
+    repo = _two_sided(
+        tmp_path,
+        base={
+            "pkg/__init__.py": "",
+            "pkg/lib.py": "def f():\n    return 1\n",
+            "app.py": "# the lib module lives in pkg\nlibrary = 1\nname = 'lib'\n",
+            "tests/test_app_only.py": "import app\n\n\ndef test_it():\n    assert False, 'must not run'\n",
+            "tests/test_lib_own.py": "from pkg import lib\n\n\ndef test_f():\n    assert lib.f() == 2\n",
+        },
+        mine={"pkg/lib.py": "def f():\n    return 2\n"},
+        theirs={"app.py": "# the lib module lives in pkg\nlibrary = 1\nname = 'lib'\n# main\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "must not run" not in result.stdout + result.stderr, "app.py only mentions the name"
+    # exactly one importer, and it is the test that really does `from pkg import lib`; app.py is not counted
+    assert "1 import one of those" in result.stderr, result.stderr
