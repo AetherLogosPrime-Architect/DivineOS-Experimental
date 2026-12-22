@@ -81,12 +81,12 @@ def is_memory_file(path: str | Path, directory: Path | None = None) -> bool:
     # paths are the same file either way. It does not hold for a path that reaches the folder through a junction,
     # a symlink or ".." (the full check resolves first and would accept it; this looks at the name as given).
     if directory is None and (p.suffix != ".md" or p.parent.name.lower() != "memory"):
-        return False
+        return False  # both-empty: the caller starts nothing for either answer, and an unreadable path is never a reason to block a write
     try:
         p = p.resolve()
         folder = (directory or memory_dir()).resolve()
     except OSError:
-        return False
+        return False  # both-empty: same answer as above on purpose, since the hook only decides whether to start a warm and never blocks
     return p.parent == folder and p.suffix == ".md" and p.name != "MEMORY.md"
 
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import runpy
 import sys
 from pathlib import Path
@@ -21,6 +20,7 @@ import pytest
 
 from divineos.core import memory_linkage_retriever as r
 from divineos.core import memory_saved_warm as msw
+from divineos.core import os_file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,10 +80,10 @@ def test_a_save_while_the_other_seats_run_is_live_starts_its_own_run(tmp_path, m
         "lock"
     ]  # wherever THIS seat's lock lives, so the test cannot pass vacuously
     lock.parent.mkdir(parents=True, exist_ok=True)
-    lock.write_text(str(os.getpid()))  # a live run: this process is alive
-    _seat(monkeypatch, tmp_path, "aether")
-    started = []
-    out = msw.on_write(note, directory=memory, spawn=lambda base: started.append(base))
+    with os_file_lock.held(lock, wait_seconds=0):  # a live run: the system's lock is really held
+        _seat(monkeypatch, tmp_path, "aether")
+        started = []
+        out = msw.on_write(note, directory=memory, spawn=lambda base: started.append(base))
     assert out == "started" and len(started) == 1
 
 
@@ -129,8 +129,10 @@ def test_every_log_row_carries_the_seat_that_wrote_it(tmp_path, monkeypatch) -> 
     memory, note = _memory(tmp_path)
     a = _seat(monkeypatch, tmp_path, "aria")
     msw.on_write(note, directory=memory, spawn=lambda base: None)
-    msw._paths()["lock"].write_text(str(os.getpid()))
-    msw.on_write(note, directory=memory, spawn=lambda base: None)  # queued behind the live run
+    with os_file_lock.held(
+        msw._paths()["lock"], wait_seconds=0
+    ):  # a live run holds the system's lock
+        msw.on_write(note, directory=memory, spawn=lambda base: None)  # queued behind the live run
     rows = _rows(a)
     assert [r_["event"] for r_ in rows] == ["started", "queued"]
     assert all(r_.get("seat") == "aria" for r_ in rows)
