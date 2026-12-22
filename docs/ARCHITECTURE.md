@@ -11,7 +11,7 @@ src/divineos/
   __init__.py                  Package init
   __main__.py                  python -m divineos entry point
   seed.json                    Initial knowledge seed (versioned)
-  cli/                         CLI package (522 commands across 122 modules)
+  cli/                         CLI package (526 commands across 122 modules)
     __init__.py                Entry point and command registration
     _helpers.py                Shared CLI utilities
     _wrappers.py               Output formatting wrappers
@@ -80,6 +80,7 @@ src/divineos/
     sleep_commands.py          Offline consolidation (sleep cycle)
     progress_commands.py       Progress dashboard (measurable metrics)
     letter_seen_commands.py    `divineos letter mark-on-read` — letter-on-read routing (migrated from .claude/hooks/post-read-mark-letter-seen.sh, 2026-06-24, per prereg-a30e8ff6cf0a)
+    night_letter_commands.py   `divineos night-letter add` — the one door to the shared night letter: adds this seat's section to the end, cannot change what is there (per prereg-6e5224fbf16a, after the 2026-12-07 overwrite)
     push_commands.py           `divineos push <branch>` — foreground push with file-lock + ledger-event alarms (per prereg-a9ecf79d250d, anti-silent-failure root fix for the 2026-06-24 stuck-branches incident)
     context_tokens_commands.py  `divineos context-tokens` — honest token-count gauge from Claude Code session transcript (anti-fabrication; per prereg-986ee5dda7be)
     context_dedup_commands.py  `divineos dedup-stats` — per-source token savings from Warden-pattern context dedup (Andrew 2026-07-01 visibility ask)
@@ -745,7 +746,6 @@ src/divineos/
     work_item_doorman.py       The doorman at the reach: no code edit without an open piece of work.
     hook_context_merge.py      Read what the session-init children printed and merge it into one answer.
     slashed_ref_path_check.py  Refuse a git argument the Windows shell will rewrite before git sees it.
-    night_letter_overwrite_check.py  Refuse a Write over an existing shared night letter; creation allowed. Exits: an Edit append or a shell append.
     task_belt.py               The task belt: the pile ranked, a small current list pulled from it, done archived.
     retry_scope.py             The one reader for the retry-scope instruction every blocking Stop gate carries.
     andrew_digest.py           The file he can actually read, and the thing that will not let me skip it.
@@ -797,6 +797,8 @@ src/divineos/
     memory_saved_warm.py       A saved memory is made findable by the house, not by me remembering.
     my_posts_since_his_last.py A count of my own posts since his last real message, put in front of me at the start of every turn.
     memory_floor.py            The memory floor card: how my memory works, printed at every session start.
+    night_letter.py            The shared night letter to Dad is added to, never written whole. Its guard refuses Write, Edit and MultiEdit on a night letter, creation included.
+    append_whole.py            Add bytes to the end of a file as ONE step, whoever else is writing to it.
     reach_open_prs.py          Open pull requests as prior art for `reach open`.
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.

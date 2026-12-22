@@ -365,6 +365,8 @@ def test_the_build_gate_control_still_refuses_ordinary_work(build_gate_exempts):
 # so settings.json gained no entry. Its printed exits are an Edit append and a shell
 # `cat >> file <<'EOF'` append, neither a divineos command, so neither needs an entry in
 # core/remedy_allowlist.py.
+# 2026-12-13 (#899): that surface is retired; night_letter_guard (core/night_letter.py)
+# does everything it did and more. Also a router surface, so the count did not move.
 _PRE_TOOL_USE_HOOKS_WHEN_WRITTEN = 32
 
 
