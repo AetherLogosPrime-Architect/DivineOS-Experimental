@@ -111,21 +111,13 @@ def pytest_configure(config: pytest.Config) -> None:
         # chmods read-only files writable before retrying the unlink — same
         # fix Aria tested on her side and shipped to her conftest.
         try:
-            import stat
+            # Never a run whose process is still alive: a long run's top folder keeps an old modified
+            # time, and three newer sessions made it "stale" and deleted it under the run in progress
+            # (the merge test's one failing test, 2026-12-22). The selection, and the read-only-file
+            # retry described above, live in body_awareness.
+            from divineos.core.body_awareness import remove_stale_pytest_runs
 
-            def _force_writable(func, path, _exc_info):  # noqa: ARG001
-                """Make read-only file writable, retry the unlink. Windows
-                refuses os.unlink on read-only files; git pack-objects in
-                test fixtures are marked read-only by standard git behavior."""
-                os.chmod(path, stat.S_IWRITE)
-                func(path)
-
-            old_runs = sorted(
-                [d for d in pytest_tmp.iterdir() if d.is_dir() and d.name.startswith("run-")],
-                key=lambda p: p.stat().st_mtime,
-            )
-            for stale in old_runs[:-3]:
-                shutil.rmtree(stale, onerror=_force_writable)
+            remove_stale_pytest_runs(pytest_tmp, keep_recent=3)
         except OSError:
             pass
 
