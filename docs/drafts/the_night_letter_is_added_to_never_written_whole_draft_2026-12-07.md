@@ -72,3 +72,13 @@ This section replaces points 2 and 3 of "The idea" above; the text above is left
 - Should the command take the text on standard input as well as from a file? A file is easier to check before sending.
 - Is one minute the right age for an abandoned lock?
 - Does refusing Edit cost anything real (fixing a typo in my own section)? My answer: yes, a small one, and it is worth it; a correction is a later section saying what was wrong, which is how the ledger works too.
+
+## Added 2026-12-22: every spelling Windows opens as the letter, folded in from #902
+
+This branch retires the old check that refused a Write over an existing night letter (`night_letter_overwrite_check.py`), and replaces it with the guard in `night_letter.py`. A second request, #902, had meanwhile taught the OLD check to judge the file Windows would open: Windows opens `name.md.`, `name.md ` and `name.md::$DATA` as the file `name.md`, so a guard that matched only the typed name let those spellings through. Merging both would have left #902 extending a file this branch deletes.
+
+So the reduction moves here, into the one function the guard asks (`is_night_letter_path`), as `_as_windows_opens_it`: drop the `::` stream suffix first, then trailing dots and spaces. Every tool that changes a file (Write, Edit, MultiEdit) is refused on every one of those spellings, and a name that is not a night letter stays allowed whatever dots follow it. `tests/test_the_night_letter_guard_reads_every_spelling.py` carries it: eight spellings, four tools, five names that must stay allowed, and on Windows a real file asked about by its trailing-dot, trailing-space and `::$DATA` spellings. With the reduction taken out, 28 of its 44 cases fail; with it in, all 44 pass.
+
+What this does not cover, named: a named stream other than the default one (`name.md:other`) is a different stream of the file and does not replace its main content, so it is not judged here. After this lands, #902 is closed with a pointer to this section.
+
+The branch was also brought up to the newest main as one catch-up (the merge commit was refused by the house's merge test on a failure that is not this branch's; see the goal filed for it), and the design claim for `night_letter.py` and `append_whole.py` is prereg-6e5224fbf16a.

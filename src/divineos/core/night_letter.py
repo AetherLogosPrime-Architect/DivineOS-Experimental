@@ -95,11 +95,21 @@ def letter_name(day: date) -> str:
     return f"the-night-letter-to-andrew-{day.isoformat()}.md"
 
 
+def _as_windows_opens_it(name: str) -> str:
+    """The name reduced to the file Windows would open for it.
+
+    Windows opens ``name.md.``, ``name.md `` and ``name.md::$DATA`` as the file ``name.md``. Dropping the
+    stream suffix first and then the trailing dots and spaces means each spelling is judged as the file it
+    reaches, so a guard that matched the literal name would let a differently spelled Write through. Folded in
+    from #902, which did this for the check this module replaces."""
+    return name.split("::", 1)[0].rstrip(". ")
+
+
 def is_night_letter_path(path: str) -> bool:
-    """True when the file NAME is a night letter's, wherever it lives. A fact about a path."""
+    """True when the file NAME is a night letter's, wherever it lives, in any spelling Windows treats as it."""
     if not path:
         return False
-    return bool(_NAME_RE.match(re.split(r"[\\/]", path)[-1]))
+    return bool(_NAME_RE.match(_as_windows_opens_it(re.split(r"[\\/]", path)[-1])))
 
 
 def guard_reason(tool_name: str, tool_input: dict) -> str | None:
