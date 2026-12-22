@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from divineos.core import memory_saved_warm as msw
+from divineos.core import os_file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -121,54 +123,55 @@ def test_a_save_during_a_run_is_queued_not_started_twice(world) -> None:
     for f in (first, second):
         f.write_text("x")
     assert msw.on_write(first, directory=memory, base=base, spawn=spawn) == "started"
-    (base / "memory_warm.lock").write_text("123")  # the run has taken its lock
-    assert msw.on_write(second, directory=memory, base=base, spawn=spawn) == "queued"
+    with os_file_lock.held(base / "memory_warm.lock", wait_seconds=0):  # the run holds its lock
+        assert msw.on_write(second, directory=memory, base=base, spawn=spawn) == "queued"
     assert len(calls) == 1
     assert (base / "memory_warm.pending").exists()
 
 
-def test_a_dead_runs_stale_lock_is_taken_over(world) -> None:
-    import os
-    import time
-
+def test_a_lock_file_nobody_holds_is_taken_over_whatever_its_age(world) -> None:
+    """A run that died leaves its lock file and the system lets go of the lock at once. A fresh leftover (one
+    second old) and an ancient one (a day old) are both free, so both are taken over."""
     memory, base = world
     f = memory / "x.md"
     f.write_text("x")
     lock = base / "memory_warm.lock"
     lock.write_text("999")
-    old = time.time() - msw.LOCK_STALE_SECONDS - 60
+    for age in (1, 24 * 3600):
+        stamp = time.time() - age
+        os.utime(lock, (stamp, stamp))
+        calls, spawn = _spawned()
+        assert msw.on_write(f, directory=memory, base=base, spawn=spawn) == "started"
+        assert len(calls) == 1
+
+
+def test_a_run_that_is_still_holding_its_lock_is_never_taken_over_however_old_the_file(
+    world,
+) -> None:
+    """Aether's read of #869: a lock judged by its file's age is taken over at minute 31 while the run is simply
+    slow, and two warms run at once. The system's lock does not look at age at all: an hour-old file held by a
+    live run still blocks a new start, and the save is queued instead."""
+    memory, base = world
+    f = memory / "x.md"
+    f.write_text("x")
+    lock = base / "memory_warm.lock"
+    lock.write_text("999")
+    old = time.time() - 3600
     os.utime(lock, (old, old))
-    calls, spawn = _spawned()
-    assert msw.on_write(f, directory=memory, base=base, spawn=spawn) == "started"
-    assert len(calls) == 1
+    with os_file_lock.held(lock, wait_seconds=0):
+        calls, spawn = _spawned()
+        assert msw.on_write(f, directory=memory, base=base, spawn=spawn) == "queued"
+        assert calls == []
+        assert (base / "memory_warm.pending").exists()
 
 
-def test_a_lock_expires_at_thirty_minutes_not_before_and_not_after(world) -> None:
-    """Aletheia's #869 hold: the 30-minute expiry was right but pinned by nothing. A 29-minute-old lock is a run
-    still going and must be left alone; a 31-minute-old one is a dead run and is taken over."""
-    import os
-    import time
-
+def test_a_second_runner_that_finds_the_lock_held_leaves_a_flag_and_does_not_run(world) -> None:
     memory, base = world
-    f = memory / "x.md"
-    f.write_text("x")
-    lock = base / "memory_warm.lock"
-    lock.write_text("999")
-    assert msw.LOCK_STALE_SECONDS == 30 * 60
-
-    live = time.time() - 29 * 60
-    os.utime(lock, (live, live))
-    assert msw._lock_is_live(lock) is True
-    calls, spawn = _spawned()
-    assert msw.on_write(f, directory=memory, base=base, spawn=spawn) != "started"
-    assert calls == []
-
-    stale = time.time() - 31 * 60
-    os.utime(lock, (stale, stale))
-    assert msw._lock_is_live(lock) is False
-    calls, spawn = _spawned()
-    assert msw.on_write(f, directory=memory, base=base, spawn=spawn) == "started"
-    assert len(calls) == 1
+    ran: list[int] = []
+    with os_file_lock.held(base / "memory_warm.lock", wait_seconds=0):
+        msw.run(base=base, warm=lambda: ran.append(1) or {}, have_vectors=lambda: set())
+    assert ran == []
+    assert (base / "memory_warm.pending").exists()
 
 
 def test_a_failure_to_start_is_said_not_swallowed(world, capsys) -> None:
@@ -190,7 +193,7 @@ def test_the_run_reads_back_each_saved_file_and_logs_a_miss_as_a_miss(world) -> 
     msw.run(base=base, warm=lambda: {"computed": 1}, have_vectors=lambda: {"has-vector.md"})
     done = [e for e in _lines(base) if e["event"] == "done"][0]
     assert done["verified"] == {"has-vector.md": True, "no-vector.md": False}
-    assert not (base / "memory_warm.lock").exists()
+    assert os_file_lock.is_free(base / "memory_warm.lock")
 
 
 def test_a_run_that_fails_logs_the_error_and_releases_the_lock(world) -> None:
@@ -202,7 +205,7 @@ def test_a_run_that_fails_logs_the_error_and_releases_the_lock(world) -> None:
 
     msw.run(base=base, warm=boom, have_vectors=lambda: set())
     assert [e["event"] for e in _lines(base)] == ["run-error"]
-    assert not (base / "memory_warm.lock").exists()
+    assert os_file_lock.is_free(base / "memory_warm.lock")
 
 
 def test_saves_that_arrive_during_a_run_make_it_go_round_again_once(world) -> None:

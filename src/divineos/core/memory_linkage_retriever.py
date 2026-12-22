@@ -1252,6 +1252,10 @@ def _memory_files_dir() -> Path:
 
 
 _DEFAULT_NOTE_IMPORTANCE = 0.6
+# A note is found by the meaning of its opening, as an exploration is: only this much is embedded. Said out loud
+# after Aether's read of #869 (2026-12-22), because a long in-flight note was being cut by the embedder where
+# nobody could see the cut. The item keeps the WHOLE note as its content, so the hurt hold still reads all of it.
+_NOTE_EMBED_CHARS = 2000
 
 
 def _load_memory_files() -> list[_CachedItem]:
@@ -1280,7 +1284,7 @@ def _load_memory_files() -> list[_CachedItem]:
         description = re.search(r"^description:\s*(.+)$", text, flags=re.MULTILINE)
         title = (description.group(1).strip("\"' ") if description else md_path.stem)[:60]
         content = f"{title}\n\n{body}"
-        embedding = _embed_text_impl(content)
+        embedding = _embed_text_impl(content[:_NOTE_EMBED_CHARS])
         if embedding is None:
             continue
         items.append(

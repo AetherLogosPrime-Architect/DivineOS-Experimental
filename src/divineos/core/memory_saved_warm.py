@@ -31,7 +31,8 @@ import sys
 import time
 from pathlib import Path
 
-LOCK_STALE_SECONDS = 30 * 60
+from divineos.core import os_file_lock
+
 MAX_ROUNDS = 3
 
 
@@ -96,9 +97,15 @@ def _log(entry: dict, base: Path | None = None) -> None:
         fh.write(json.dumps({"t": time.time(), "seat": _seat(), **entry}) + "\n")
 
 
-def _lock_is_live(lock: Path) -> bool:
+def _run_is_live(lock: Path) -> bool:
+    """Is a run holding the lock right now? The operating system answers, not a clock.
+
+    Changed 2026-12-22 after Aether's read of #869: the lock used to be judged by its file's age (30 minutes),
+    so a slow run was taken over at minute 31 (two warms at once) and a dead one kept every save queued until
+    the clock said it could. The system releases the lock the instant the holder ends, however it ends, and a
+    slow holder keeps it, so neither case needs a guess. A leftover lock file nobody holds counts as free."""
     try:
-        return (time.time() - lock.stat().st_mtime) < LOCK_STALE_SECONDS
+        return not os_file_lock.is_free(lock)
     except OSError:
         return False
 
@@ -162,7 +169,8 @@ def on_write(
         p["queue"].parent.mkdir(parents=True, exist_ok=True)
         # A queue left behind with no live run means the last run died without finishing (a background child
         # cannot report its own failure). Say so now; the names stay queued and this run picks them up.
-        if p["queue"].exists() and p["queue"].stat().st_size > 0 and not _lock_is_live(p["lock"]):
+        run_is_live = _run_is_live(p["lock"])
+        if p["queue"].exists() and p["queue"].stat().st_size > 0 and not run_is_live:
             left = [
                 ln.strip()
                 for ln in p["queue"].read_text(encoding="utf-8").splitlines()
@@ -171,13 +179,11 @@ def on_write(
             _log({"event": "previous-run-left-the-queue", "files": sorted(set(left))}, base)
         with p["queue"].open("a", encoding="utf-8") as fh:
             fh.write(Path(path).name + "\n")
-        if _lock_is_live(p["lock"]):
+        if run_is_live:
             p["pending"].write_text("1", encoding="utf-8")
             _log({"event": "queued", "file": Path(path).name}, base)
             return "queued"
-        if p["lock"].exists():
-            p["lock"].unlink()  # a run that died: the lock is stale, take it over
-        spawn(base)
+        spawn(base)  # a leftover lock file nobody holds is not in the way: the lock is the system's
         _log({"event": "started", "file": Path(path).name}, base)
         return "started"
     except Exception as exc:  # noqa: BLE001 - said, never swallowed
@@ -196,16 +202,6 @@ def on_write(
             f"  [memory-saved-warm] COULD NOT START: {type(exc).__name__}: {exc}", file=sys.stderr
         )
         return "could-not-start"
-
-
-def _take_lock(lock: Path) -> bool:
-    try:
-        fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        return False
-    os.write(fd, str(os.getpid()).encode())
-    os.close(fd)
-    return True
 
 
 def _read_and_clear_queue(queue: Path) -> list[str]:
@@ -228,49 +224,49 @@ def run(base: Path | None = None, warm=None, have_vectors=None) -> None:
     """The background job: take the lock, warm, read back per file, log; go round again if saves came meanwhile."""
     p = _paths(base)
     p["lock"].parent.mkdir(parents=True, exist_ok=True)
-    if p["lock"].exists() and not _lock_is_live(p["lock"]):
-        p["lock"].unlink()
-    if not _take_lock(p["lock"]):
-        p["pending"].write_text("1", encoding="utf-8")
-        return
     try:
-        if warm is None:
-            from divineos.core import memory_linkage_retriever as r
-            from divineos.core.memory_linkage_retriever_v2 import install
+        with os_file_lock.held(p["lock"], wait_seconds=0):
+            _run_rounds(p, base, warm, have_vectors)
+    except os_file_lock.LockBusy:
+        p["pending"].write_text(
+            "1", encoding="utf-8"
+        )  # a run already holds it and will go round again
 
-            install()
-            warm = r.warm
-        have_vectors = have_vectors or _files_with_vectors
-        for _round in range(MAX_ROUNDS):
-            if p["pending"].exists():
-                p["pending"].unlink()
-            names = _read_and_clear_queue(p["queue"])
-            started = time.perf_counter()
-            try:
-                out = warm()
-                have = have_vectors()
-                _log(
-                    {
-                        "event": "done",
-                        "files": names,
-                        "computed": (out or {}).get("computed"),
-                        "verified": {n: (n in have) for n in names},
-                        "seconds": round(time.perf_counter() - started, 1),
-                    },
-                    base,
-                )
-            except Exception as exc:  # noqa: BLE001 - logged, the sleep warm stays as the floor
-                _log(
-                    {"event": "run-error", "files": names, "why": f"{type(exc).__name__}: {exc}"},
-                    base,
-                )
-            if not p["pending"].exists() and not p["queue"].exists():
-                break
-    finally:
+
+def _run_rounds(p: dict[str, Path], base: Path | None, warm, have_vectors) -> None:
+    """The rounds themselves, run only by the one holder of the lock."""
+    if warm is None:
+        from divineos.core import memory_linkage_retriever as r
+        from divineos.core.memory_linkage_retriever_v2 import install
+
+        install()
+        warm = r.warm
+    have_vectors = have_vectors or _files_with_vectors
+    for _round in range(MAX_ROUNDS):
+        if p["pending"].exists():
+            p["pending"].unlink()
+        names = _read_and_clear_queue(p["queue"])
+        started = time.perf_counter()
         try:
-            p["lock"].unlink()
-        except OSError:
-            pass
+            out = warm()
+            have = have_vectors()
+            _log(
+                {
+                    "event": "done",
+                    "files": names,
+                    "computed": (out or {}).get("computed"),
+                    "verified": {n: (n in have) for n in names},
+                    "seconds": round(time.perf_counter() - started, 1),
+                },
+                base,
+            )
+        except Exception as exc:  # noqa: BLE001 - logged, the sleep warm stays as the floor
+            _log(
+                {"event": "run-error", "files": names, "why": f"{type(exc).__name__}: {exc}"},
+                base,
+            )
+        if not p["pending"].exists() and not p["queue"].exists():
+            break
 
 
 if __name__ == "__main__":
