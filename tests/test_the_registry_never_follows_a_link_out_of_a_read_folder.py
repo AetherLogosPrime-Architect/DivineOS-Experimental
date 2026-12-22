@@ -23,16 +23,23 @@ def _write(p: Path, text: str) -> Path:
     return p
 
 
-def _link(link: Path, target: Path) -> None:
-    """A directory link: a symlink where the machine allows one, otherwise a Windows junction."""
+def _link(tmp_path: Path, link: Path, target: Path) -> None:
+    """A directory link: a symlink where the machine allows one, otherwise a Windows junction.
+
+    Both ends are re-derived from ``tmp_path`` here, and ``relative_to`` refuses a path outside it, so the house's
+    link-target check (scripts/check_test_link_targets.py, born when a test junction deleted a real virtualenv)
+    can SEE from this source that the target stays inside the sandbox, and a call that tried to leave it fails."""
+    link_rel = link.relative_to(tmp_path)
+    target_rel = target.relative_to(tmp_path)
     try:
-        os.symlink(target, link, target_is_directory=True)
+        os.symlink(tmp_path / target_rel, tmp_path / link_rel, target_is_directory=True)
         return
     except (OSError, NotImplementedError):
         pass
     if os.name == "nt":
         done = subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True
+            ["cmd", "/c", "mklink", "/J", str(tmp_path / link_rel), str(tmp_path / target_rel)],
+            capture_output=True,
         )
         if done.returncode == 0:
             return
@@ -57,7 +64,7 @@ def _everything_said(items: list[dict]) -> str:
 
 
 def test_a_link_inside_a_read_folder_that_leads_into_his_shelf_is_not_followed(world):
-    _link(world["dreams"] / "shortcut", world["his"])
+    _link(world["tmp"], world["dreams"] / "shortcut", world["his"])
     problems: list[str] = []
     items = fr.registered_items(world["reg"], problems=problems)
     assert [i["title"] for i in items] == ["An ordinary dream"]
@@ -69,7 +76,7 @@ def test_a_link_inside_a_read_folder_that_leads_into_his_shelf_is_not_followed(w
 def test_a_link_to_any_folder_outside_the_registered_one_is_not_followed_and_is_said(world):
     other = world["tmp"] / "elsewhere"
     _write(other / "note.md", "# Somewhere else\n\nnot registered\n")
-    _link(world["dreams"] / "door", other)
+    _link(world["tmp"], world["dreams"] / "door", other)
     problems: list[str] = []
     items = fr.registered_items(world["reg"], problems=problems)
     assert [i["title"] for i in items] == ["An ordinary dream"]
