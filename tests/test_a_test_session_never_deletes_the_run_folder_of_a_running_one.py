@@ -67,6 +67,59 @@ def test_a_folder_with_no_process_number_in_its_name_is_judged_by_age_alone(tmp_
     assert odd in ba.stale_pytest_run_dirs(tmp_path, keep_recent=3)
 
 
+def _the_conftest_with_its_other_start_up_work_switched_off(monkeypatch):
+    """Load tests/conftest.py as a module and silence the two checks that need a real session, so the tidy-up
+    block of ``pytest_configure`` can be driven with a stand-in config."""
+    import importlib.util
+    from types import SimpleNamespace
+
+    spec = importlib.util.spec_from_file_location(
+        "_the_conftest_under_test", Path(__file__).with_name("conftest.py")
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "_verify_divineos_import_path", lambda config: None)
+    monkeypatch.setattr(module, "_warm_the_embedding_library", lambda config: None)
+    config = SimpleNamespace(
+        option=SimpleNamespace(basetemp=None, maxprocesses=None),
+        pluginmanager=SimpleNamespace(hasplugin=lambda name: False),
+    )
+    return module, config
+
+
+def test_the_session_start_up_calls_the_shared_tidy_up_with_the_run_folder_of_this_work_copy(
+    monkeypatch,
+):
+    """Pins the call itself (Aletheia removed it in #933 and every test still passed)."""
+    module, config = _the_conftest_with_its_other_start_up_work_switched_off(monkeypatch)
+    seen = []
+    monkeypatch.setattr(
+        ba,
+        "remove_stale_pytest_runs",
+        lambda folder, keep_recent=3: seen.append((folder, keep_recent)),
+    )
+    module.pytest_configure(config)
+    assert len(seen) == 1
+    folder, keep_recent = seen[0]
+    assert folder.parts[-2:] == ("tmp", "pytest") and keep_recent == 3
+    assert Path(config.option.basetemp).name == f"run-{os.getpid()}"
+
+
+def test_a_broken_tidy_up_is_said_aloud_and_never_stops_the_session(monkeypatch, capsys):
+    """An older or broken helper must cost a warning, not every session in the work copy (Aletheia, #933)."""
+    module, config = _the_conftest_with_its_other_start_up_work_switched_off(monkeypatch)
+
+    def broken(folder, keep_recent=3):
+        raise RuntimeError("the helper is broken")
+
+    monkeypatch.setattr(ba, "remove_stale_pytest_runs", broken)
+    module.pytest_configure(config)  # must not raise
+    said = capsys.readouterr().err
+    assert "could not tidy old pytest run folders" in said and "RuntimeError" in said
+    assert config.option.basetemp is not None  # start-up finished its real work
+
+
 def test_the_real_deleter_spares_a_live_process_and_removes_a_finished_one(tmp_path):
     """With a real process: a sleeper owns the oldest run folder, four newer folders belong to finished sessions,
     and the start-up deleter keeps the sleeper's folder. It also removes the finished ones past the newest three, so

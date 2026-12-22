@@ -118,8 +118,13 @@ def pytest_configure(config: pytest.Config) -> None:
             from divineos.core.body_awareness import remove_stale_pytest_runs
 
             remove_stale_pytest_runs(pytest_tmp, keep_recent=3)
-        except OSError:
-            pass
+        except Exception as exc:  # noqa: BLE001 - tidying must never stop a run, and it says so aloud
+            # Not only OSError: the helper is imported from the source tree, and an older or broken copy
+            # of it would otherwise end every session in this work copy at start-up (Aletheia, #933).
+            print(
+                f"[conftest] could not tidy old pytest run folders: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
 
 
 @pytest.fixture(scope="session")
