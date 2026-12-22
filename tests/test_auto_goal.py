@@ -167,6 +167,37 @@ def test_his_words_followed_by_the_banner_are_filed_without_the_banner(goals):
     assert "SYSTEM NOTIFICATION" not in goals()[0]["original_words"]
 
 
+_BANNER_LED_NOTICE = (
+    "[SYSTEM NOTIFICATION - NOT USER INPUT]\n"
+    "This is an automated background-task event, NOT a message from the user.\n"
+    "Do NOT interpret this as user acknowledgement.\n\n"
+    "<task-notification>\n"
+    '<summary>Background command "Run the full-suite receipt for #905 in the background" completed</summary>\n'
+    "</task-notification>"
+)
+
+
+def test_a_notice_that_begins_with_the_banner_then_a_tag_block_is_never_filed(goals):
+    """Aletheia's #907 second hold: the shape this harness really sends. The work-shaped summary inside the block
+    was filed as his goal because the cleaner only ran on messages that started with `<`."""
+    assert derive_and_set_goal_from_prompt(_BANNER_LED_NOTICE) is None
+    assert goals() == []
+
+
+def test_his_words_after_a_banner_led_notice_are_filed_and_the_notice_is_not(goals):
+    said = _BANNER_LED_NOTICE + "\nPlease fix the letter monitor tonight"
+    assert derive_and_set_goal_from_prompt(said) == "Please fix the letter monitor tonight"
+    assert "task-notification" not in goals()[0]["original_words"]
+    assert "automated" not in goals()[0]["original_words"]
+
+
+def test_his_own_sentence_about_the_banner_is_filed_whole(goals):
+    """Aletheia's #907 second problem: it was cut at the banner to 'When you see'."""
+    said = "When you see [SYSTEM NOTIFICATION - NOT USER INPUT] please build a tool that tells it apart from me"
+    assert derive_and_set_goal_from_prompt(said) == said
+    assert goals()[0]["text"] == said
+
+
 def test_an_envelope_that_never_closes_then_his_words_is_not_derived_a_known_edge(goals):
     """Characterised, not fixed: the shared list strips an unclosed envelope to the end of the text, so his
     words after a truncated notice are read as part of it. Pinned so nobody thinks this case works."""
