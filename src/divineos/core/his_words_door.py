@@ -393,6 +393,19 @@ def softened(text: str) -> str | None:
     return None
 
 
+def words_beyond_anchor(text: str) -> int:
+    """How many words of ``text`` lie beyond the anchor of the rewrite it matched; 0 when none matched.
+
+    Only a COUNT: ``softened`` replaces the whole row with his calm version (showing a hard line is the worse
+    failure, and the anchor's span cannot be cut out of the original text safely), so words written beside
+    the hard line are held back with it. The count lets the caller say so (Aletheia, 2026-12-21)."""
+    plain = _words(text)
+    for anchor, _shown, _said in _replacement_entries():
+        if anchor and anchor in plain:
+            return max(0, len(plain.split()) - len(anchor.split()))
+    return 0
+
+
 def soften_hits(hits: list["Hit"]) -> list["Hit"]:
     """Hits with each rewritten line replaced by his clear-headed version (same day, same score)."""
     out = []

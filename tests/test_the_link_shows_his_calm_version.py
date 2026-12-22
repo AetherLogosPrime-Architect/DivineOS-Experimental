@@ -24,6 +24,15 @@ def _write(tmp_path, entries):
     return path
 
 
+def _no_shelf(monkeypatch):
+    """Main's loaders ask his shelf (rows he has held) before loading a row, by text and by meaning, and an
+    unreadable shelf makes a lane stay silent. These tests are about the CALM VERSION, not the shelf (main has its
+    own tests for that), so the shelf is a clear one here: nothing is held. Without it every row here is skipped."""
+    monkeypatch.setattr(
+        mlr, "_shelf_skipper", lambda lane, **kw: lambda text, shown, embedding: False
+    )
+
+
 def _loaded(monkeypatch, texts):
     import divineos.core.corrections as cmod
 
@@ -39,6 +48,7 @@ def _loaded(monkeypatch, texts):
         return np.ones(4, dtype=np.float32)
 
     monkeypatch.setattr(mlr, "_embed_text_impl", embed)
+    _no_shelf(monkeypatch)
     return mlr._load_corrections(), seen
 
 
@@ -147,6 +157,7 @@ def test_his_open_worklist_rows_are_shown_as_his_calm_version_too(tmp_path, monk
     monkeypatch.setattr(
         mlr, "_embed_text_impl", lambda t: seen.append(t) or np.ones(4, dtype=np.float32)
     )
+    _no_shelf(monkeypatch)
     items = mlr._load_worklist()
     assert CALM in items[0].content and "dismissal" not in items[0].content
     assert seen == [items[0].content]
@@ -244,3 +255,52 @@ def test_an_empty_anchor_matches_nothing(tmp_path, monkeypatch):
     )
     items, _ = _loaded(monkeypatch, [ANGRY])
     assert items[0].content == ANGRY
+
+
+ANCHOR = "being told nothing needs you is a dismissal"
+RULE_BESIDE_IT = "Always run the full suite before pushing, then post the receipt in the letter."
+
+
+def test_a_row_longer_than_its_anchor_says_the_rest_is_not_shown_and_how_much(
+    tmp_path, monkeypatch
+):
+    """Aletheia, 2026-12-21: a rule written beside a hard line stopped reaching me, and nothing said so.
+
+    The calm version still replaces the whole row (showing a hard line is the worse failure, and the anchor's
+    span cannot be cut out of the original text safely), but the row now says its other words are held back
+    and how many, so the loss is visible and the row itself can be opened."""
+    monkeypatch.setattr(
+        door,
+        "REPLACEMENTS",
+        _write(tmp_path, [{"anchor": ANCHOR, "shown_instead": CALM, "said": "2026-10-30"}]),
+    )
+    row = f"Lesson: {ANGRY}. {RULE_BESIDE_IT}"
+    items, _ = _loaded(monkeypatch, [row])
+    extra = len(door._words(row).split()) - len(door._words(ANCHOR).split())
+    assert CALM in items[0].content
+    assert "dismissal" not in items[0].content  # the hard line is still never shown
+    assert "full suite" not in items[0].content  # and the rule stays held back with it
+    assert f"{extra} more words" in items[0].content
+    assert "open the row itself" in items[0].content
+
+
+def test_a_row_that_is_only_its_anchor_carries_no_such_note(tmp_path, monkeypatch):
+    """The control: when nothing sits beside the hard line there is nothing held back to point at."""
+    monkeypatch.setattr(
+        door,
+        "REPLACEMENTS",
+        _write(tmp_path, [{"anchor": ANCHOR, "shown_instead": CALM, "said": "2026-10-30"}]),
+    )
+    items, _ = _loaded(monkeypatch, [ANCHOR])
+    assert CALM in items[0].content
+    assert "more words" not in items[0].content
+
+
+def test_an_unreadable_replacements_file_reads_as_empty_not_as_a_crash(tmp_path, monkeypatch):
+    """Aletheia's unpinned guard: a file that exists and is not valid JSON must show the text unchanged."""
+    broken = tmp_path / "replacements.json"
+    broken.write_text("{ this is not json", encoding="utf-8")
+    monkeypatch.setattr(door, "REPLACEMENTS", broken)
+    items, _ = _loaded(monkeypatch, [ANGRY])
+    assert items[0].content == ANGRY
+    assert door.words_beyond_anchor(ANGRY) == 0

@@ -389,12 +389,25 @@ def synthesize_topic(prompt: str, recent_context: str | None) -> str:
 
 _EMBEDDING_CACHE: dict[MemoryLinkageSource, list[_CachedItem]] = {}
 
+#: A row shown as his calm version says its other words are held back only when at least this many sit beside the
+#: hard line; a few framing words ("Lesson:", a date) are not worth a note.
+_HELD_BACK_NOTED_FROM = 8
+
 
 def _calm_or_same(text: str) -> str:
     """His calm version of a hard line when he has given one (his_words_door.softened), else the text unchanged."""
-    from divineos.core.his_words_door import softened
+    from divineos.core.his_words_door import softened, words_beyond_anchor
 
-    return softened(text) or text
+    calm = softened(text)
+    if not calm:
+        return text
+    # The whole row stands behind his calm line (showing a hard line is the worse failure). Words written
+    # beside it, such as a rule, are held back with it, so say that and how many, and where to read them
+    # (Aletheia, 2026-12-21): the loss is visible, never silent.
+    extra = words_beyond_anchor(text)
+    if extra >= _HELD_BACK_NOTED_FROM:
+        calm += f" [{extra} more words of this row are held back with it; open the row itself to read them]"
+    return calm
 
 
 def _load_corrections() -> list[_CachedItem]:
