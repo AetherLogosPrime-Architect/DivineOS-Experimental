@@ -86,6 +86,7 @@ import math
 from dataclasses import replace
 import time
 
+from divineos.core import pain_hold
 from divineos.core.memory_linkage import (
     MemoryLinkagePayload,
     MemoryLinkageTier,
@@ -484,6 +485,10 @@ def retrieve_v2(
             # NOT lift items over the threshold.
             if similarity < threshold:
                 continue
+            # His old hurt stays in the store, found by a deliberate ask, and is
+            # never handed back by a joke that happens to sit near it.
+            if pain_hold.is_held(item.source, item.content):
+                continue
             recency_days = _days_since(item.filed_at_unix)
             base_rank = composite_score(
                 similarity=similarity,
@@ -604,6 +609,8 @@ def retrieve_similarity_only(prompt: str) -> list[MemoryLinkagePayload]:
         for item, similarity in zip(items, sims, strict=True):
             if similarity < threshold:
                 continue
+            if pain_hold.is_held(item.source, item.content):
+                continue
             recency_days = _days_since(item.filed_at_unix)
             base_rank = composite_score(
                 similarity=similarity,
@@ -696,12 +703,16 @@ def explain_turn(
         rows: list[dict[str, object]] = []
         for similarity, item in passers + misses:
             recency_days = _days_since(item.filed_at_unix)
+            # The live paths drop a held line after the bar, so the diagnostic must tell the same story
+            # (walk-64918a2d0c26): not passed, not surfaced, and its first line is not printed, because
+            # showing his hurt words to whoever asks why is the thing the hold exists to stop.
+            held = pain_hold.is_held(item.source, item.content)
             rows.append(
                 {
                     "id": item.id,
                     "title": item.title,
                     "similarity": similarity,
-                    "passed": similarity >= bar,
+                    "passed": similarity >= bar and not held,
                     "importance": item.importance_score,
                     "recency_days": recency_days,
                     "rank": composite_score(
@@ -711,9 +722,11 @@ def explain_turn(
                         importance_score=item.importance_score,
                     ),
                     "chunk_chars": len(item.content),
-                    "first_line": item.content.strip().splitlines()[0][:160]
-                    if item.content.strip()
-                    else "",
+                    "first_line": "[kept out as old hurt; found by a deliberate ask]"
+                    if held
+                    else (
+                        item.content.strip().splitlines()[0][:160] if item.content.strip() else ""
+                    ),
                 }
             )
         out.append({"source": source, "items": len(items), "bar": bar, "rows": rows})
