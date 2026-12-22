@@ -10,4 +10,6 @@
 
 **What this does not do.** It does not change what counts as a pin, and it does not look at whether a deleted test's coverage moved somewhere else.
 
+**Limits, named so nobody reads this as more.** (1) A file git calls a type change (turned into a link) is outside the added/copied/modified/renamed filter and is not listed. (2) The lister and the reader look at different places: the list comes from the committed diff and the reader opens the path in the working tree, so a file deleted in the working tree but not yet committed would still be unreadable; the check runs on a pushed head, where the two agree. (3) `changed_test_files` still returns an empty list when git itself fails, which reads the same as "no test files changed"; that is a separate change.
+
 Author: aether
