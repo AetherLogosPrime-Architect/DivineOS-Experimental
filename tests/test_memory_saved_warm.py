@@ -143,6 +143,34 @@ def test_a_dead_runs_stale_lock_is_taken_over(world) -> None:
     assert len(calls) == 1
 
 
+def test_a_lock_expires_at_thirty_minutes_not_before_and_not_after(world) -> None:
+    """Aletheia's #869 hold: the 30-minute expiry was right but pinned by nothing. A 29-minute-old lock is a run
+    still going and must be left alone; a 31-minute-old one is a dead run and is taken over."""
+    import os
+    import time
+
+    memory, base = world
+    f = memory / "x.md"
+    f.write_text("x")
+    lock = base / "memory_warm.lock"
+    lock.write_text("999")
+    assert msw.LOCK_STALE_SECONDS == 30 * 60
+
+    live = time.time() - 29 * 60
+    os.utime(lock, (live, live))
+    assert msw._lock_is_live(lock) is True
+    calls, spawn = _spawned()
+    assert msw.on_write(f, directory=memory, base=base, spawn=spawn) != "started"
+    assert calls == []
+
+    stale = time.time() - 31 * 60
+    os.utime(lock, (stale, stale))
+    assert msw._lock_is_live(lock) is False
+    calls, spawn = _spawned()
+    assert msw.on_write(f, directory=memory, base=base, spawn=spawn) == "started"
+    assert len(calls) == 1
+
+
 def test_a_failure_to_start_is_said_not_swallowed(world, capsys) -> None:
     memory, base = world
     f = memory / "x.md"
