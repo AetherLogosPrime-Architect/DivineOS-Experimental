@@ -298,12 +298,17 @@ def test_the_block_names_what_the_writing_lane_could_not_read(monkeypatch):
     from divineos.core import memory_linkage_retriever_v2 as v2
 
     def unreadable_load():
+        # Also clears an embedder error left by an earlier test or by a machine with no model cached (GitHub's
+        # runner has none): this test is about the writing lane's words, not about whether a model is present.
         v1._LANE_STATE.update(
-            writing_unread=["could not read C:/x/dreams/gone: the folder is missing"]
+            writing_unread=["could not read C:/x/dreams/gone: the folder is missing"],
+            embedder_error=None,
+            drawer_error=None,
         )
 
     monkeypatch.setattr(v1, "_ensure_cache", unreadable_load)
     monkeypatch.setattr(v2, "_ensure_cache", unreadable_load)
+    monkeypatch.setattr(v1, "_embed_topic", lambda _t: None)
     monkeypatch.setattr(v2, "_embed_topic", lambda _t: None)
     block = memory_linkage.compose_block("anything at all")
     assert "writing lane" in block.text and "dreams/gone" in block.text

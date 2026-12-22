@@ -64,7 +64,7 @@ def default_registry_path() -> Path:
 
 def folder_id(path: Path | str) -> str:
     resolved = Path(path).resolve().as_posix().lower()
-    return hashlib.sha1(resolved.encode("utf-8")).hexdigest()[:10]
+    return hashlib.sha1(resolved.encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
 
 
 def register_folder(
@@ -148,7 +148,9 @@ def file_key(path: Path | str, text: str | None = None) -> str:
     if text is None:
         text = _read_head(path)
     title, opening = _title_and_opening(text, path.stem)
-    digest = hashlib.sha1(f"{title}\n{opening}".encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.sha1(f"{title}\n{opening}".encode("utf-8"), usedforsecurity=False).hexdigest()[
+        :8
+    ]
     return f"{_slug(title)}-{digest}"
 
 
@@ -202,6 +204,28 @@ def _why_file_stays_shut(md: Path, resolved_root: Path) -> str | None:
     return None
 
 
+def _markdown_files(root: Path) -> list[Path]:
+    """Every .md under ``root``, walking THROUGH directory links, the same way on every machine.
+
+    ``Path.rglob`` follows a Windows junction but not a Linux symlink, so a link inside a read folder was opened
+    and judged on one machine and skipped without a word on the other (GitHub's runner, #878). Walking with
+    ``followlinks`` makes both machines meet the file and judge it by where it really is, so a link that leads
+    out is said aloud everywhere. A folder already walked (by real path) is not walked again, so a link that
+    points back up the tree cannot loop.
+    """
+    found: list[Path] = []
+    walked: set[str] = set()
+    for here, dirs, files in os.walk(root, followlinks=True):
+        real = os.path.realpath(here)
+        if real in walked:
+            dirs[:] = []
+            continue
+        walked.add(real)
+        # A directory named like a markdown file is met too (as rglob met it), so it is said, not skipped.
+        found.extend(Path(here) / name for name in (*files, *dirs) if name.lower().endswith(".md"))
+    return sorted(found)
+
+
 def _is_draft(md: Path, root: Path, entry: dict) -> bool:
     if entry.get("unfinished"):
         return True
@@ -234,7 +258,7 @@ def registered_items(
             sink.append(f"could not read {root.as_posix()}: the folder is missing")
             continue
         resolved_root = root.resolve()
-        for md in sorted(root.rglob("*.md")):
+        for md in _markdown_files(root):
             kept_out = _why_file_stays_shut(md, resolved_root)
             if kept_out:
                 sink.append(f"not opened {md.as_posix()}: {kept_out}")
