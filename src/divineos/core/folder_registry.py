@@ -6,6 +6,17 @@ may read it (`read`) or must never (`never`, with a reason). The adapter reads
 this list; nothing here ranks or judges.
 
 An arrival shows a file's title, whose it is and a pointer, never its body.
+
+Three design facts worth knowing before leaning on this (Aletheia, #878 review, 2026-12-21):
+
+* ``never`` is not sticky. The latest line for a folder wins, so a later ``read`` line for the same folder
+  re-opens it. Shutting a folder for good means not registering ``read`` for it again.
+* One malformed registry line silences the whole lane: the loader raises, and the lane's state says so aloud
+  instead of showing a partial list. The registry is appended to the ordinary way, so two seats writing at
+  once can lose or garble a line; the shared ``write_at_end`` is the answer when that matters.
+* A ``read`` folder includes its subfolders. A file is opened only when its REAL location, after links are
+  followed, is still inside the registered folder and not in a protected place: a junction or link placed
+  inside a read folder that leads out of it is skipped and said aloud, never followed.
 """
 
 from __future__ import annotations
@@ -103,9 +114,19 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "untitled"
 
 
+# More than this is never needed: the title is near the top and the encoder only uses OPENING_CHARS. A 150 MB
+# file once peaked near 450 MB because the whole file was read for 4,000 characters.
+MAX_READ_CHARS = 64_000
+
+
+def _read_head(path: Path | str) -> str:
+    with Path(path).open("r", encoding="utf-8", errors="replace") as fh:
+        return fh.read(MAX_READ_CHARS)
+
+
 def file_key(path: Path | str) -> str:
     path = Path(path)
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = _read_head(path)
     title, opening = _title_and_opening(text, path.stem)
     digest = hashlib.sha1(f"{title}\n{opening}".encode("utf-8")).hexdigest()[:8]
     return f"{_slug(title)}-{digest}"
@@ -140,6 +161,27 @@ def _why_not_opened(entry: dict, root: Path) -> str | None:
     return None
 
 
+def _why_file_stays_shut(md: Path, resolved_root: Path) -> str | None:
+    """None when this file may be opened; otherwise why not, judged on where it REALLY is.
+
+    The folder check looks at the folder that was registered, not at what is inside it, and ``rglob`` walks
+    through a junction or link. A link inside a read folder that leads out of it (a stray shortcut, a sync tool)
+    would open files from wherever it points, Dad's protected shelf included (Aletheia, #878, 2026-12-21).
+    """
+    try:
+        real = md.resolve()
+    except OSError:
+        return "its real location could not be read"
+    if not _inside_or_equal(real, resolved_root):
+        return "it leads outside the registered folder"
+    if _PROTECTED_PART_NAMES & set(real.parts):
+        return "it is inside the vault or a git directory, which is protected"
+    for protected in _protected_paths():
+        if _inside_or_equal(real, protected):
+            return f"it is inside {protected.name}, which is protected"
+    return None
+
+
 def _is_draft(md: Path, root: Path, entry: dict) -> bool:
     if entry.get("unfinished"):
         return True
@@ -171,9 +213,14 @@ def registered_items(
         if not root.is_dir():
             sink.append(f"could not read {root.as_posix()}: the folder is missing")
             continue
+        resolved_root = root.resolve()
         for md in sorted(root.rglob("*.md")):
+            kept_out = _why_file_stays_shut(md, resolved_root)
+            if kept_out:
+                sink.append(f"not opened {md.as_posix()}: {kept_out}")
+                continue
             try:
-                text = md.read_text(encoding="utf-8", errors="replace")
+                text = _read_head(md)
             except OSError as exc:
                 sink.append(f"could not read {md.as_posix()}: {type(exc).__name__}")
                 continue

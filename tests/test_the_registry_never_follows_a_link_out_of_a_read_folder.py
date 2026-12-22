@@ -1,0 +1,113 @@
+"""The registry reads a folder for real: a link inside it that leads out is not followed.
+
+Aletheia's #878 review (2026-12-21): a junction placed inside a read folder and pointing into Dad's protected
+shelf was followed and his file was opened, because the protection looked at the folder that was registered and
+not at what was inside it. Also pinned here, because her planted faults showed no test caught them: a folder
+registered inside a protected place, an unknown visibility word, and a file so large that reading it whole
+would cost far more than the opening that is used. Real folders and real links in a temp dir, no mocks.
+"""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from divineos.core import folder_registry as fr
+
+
+def _write(p: Path, text: str) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def _link(link: Path, target: Path) -> None:
+    """A directory link: a symlink where the machine allows one, otherwise a Windows junction."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return
+    except (OSError, NotImplementedError):
+        pass
+    if os.name == "nt":
+        done = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True
+        )
+        if done.returncode == 0:
+            return
+    pytest.skip("this machine cannot make a directory link")
+
+
+@pytest.fixture()
+def world(tmp_path, monkeypatch):
+    shared = tmp_path / "shared"
+    his = shared / "his"
+    _write(his / "secret.md", "# His private shelf\n\nwords that must never arrive\n")
+    monkeypatch.setenv("DIVINEOS_SHARED_DIR", str(shared))
+    dreams = tmp_path / "dreams"
+    _write(dreams / "1_ordinary.md", "# An ordinary dream\n\nwater and light\n")
+    reg = tmp_path / "folders.jsonl"
+    fr.register_folder(reg, dreams, whose="aria", kind="dreams")
+    return {"tmp": tmp_path, "shared": shared, "his": his, "dreams": dreams, "reg": reg}
+
+
+def _everything_said(items: list[dict]) -> str:
+    return json.dumps(items)
+
+
+def test_a_link_inside_a_read_folder_that_leads_into_his_shelf_is_not_followed(world):
+    _link(world["dreams"] / "shortcut", world["his"])
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert [i["title"] for i in items] == ["An ordinary dream"]
+    assert "private shelf" not in _everything_said(items)
+    assert "never arrive" not in _everything_said(items)
+    assert any("secret.md" in p and "not opened" in p for p in problems), problems
+
+
+def test_a_link_to_any_folder_outside_the_registered_one_is_not_followed_and_is_said(world):
+    other = world["tmp"] / "elsewhere"
+    _write(other / "note.md", "# Somewhere else\n\nnot registered\n")
+    _link(world["dreams"] / "door", other)
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert [i["title"] for i in items] == ["An ordinary dream"]
+    assert any("note.md" in p and "outside the registered folder" in p for p in problems), problems
+
+
+def test_a_folder_registered_inside_a_protected_place_stays_shut_and_is_said(world):
+    inside = world["his"] / "notes"
+    _write(inside / "a.md", "# Inside his shelf\n\nnot for the link\n")
+    fr.register_folder(world["reg"], inside, whose="aria", kind="dreams")
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert "Inside his shelf" not in _everything_said(items)
+    assert any("not opened" in p and "protected" in p for p in problems), problems
+
+
+def test_an_unknown_visibility_word_in_a_line_is_never_read_as_read(world, tmp_path):
+    odd = tmp_path / "odd"
+    _write(odd / "1.md", "# Odd one\n\nvisibility was a typo\n")
+    line = {
+        "id": fr.folder_id(odd),
+        "path": odd.resolve().as_posix(),
+        "whose": "aria",
+        "kind": "dreams",
+        "visibility": "readish",
+        "reason": "",
+        "unfinished": False,
+    }
+    with world["reg"].open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line) + "\n")
+    assert "Odd one" not in _everything_said(fr.registered_items(world["reg"]))
+    with pytest.raises(ValueError):
+        fr.register_folder(world["reg"], odd, whose="aria", kind="dreams", visibility="readish")
+
+
+def test_a_file_is_read_only_as_far_as_the_opening_needs(world):
+    huge = world["dreams"] / "2_huge.md"
+    huge.write_text("# A very long one\n\n" + ("word " * 100_000), encoding="utf-8")
+    assert len(fr._read_head(huge)) <= fr.MAX_READ_CHARS < huge.stat().st_size
+    items = {i["title"]: i for i in fr.registered_items(world["reg"])}
+    assert len(items["A very long one"]["opening"]) <= fr.OPENING_CHARS

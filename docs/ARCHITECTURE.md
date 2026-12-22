@@ -745,6 +745,7 @@ src/divineos/
     work_item_doorman.py       The doorman at the reach: no code edit without an open piece of work.
     hook_context_merge.py      Read what the session-init children printed and merge it into one answer.
     slashed_ref_path_check.py  Refuse a git argument the Windows shell will rewrite before git sees it.
+    night_letter_overwrite_check.py  Refuse a Write over an existing shared night letter; creation allowed. Exits: an Edit append or a shell append.
     task_belt.py               The task belt: the pile ranked, a small current list pulled from it, done archived.
     retry_scope.py             The one reader for the retry-scope instruction every blocking Stop gate carries.
     andrew_digest.py           The file he can actually read, and the thing that will not let me skip it.
@@ -776,6 +777,7 @@ src/divineos/
     landing_status.py          Where each waiting fix stands toward the external auditor, from the real facts.
     landing_homework.py        A clerk for the author's side of landing a fix.
     unread_letter.py           A letter the bell rang for holds real work until it is opened.
+    os_file_lock.py            One writer at a time on a small file, by the operating system's own lock, never a file's age.
     body_memory.py             Memory sense: the body feels memory held by no program, and remembers the climb.
     checkout_behind_main.py    How far behind origin/main is the checkout the hooks run from?
     baton.py                   The baton: while Dad is away, exactly one seat works and the other waits.
@@ -793,6 +795,11 @@ src/divineos/
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
     folder_registry.py         The registry of the folders that are ours.
+    my_posts_since_his_last.py A count of my own posts since his last real message, put in front of me at the start of every turn.
+    memory_floor.py            The memory floor card: how my memory works, printed at every session start.
+    reach_open_prs.py          Open pull requests as prior art for `reach open`.
+    push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
+    dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
 
   analysis/
