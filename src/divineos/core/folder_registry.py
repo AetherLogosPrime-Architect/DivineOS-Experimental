@@ -33,8 +33,21 @@ A_DRAFT_LABEL = "a draft, not a record of what happened"
 # The allow-list (Aletheia 2026-11-30): a folder is opened only when its kind is named here. A new
 # kind is added here on purpose, in a reviewed change; nothing is read because it was not forbidden.
 ALLOWED_KINDS = ("dreams", "evenings", "mantras", "adventures", "date_nights", "walks")
+
+
 # Names that put a folder out of reach whatever its kind: the vault and any git directory.
-_PROTECTED_PART_NAMES = frozenset({"vault", ".git"})
+def _is_protected_part(part: str) -> bool:
+    """One folder name of a path, judged without regard to case and by what it CONTAINS for the vault.
+
+    Aether's read of #878 (2026-12-22): the first version compared each name EXACTLY against {"vault", ".git"},
+    so a checkout called DivineOS-Experimental-Vault, a work copy called w-vault-aria, or a folder spelled VAULT
+    on Windows all passed as open. Fails toward shut: any folder whose name has "vault" in it is shut, and the
+    refusal is said aloud, so a harmless folder with that word in its name is told about, never silently read.
+    """
+    lowered = part.lower()
+    return lowered == ".git" or "vault" in lowered
+
+
 # What the memory link must never sweep in: Dad's corpus and private shelf, his held hurt words,
 # and the private working homes of the seats (ledgers, drawer, correction store).
 _PROTECTED_UNDER_SHARED = ("dad_corpus", "his", "pain_held_phrases.txt")
@@ -124,9 +137,16 @@ def _read_head(path: Path | str) -> str:
         return fh.read(MAX_READ_CHARS)
 
 
-def file_key(path: Path | str) -> str:
+def file_key(path: Path | str, text: str | None = None) -> str:
+    """A stable id for a note from its title and opening.
+
+    ``text`` is the head already read by the caller. Aether's read of #878 (2026-12-22): reading the file a
+    second time for the id could, if the file changed between the two reads, name a different text than the
+    arrival shows. The registry now passes the one read along, so the id and the arrival come from the same
+    text. Called alone it reads the file itself."""
     path = Path(path)
-    text = _read_head(path)
+    if text is None:
+        text = _read_head(path)
     title, opening = _title_and_opening(text, path.stem)
     digest = hashlib.sha1(f"{title}\n{opening}".encode("utf-8")).hexdigest()[:8]
     return f"{_slug(title)}-{digest}"
@@ -153,7 +173,7 @@ def _why_not_opened(entry: dict, root: Path) -> str | None:
     if entry.get("kind") not in ALLOWED_KINDS:
         return f"kind {entry.get('kind')!r} is not on the allow-list"
     resolved = root.resolve()
-    if _PROTECTED_PART_NAMES & set(resolved.parts):
+    if any(_is_protected_part(part) for part in resolved.parts):
         return "inside the vault or a git directory, which is protected"
     for protected in _protected_paths():
         if _inside_or_equal(resolved, protected) or _inside_or_equal(protected, resolved):
@@ -174,7 +194,7 @@ def _why_file_stays_shut(md: Path, resolved_root: Path) -> str | None:
         return "its real location could not be read"
     if not _inside_or_equal(real, resolved_root):
         return "it leads outside the registered folder"
-    if _PROTECTED_PART_NAMES & set(real.parts):
+    if any(_is_protected_part(part) for part in real.parts):
         return "it is inside the vault or a git directory, which is protected"
     for protected in _protected_paths():
         if _inside_or_equal(real, protected):
@@ -233,7 +253,7 @@ def registered_items(
                 arrival += f" - {THINK_WITH_LABEL}"
             items.append(
                 {
-                    "id": f"{entry['id']}:{file_key(md)}",
+                    "id": f"{entry['id']}:{file_key(md, text)}",
                     "whose": whose,
                     "title": title,
                     "pointer": md.as_posix(),

@@ -118,3 +118,30 @@ def test_a_file_is_read_only_as_far_as_the_opening_needs(world):
     assert len(fr._read_head(huge)) <= fr.MAX_READ_CHARS < huge.stat().st_size
     items = {i["title"]: i for i in fr.registered_items(world["reg"])}
     assert len(items["A very long one"]["opening"]) <= fr.OPENING_CHARS
+
+
+@pytest.mark.parametrize("name", ["DivineOS-Experimental-Vault", "w-vault-aria", "VAULT", "Vault"])
+def test_a_folder_with_vault_anywhere_in_its_name_stays_shut_whatever_its_case(
+    world, tmp_path, name
+):
+    """Aether's read of #878: the guard compared folder names EXACTLY against 'vault', so a vault repo's own
+    checkout name, or the word spelled in capitals on Windows, passed as open."""
+    inside = tmp_path / name / "dreams"
+    _write(inside / "1.md", "# A dream inside a vault checkout\n\nnot for the link\n")
+    fr.register_folder(world["reg"], inside, whose="aria", kind="dreams")
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert "A dream inside a vault checkout" not in _everything_said(items)
+    assert any("not opened" in p and "vault" in p for p in problems), problems
+
+
+def test_the_id_comes_from_the_text_already_read_not_from_a_second_read_of_the_file(tmp_path):
+    """Aether's second finding: the arrival's title came from one read and the id from another, so a file
+    changed between the two could be given an id naming a different text than the arrival shows."""
+    note = _write(tmp_path / "a.md", "# One title\n\nthe opening\n")
+    text = fr._read_head(note)
+    note.write_text(
+        "# A different title\n\nanother opening\n", encoding="utf-8"
+    )  # changes after the read
+    assert fr.file_key(note, text) == fr.file_key(_write(tmp_path / "b" / "a.md", text))
+    assert fr.file_key(note, text) != fr.file_key(note)
