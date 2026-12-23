@@ -23,6 +23,8 @@ def _denied(command: str) -> bool:
         "git commit -m x\ntail -n 5 out.log",
         "git commit -m x|tail -n 5",
         "git commit -m x&&sort -n numbers.txt",
+        'git commit -m "fix (the -n case)"',
+        "(git commit -m x); tail -n 5 out.log",
     ],
 )
 def test_a_later_commands_dash_n_is_not_the_commits(command: str) -> None:
@@ -41,6 +43,13 @@ def test_a_later_commands_dash_n_is_not_the_commits(command: str) -> None:
         'git commit -m "one; two" -n',
         'git commit -m "line\nline" --no-verify',
         "git push origin main|cat;git commit -nm x",
+        "(git commit -n -m x)",
+        "out=$(git commit -n -m x)",
+        "out=`git commit -n -m x`",
+        "(git commit --no-verify -m x)",
+        "out=$(git push --no-verify origin main)",
+        "(cd a&&git commit -n -m x)",
+        "cat <(git commit -n -m x)",
     ],
 )
 def test_a_real_skip_is_still_caught(command: str) -> None:

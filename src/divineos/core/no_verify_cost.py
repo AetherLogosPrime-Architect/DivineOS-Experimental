@@ -73,7 +73,8 @@ def _strip_heredocs(cmd: str) -> str:
     return _HEREDOC_RE.sub(" ", cmd)
 
 
-_SEPARATOR_CHARS = ";&|\n"
+_GROUPING_CHARS = "()`"  # ( ... ), $( ... ) and backticks each start a command of their own
+_SEPARATOR_CHARS = ";&|\n" + _GROUPING_CHARS
 
 
 def _split(cmd: str) -> list[str]:
@@ -96,11 +97,21 @@ def _split(cmd: str) -> list[str]:
 _NO_VERIFY_FLAGS = ("--no-verify", "-n")
 
 
+def _ends_a_command(tok: str) -> bool:
+    """A run of separators, or a bracket run that may carry a redirect, as in ``<(``."""
+    chars = set(tok)
+    if not chars:
+        return False
+    if chars <= set(_SEPARATOR_CHARS):
+        return True
+    return bool(chars & set(_GROUPING_CHARS)) and chars <= set(_SEPARATOR_CHARS + "<>")
+
+
 def _segments(tokens: list[str]) -> list[list[str]]:
     """Split a token list on shell separators into independent commands."""
     out: list[list[str]] = [[]]
     for tok in tokens:
-        if tok and set(tok) <= set(_SEPARATOR_CHARS):
+        if _ends_a_command(tok):
             out.append([])
         else:
             out[-1].append(tok)
