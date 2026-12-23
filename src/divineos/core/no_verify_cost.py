@@ -73,7 +73,23 @@ def _strip_heredocs(cmd: str) -> str:
     return _HEREDOC_RE.sub(" ", cmd)
 
 
-_SHELL_SEPARATORS = ("&&", "||", ";", "|", "&")
+_SEPARATOR_CHARS = ";&|\n"
+
+
+def _split(cmd: str) -> list[str]:
+    """Shell words, with ``;`` ``&`` ``|`` and newlines split off even when glued to a word.
+
+    ``shlex.split`` only separates on spaces, so ``2>&1; tail -n 5`` stayed one command and tail's
+    ``-n`` was read as the commit's, while ``ok;git commit -n`` was never seen (2026-12-23). A
+    backslash before a newline continues the same command, so it is joined first.
+    """
+    cmd = cmd.replace("\\\r\n", " ").replace("\\\n", " ")
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=_SEPARATOR_CHARS + "<>")
+    lex.whitespace = " \t\r"
+    lex.whitespace_split = True
+    lex.commenters = ""
+    return list(lex)
+
 
 # `-n` is git commit's short form of --no-verify. Scoped per segment because
 # `-n` means entirely different things to other commands.
@@ -84,7 +100,7 @@ def _segments(tokens: list[str]) -> list[list[str]]:
     """Split a token list on shell separators into independent commands."""
     out: list[list[str]] = [[]]
     for tok in tokens:
-        if tok in _SHELL_SEPARATORS:
+        if tok and set(tok) <= set(_SEPARATOR_CHARS):
             out.append([])
         else:
             out[-1].append(tok)
@@ -180,7 +196,7 @@ def _has_unverified_git_write(tokens: list[str], depth: int = 0) -> str | None:
         if depth < _MAX_NESTING:
             for inner in _quoted_commands_in(seg):
                 try:
-                    inner_tokens = shlex.split(inner)
+                    inner_tokens = _split(inner)
                 except ValueError:
                     continue
                 found = _has_unverified_git_write(inner_tokens, depth + 1)
@@ -312,7 +328,7 @@ def decide(tool_input: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
 
     try:
-        tokens = shlex.split(_strip_heredocs(cmd))
+        tokens = _split(_strip_heredocs(cmd))
     except ValueError:
         # Malformed shell quoting — let it through; another gate catches.
         return None
