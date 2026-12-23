@@ -88,6 +88,16 @@ def test_a_keepsake_in_the_mansion_needs_no_work_item() -> None:
     assert doorman.needs_an_item([str(ROOT / "src" / "divineos" / "core" / "x.py")])
 
 
+def test_the_exempt_mansion_can_never_carry_tracked_code() -> None:
+    """The door waves mansion/ through, so only writing may ever be tracked there."""
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "mansion"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert [p for p in tracked if not p.endswith(".md")] == []
+
+
 def test_code_paths_do_open_work() -> None:
     for path in ("src/divineos/core/x.py", "scripts/check_thing.sh", "tests/test_x.py"):
         assert doorman.needs_an_item([str(ROOT / path)]), path
