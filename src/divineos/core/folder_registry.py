@@ -236,14 +236,22 @@ def _markdown_files(root: Path, resolved_root: Path, sink: list[str]) -> list[Pa
                     f"not opened {path.as_posix()}: inside the vault or a git directory, which is protected"
                 )
                 dirs.remove(name)
-            elif (path.is_symlink() or is_junction(path)) and not _inside_or_equal(
-                path.resolve(), resolved_root
-            ):
-                sink.append(
-                    f"not opened {path.as_posix()}: a link inside the folder leads out of it; "
-                    "nothing under it was listed"
-                )
-                dirs.remove(name)
+            elif path.is_symlink() or is_junction(path):
+                # A link is judged by where it REALLY leads, not by its own harmless-looking name: out of the
+                # folder, or into a protected-named folder that is still inside it (Aletheia, #934).
+                target = path.resolve()
+                if not _inside_or_equal(target, resolved_root):
+                    sink.append(
+                        f"not opened {path.as_posix()}: a link inside the folder leads out of it; "
+                        "nothing under it was listed"
+                    )
+                    dirs.remove(name)
+                elif any(_is_protected_part(part) for part in target.parts):
+                    sink.append(
+                        f"not opened {path.as_posix()}: a link inside the folder leads into the vault or "
+                        "a git directory, which is protected; nothing under it was listed"
+                    )
+                    dirs.remove(name)
         # A directory named like a markdown file is met too (as rglob met it), so it is said, not skipped.
         found.extend(Path(here) / name for name in (*files, *dirs) if name.lower().endswith(".md"))
     return sorted(found)

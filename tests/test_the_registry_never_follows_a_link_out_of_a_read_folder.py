@@ -207,6 +207,24 @@ def test_a_protected_named_folder_inside_a_read_folder_is_said_once_not_once_per
     assert len(problems) == 1 and name in problems[0] and "protected" in problems[0], problems
 
 
+def test_an_innocent_link_into_a_vault_named_folder_inside_the_root_is_said_once(world):
+    """Aletheia on #934: a link whose own name is harmless, pointing at a vault-named folder INSIDE the root, is not
+    'out', so it was walked and every file under it got a line. Judge a link by where it really leads."""
+    for n in range(5):
+        _write(world["dreams"] / "vault" / f"f_{n}.md", f"# File {n}\n\nbody\n")
+    _link(world["tmp"], world["dreams"] / "shortcut", world["dreams"] / "vault")
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert [i["title"] for i in items] == ["An ordinary dream"]
+    said = [p for p in problems if "shortcut" in p]
+    assert len(said) == 1 and "protected" in said[0] and "nothing under it was listed" in said[0], (
+        problems
+    )
+    assert len(problems) == 2, (
+        problems
+    )  # the vault folder itself, once; the link, once; no file lines
+
+
 def test_a_dream_whose_own_file_name_has_vault_in_it_is_read(world):
     """Dream 68, 'the closet that was a pantry that was a vault', was shut by its own name: the rule judged every
     part of the real path, the file's name included, when it exists to judge the folders ABOVE a file."""
