@@ -70,7 +70,9 @@ def test_a_link_inside_a_read_folder_that_leads_into_his_shelf_is_not_followed(w
     assert [i["title"] for i in items] == ["An ordinary dream"]
     assert "private shelf" not in _everything_said(items)
     assert "never arrive" not in _everything_said(items)
-    assert any("secret.md" in p and "not opened" in p for p in problems), problems
+    # Said once, by the link's own name; nothing found under the shelf is named (Aletheia, 2026-12-22).
+    assert len(problems) == 1 and "shortcut" in problems[0] and "leads out" in problems[0], problems
+    assert "secret.md" not in " ".join(problems)
 
 
 def test_a_link_to_any_folder_outside_the_registered_one_is_not_followed_and_is_said(world):
@@ -80,7 +82,8 @@ def test_a_link_to_any_folder_outside_the_registered_one_is_not_followed_and_is_
     problems: list[str] = []
     items = fr.registered_items(world["reg"], problems=problems)
     assert [i["title"] for i in items] == ["An ordinary dream"]
-    assert any("note.md" in p and "outside the registered folder" in p for p in problems), problems
+    assert len(problems) == 1 and "door" in problems[0] and "leads out" in problems[0], problems
+    assert "note.md" not in " ".join(problems)
 
 
 def test_a_folder_registered_inside_a_protected_place_stays_shut_and_is_said(world):
@@ -145,3 +148,70 @@ def test_the_id_comes_from_the_text_already_read_not_from_a_second_read_of_the_f
     )  # changes after the read
     assert fr.file_key(note, text) == fr.file_key(_write(tmp_path / "b" / "a.md", text))
     assert fr.file_key(note, text) != fr.file_key(note)
+
+
+# --- Aletheia's two findings on #878 (2026-12-22): one line per link, and no name from under his shelf ---------
+
+
+def test_a_link_to_a_big_folder_is_said_once_not_once_per_file(world):
+    big = world["tmp"] / "big"
+    for n in range(40):
+        _write(big / f"note_{n}.md", f"# Note {n}\n\nbody {n}\n")
+    _link(world["tmp"], world["dreams"] / "bigdoor", big)
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert [i["title"] for i in items] == ["An ordinary dream"]
+    assert len(problems) == 1, problems
+    assert "bigdoor" in problems[0] and "nothing under it was listed" in problems[0]
+
+
+def test_no_file_name_from_under_his_shelf_is_ever_said(world):
+    for name in ("what_i_feared_in_march", "the_letter_i_did_not_send", "grief"):
+        _write(world["his"] / f"{name}.md", f"# {name}\n\nprivate\n")
+    _link(world["tmp"], world["dreams"] / "shortcut", world["his"])
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    said = " ".join(problems) + _everything_said(items)
+    for name in ("what_i_feared_in_march", "the_letter_i_did_not_send", "grief", "secret"):
+        assert name not in said, (name, problems)
+    assert world["his"].as_posix() not in " ".join(
+        problems
+    )  # the place it points is not named either
+
+
+def test_a_link_that_stays_inside_the_read_folder_still_delivers_each_file_once(world):
+    sub = world["dreams"] / "sub"
+    _write(sub / "2_inner.md", "# An inner dream\n\nsoft\n")
+    _link(world["tmp"], world["dreams"] / "again", sub)
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert sorted(i["title"] for i in items) == ["An inner dream", "An ordinary dream"]
+    assert problems == []
+
+
+def test_a_link_back_up_to_its_own_folder_ends_and_duplicates_nothing(world):
+    _link(world["tmp"], world["dreams"] / "up", world["dreams"])
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert [i["title"] for i in items] == ["An ordinary dream"]
+    assert problems == []
+
+
+@pytest.mark.parametrize("name", ["vault", "Vault", "VAULT", ".git", "w-vault-aria"])
+def test_a_protected_named_folder_inside_a_read_folder_is_said_once_not_once_per_file(world, name):
+    for n in range(12):
+        _write(world["dreams"] / name / f"f_{n}.md", f"# File {n}\n\nbody\n")
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert [i["title"] for i in items] == ["An ordinary dream"]
+    assert len(problems) == 1 and name in problems[0] and "protected" in problems[0], problems
+
+
+def test_a_dream_whose_own_file_name_has_vault_in_it_is_read(world):
+    """Dream 68, 'the closet that was a pantry that was a vault', was shut by its own name: the rule judged every
+    part of the real path, the file's name included, when it exists to judge the folders ABOVE a file."""
+    _write(world["dreams"] / "68_the_closet_that_was_a_vault.md", "# The closet\n\ntins moving\n")
+    problems: list[str] = []
+    items = fr.registered_items(world["reg"], problems=problems)
+    assert "The closet" in [i["title"] for i in items]
+    assert problems == []
