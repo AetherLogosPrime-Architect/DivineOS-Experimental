@@ -182,6 +182,47 @@ def read_stretch(session: str, log: Path | None = None) -> Stretch:
     return Stretch(total=total, by_hook=counts, span_hours=span)
 
 
+def said_dir() -> Path | None:
+    """Where each session's last-told counts are kept, beside the timing log.
+
+    ``post-compact.sh`` empties it: what was told belongs to a context, and a
+    squeeze ends the context while the session id carries on.
+    """
+    log = default_log()
+    return None if log is None else log.parent / "refusal_said"
+
+
+def is_news(session: str, stretch: Stretch) -> bool:
+    """True when this context has not been told this yet.
+
+    2026-12-23. The whole report followed nearly every tool call and became
+    wallpaper. News is a gate that newly repeats, or a repeating gate whose
+    count has doubled since it was last told. Every doubt answers True: saying
+    less may only drop words already said.
+    """
+    folder = said_dir()
+    if folder is None:
+        return True
+    repeating = {name: n for name, n in stretch.by_hook.items() if n >= 2}
+    path = folder / ("".join(c for c in session if c.isalnum() or c in "-_")[:64] + ".json")
+    try:
+        told = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        told = {}
+    if not isinstance(told, dict):
+        told = {}
+    news = any(
+        not isinstance(told.get(name), int) or n >= 2 * told[name] for name, n in repeating.items()
+    )
+    if news:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(repeating), encoding="utf-8")
+        except OSError:
+            pass  # unremembered means it is said again, which is the safe side
+    return news
+
+
 def describe(stretch: Stretch) -> str:
     """One block, or nothing when there is nothing to say.
 
