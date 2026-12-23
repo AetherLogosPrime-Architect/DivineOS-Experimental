@@ -73,8 +73,68 @@ def _strip_heredocs(cmd: str) -> str:
     return _HEREDOC_RE.sub(" ", cmd)
 
 
-_GROUPING_CHARS = "()`"  # ( ... ), $( ... ) and backticks each start a command of their own
-_SEPARATOR_CHARS = ";&|\n" + _GROUPING_CHARS
+_SEPARATOR_CHARS = ";&|\n"
+
+
+def _closing_paren(cmd: str, start: int) -> int:
+    """Index of the ``)`` that closes the ``(`` at ``start``, ignoring quoted ones; -1 if none."""
+    depth, quote, i = 0, "", start
+    while i < len(cmd):
+        c = cmd[i]
+        if c == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if not depth:
+                return i
+        i += 1
+    return -1
+
+
+def _lift_inner_commands(cmd: str) -> tuple[str, list[str]]:
+    """Take ``( )``, ``$( )``, ``<( )`` and backtick bodies out, leaving a plain word behind.
+
+    Cutting the line at each bracket sawed the outer command in two, so ``git commit -m $(date)
+    --no-verify`` lost its flag (Aletheia, 2026-12-23). Lifted out, the outer command stays whole
+    and each body is read as a command of its own. Single quotes run nothing; double quotes still
+    run ``$( )`` and backticks, but a bare bracket inside them is just text.
+    """
+    outer: list[str] = []
+    bodies: list[str] = []
+    quote, i = "", 0
+    while i < len(cmd):
+        c = cmd[i]
+        if quote == "'":
+            quote = "" if c == "'" else quote
+        elif c == "\\":
+            outer.append(cmd[i : i + 2])
+            i += 2
+            continue
+        elif c == '"':
+            quote = "" if quote else c
+        elif c == "'" and not quote:
+            quote = c
+        else:
+            end = -1
+            if c == "`":
+                end = cmd.find("`", i + 1)
+            elif c == "(" and (not quote or cmd[i - 1 : i] == "$"):
+                end = _closing_paren(cmd, i)
+            if end > 0:
+                bodies.append(cmd[i + 1 : end])
+                outer.append("SUB")
+                i = end + 1
+                continue
+        outer.append(c)
+        i += 1
+    return "".join(outer), bodies
 
 
 def _split(cmd: str) -> list[str]:
@@ -84,12 +144,18 @@ def _split(cmd: str) -> list[str]:
     ``-n`` was read as the commit's, while ``ok;git commit -n`` was never seen (2026-12-23). A
     backslash before a newline continues the same command, so it is joined first.
     """
-    cmd = cmd.replace("\\\r\n", " ").replace("\\\n", " ")
-    lex = shlex.shlex(cmd, posix=True, punctuation_chars=_SEPARATOR_CHARS + "<>")
+    # A backslash (bash) or a spaced backtick (PowerShell) before a newline continues the line.
+    for joint in ("\\\r\n", "\\\n", " `\r\n", " `\n"):
+        cmd = cmd.replace(joint, " ")
+    outer, bodies = _lift_inner_commands(cmd)
+    lex = shlex.shlex(outer, posix=True, punctuation_chars=_SEPARATOR_CHARS + "<>")
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
-    return list(lex)
+    tokens = list(lex)
+    for body in bodies:
+        tokens += [";", *_split(body)]
+    return tokens
 
 
 # `-n` is git commit's short form of --no-verify. Scoped per segment because
@@ -97,21 +163,11 @@ def _split(cmd: str) -> list[str]:
 _NO_VERIFY_FLAGS = ("--no-verify", "-n")
 
 
-def _ends_a_command(tok: str) -> bool:
-    """A run of separators, or a bracket run that may carry a redirect, as in ``<(``."""
-    chars = set(tok)
-    if not chars:
-        return False
-    if chars <= set(_SEPARATOR_CHARS):
-        return True
-    return bool(chars & set(_GROUPING_CHARS)) and chars <= set(_SEPARATOR_CHARS + "<>")
-
-
 def _segments(tokens: list[str]) -> list[list[str]]:
     """Split a token list on shell separators into independent commands."""
     out: list[list[str]] = [[]]
     for tok in tokens:
-        if _ends_a_command(tok):
+        if tok and set(tok) <= set(_SEPARATOR_CHARS):
             out.append([])
         else:
             out[-1].append(tok)

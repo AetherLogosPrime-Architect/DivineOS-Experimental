@@ -25,6 +25,8 @@ def _denied(command: str) -> bool:
         "git commit -m x&&sort -n numbers.txt",
         'git commit -m "fix (the -n case)"',
         "(git commit -m x); tail -n 5 out.log",
+        "echo '$(git commit -n -m x)'",
+        "git commit -m $(tail -n 1 msg.txt)",
     ],
 )
 def test_a_later_commands_dash_n_is_not_the_commits(command: str) -> None:
@@ -50,6 +52,16 @@ def test_a_later_commands_dash_n_is_not_the_commits(command: str) -> None:
         "out=$(git push --no-verify origin main)",
         "(cd a&&git commit -n -m x)",
         "cat <(git commit -n -m x)",
+        "git commit -m $(date +%F) --no-verify",
+        "git commit -m $(git log -1 --format=%s) -n",
+        "git commit $(echo) --no-verify",
+        "git commit -F <(echo hi) --no-verify",
+        "git commit -m `date` --no-verify",
+        "git push origin $(git branch --show-current) --no-verify",
+        "git commit -m x `\n --no-verify",
+        "git commit -m (Get-Content msg.txt) --no-verify",
+        'echo "$(git commit -n -m x)"',
+        'echo "`git commit -n -m x`"',
     ],
 )
 def test_a_real_skip_is_still_caught(command: str) -> None:
