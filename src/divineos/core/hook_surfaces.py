@@ -609,7 +609,7 @@ def refusal_stretch_surface(payload: dict) -> SurfaceOutcome | None:
     if worst is None or worst[1] < 2:
         return None
     block = describe(stretch)
-    if not block or not is_news(session, stretch):
+    if not block or not is_news(session, stretch, str(payload.get("agent_id") or "")):
         return None
     return SurfaceOutcome(name="refusal_stretch", output=block)
 

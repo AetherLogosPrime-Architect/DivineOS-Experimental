@@ -266,6 +266,19 @@ class TestItIsSaidOnce:
         monkeypatch.setattr(rs, "said_dir", lambda: tmp_path / "said")
         return refusal_stretch_surface({"session_id": SESSION})
 
+    def test_a_helpers_hearing_does_not_use_up_my_telling(self, monkeypatch, tmp_path):
+        from divineos.core import refusal_stretches as rs
+        from divineos.core.hook_surfaces import refusal_stretch_surface
+
+        log = tmp_path / "hook_timing.jsonl"
+        log.write_text(chr(10).join([_row(SESSION, "a.sh", 2)] * 2) + chr(10), encoding="utf-8")
+        monkeypatch.setattr(rs, "default_log", lambda: log)
+        monkeypatch.setattr(rs, "said_dir", lambda: tmp_path / "said")
+        helper = {"session_id": SESSION, "agent_id": "helper-1"}
+        assert refusal_stretch_surface(helper) is not None
+        assert refusal_stretch_surface(helper) is None
+        assert refusal_stretch_surface({"session_id": SESSION}) is not None
+
     def test_an_unchanged_stretch_is_silent_the_second_time(self, monkeypatch, tmp_path):
         rows = [_row(SESSION, "a.sh", 2)] * 2
         assert self._say(monkeypatch, tmp_path, *rows) is not None

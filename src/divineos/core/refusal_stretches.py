@@ -50,6 +50,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 
 def default_log() -> Path | None:
     """Where the shared hook library's exit trap writes, or None.
@@ -192,7 +194,7 @@ def said_dir() -> Path | None:
     return None if log is None else log.parent / "refusal_said"
 
 
-def is_news(session: str, stretch: Stretch) -> bool:
+def is_news(session: str, stretch: Stretch, agent: str = "") -> bool:
     """True when this context has not been told this yet.
 
     2026-12-23. The whole report followed nearly every tool call and became
@@ -204,7 +206,11 @@ def is_news(session: str, stretch: Stretch) -> bool:
     if folder is None:
         return True
     repeating = {name: n for name, n in stretch.by_hook.items() if n >= 2}
-    path = folder / ("".join(c for c in session if c.isalnum() or c in "-_")[:64] + ".json")
+    # A helper shares my session id and has its own context, so it keeps its
+    # own note and never uses up my telling.
+    who = "".join(c for c in session if c.isalnum() or c in "-_")[:64]
+    helper = "".join(c for c in agent if c.isalnum() or c in "-_")[:64]
+    path = folder / (who + ("." + helper if helper else "") + ".json")
     try:
         told = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -217,7 +223,7 @@ def is_news(session: str, stretch: Stretch) -> bool:
     if news:
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(repeating), encoding="utf-8")
+            atomic_write_text(path, json.dumps(repeating), per_process=True)
         except OSError:
             pass  # unremembered means it is said again, which is the safe side
     return news
