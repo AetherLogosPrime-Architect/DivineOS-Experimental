@@ -77,6 +77,38 @@ def test_the_control_other_seat_gives_a_different_actor_so_a_retyped_literal_fai
     assert spy == ["aether", "aria"]
 
 
+def test_no_log_event_call_types_a_seat_name_as_its_actor_by_position():
+    """The text scan below reads `actor="aether"` and so cannot see `log_event("TYPE", "aether", ...)`, the
+    other way to hand the ledger an actor. Found on the first live walk of this change (walk-5fab73987b01):
+    the lens delivery logged actor 'aether' on Aria's seat while the scan passed. This reads the code as code:
+    the second positional argument of a log_event call, and an `actor=` keyword, when either is a seat's name.
+    """
+    import ast
+
+    seats = set(SIBLING_HOMES)
+    offenders: list[str] = []
+    for path in SRC.rglob("*.py"):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+            typed: list[ast.expr] = [kw.value for kw in node.keywords if kw.arg == "actor"]
+            if name == "log_event" and len(node.args) > 1:
+                typed.append(node.args[1])
+            for arg in typed:
+                if isinstance(arg, ast.Constant) and arg.value in seats:
+                    offenders.append(f"{path.relative_to(SRC.parent)}:{node.lineno}")
+    assert not offenders, (
+        "a seat's name typed in as the actor; use acting_seat():\n  "
+        + "\n  ".join(sorted(set(offenders)))
+    )
+
+
 def test_no_actor_is_typed_in_anywhere_in_src():
     # THE FLOOR, not the proof: the literal was copied into thirteen places because copying was the easiest
     # thing to write; this makes the copy the harder path (Dawkins).
