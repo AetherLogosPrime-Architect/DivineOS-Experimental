@@ -94,7 +94,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from divineos.core.sibling_corrections import held_now, mirror_path
+from divineos.core.sibling_corrections import printable_check, mirror_path
 
 # A correction surfaces when this many of its distinctive terms appear in the
 # context. One is too loose — common words would fire everything. Chosen at 2
@@ -176,8 +176,8 @@ def judged_mine(home: str | Path | None = None) -> tuple[list[tuple] | None, str
         return None, f"cannot query mirror: {exc}"
     finally:
         conn.close()
-    held = {name: held_now(name) for name in {r[0] for r in rows}}
-    return [r for r in rows if r[1] not in held[r[0]]], None
+    may_print = printable_check()
+    return [r for r in rows if may_print(r[0], r[1], r[2])], None
 
 
 def match_for_context(
