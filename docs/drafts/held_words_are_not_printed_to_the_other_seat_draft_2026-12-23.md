@@ -19,3 +19,10 @@ Limits:
 - This covers the sibling-correction printers only. Other places that print his
   lines (the words door, the lesson shelf, the quote refusal, the memory lanes,
   the repeated-request list, the identity anchors) do not ask this question yet.
+
+## Second piece: the words door and the lesson shelf
+These two read his words back on every message he sends, so they ask the same
+question through `may_quote`. A line with his clear-headed rewrite still shows
+the rewrite. A notebook that cannot be read means nothing is quoted, and it says
+so. Still not asking: the memory lanes, the quote refusal, the repeated-request
+list, the identity anchors.
