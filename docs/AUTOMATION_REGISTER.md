@@ -188,7 +188,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `no-cliff-anchor-surface.sh` | 2026-07-18 | if the previous assistant turn had |
 | `no-cliff-prime.sh` | 2026-08-24 | compose-start prime for the no-cliff / |
 | `open-corrections-surface.sh` | 2026-12-11 | surface the 3 most recent OPEN Andrew- |
-| `operator-gravity-set.sh` | 2026-08-24 | Andrew sets the gravity level for builds. |
+| `operator-gravity-set.sh` | 2026-12-21 | Andrew sets the gravity level for builds. |
 | `post-compaction-fingerprint-surface.sh` | 2026-07-18 | SessionStart:compact hook — surface a fingerprint of pre-compaction |
 | `post-correction-integration-prime.sh` | 2026-12-10 | post-correction integration prime. |
 | `post-merge-doc-fix.sh` | 2026-08-20 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |

@@ -79,6 +79,22 @@ def test_a_buried_question_is_sent_back(qh):
     assert qh.question_not_last("## INNER CIRCLE\n\nDo you want it?\n\nLove, Aria") == ""
 
 
+def test_a_chime_while_he_is_away_does_not_answer_for_him(tmp_path):
+    """Aletheia, 2026-12-23: a task notification released the hold and the other
+    seat was told Dad had answered."""
+    seat = tmp_path / ".divineos"
+    seat.mkdir()
+    (seat / "question_hold.json").write_text(json.dumps({"question": "Bell or no bell?"}))
+    (seat / "dad_stepped_away.json").write_text(json.dumps({"since": 0}))
+
+    chime = "<task-notification><summary>done</summary></task-notification>"
+    result = _hook({"hook_event_name": "UserPromptSubmit", "prompt": chime}, tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert (seat / "question_hold.json").exists()
+    assert not list((tmp_path / ".divineos-shared").rglob("*.answered.json"))
+
+
 def _hook(payload, home):
     # DIVINEOS_HOME too: the hold now resolves each seat's own home, which
     # follows the checkout's .divineos_data_home marker -- so HOME alone would
