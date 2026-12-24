@@ -232,7 +232,7 @@ def _isolated_db(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _his_stepping_away_is_the_tests_own(tmp_path, monkeypatch):
+def _his_stepping_away_is_the_tests_own(_isolated_db, tmp_path, monkeypatch):
     """No test can read or clear the live note that Dad stepped away.
 
     ``question_hold.AWAY`` is resolved when the module loads, before DIVINEOS_HOME is
