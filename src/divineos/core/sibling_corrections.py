@@ -140,6 +140,32 @@ def read_sibling(name: str, home: str | Path | None = None) -> SiblingStore:
     return SiblingStore(name=name, path=path, rows=list(rows))
 
 
+def _flat(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def unreadable(seats: tuple[SiblingStore, ...]) -> bool:
+    """A notebook that exists and cannot be read. One that was never there is not this."""
+    return any(s.error and s.error != "store does not exist" for s in seats)
+
+
+def may_quote() -> tuple[Callable[[str], bool], str]:
+    """For a printer that quotes him from somewhere other than a notebook row.
+
+    Returns (may this text be shown, why nothing can be). The second is empty
+    unless a notebook could not be read, so the caller can say so instead of
+    looking like nothing fitted.
+    """
+    seats = tuple(read_sibling(name) for name in SIBLING_HOMES)
+    check = printable_check(*seats)
+    why = (
+        "the held lines could not be checked, so none of his words are quoted"
+        if unreadable(seats)
+        else ""
+    )
+    return (lambda text: check("", -1, text)), why
+
+
 def printable_check(*stores: SiblingStore) -> Callable[[str, int, str], bool]:
     """The one question a printer of these lines asks: may (seat, row id, words) be shown?
 
@@ -149,20 +175,20 @@ def printable_check(*stores: SiblingStore) -> Callable[[str, int, str], bool]:
     made is still kept. A notebook that exists and cannot be read is not a clear
     shelf, so then nothing is printed. A notebook that was never there holds nothing.
 
-    Matching is on the text. A held saying worded differently in the other notebook
-    is not caught.
+    Matching is on the text, with capitals and spacing ignored. A held saying worded
+    differently elsewhere is not caught.
     """
     seats = stores or tuple(read_sibling(name) for name in SIBLING_HOMES)
-    damaged = any(s.error and s.error != "store does not exist" for s in seats)
+    damaged = unreadable(seats)
     held = [(s.name, r[0], r[3].strip()) for s in seats for r in s.rows or [] if r[2] == "HELD"]
     ids = {(name, row_id) for name, row_id, _ in held}
-    shelf = [words for _, _, words in held if words]
+    shelf = [_flat(words) for _, _, words in held if words]
 
     def may_print(seat: str, row_id: int, text: str) -> bool:
         words = text.strip()
         if damaged or (seat, row_id) in ids or pain_hold.is_held("correction", words):
             return False
-        return not any(same_line(line, words) for line in shelf)
+        return not any(same_line(line, _flat(words)) for line in shelf)
 
     return may_print
 
