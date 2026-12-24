@@ -897,10 +897,12 @@ def is_machine_origin_prompt(prompt: str) -> bool:
     return not remaining
 
 
-def hook_main() -> int:
+def hook_main(payload: dict | None = None) -> int:
     """Entry point for the UserPromptSubmit hook to call.
 
-    Reads UserPromptSubmit JSON from stdin, extracts the prior assistant
+    Takes the payload, or reads it from stdin when none is given: the doorbell
+    has already emptied stdin, so the router must hand over what it holds or
+    this hears nothing and says nothing (2026-12-24). Extracts the prior assistant
     turn from the transcript, classifies the user's new prompt for
     correction patterns, sets the gate-marker on block-tier matches,
     prints an advisory to stdout on advise-tier matches (lands as
@@ -916,7 +918,7 @@ def hook_main() -> int:
     import sys
 
     try:
-        data = json.loads(sys.stdin.read() or "{}")
+        data = payload if payload is not None else json.loads(sys.stdin.read() or "{}")
     except Exception:  # noqa: BLE001
         return 0
 

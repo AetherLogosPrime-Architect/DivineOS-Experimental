@@ -755,7 +755,7 @@ def correction_marker_surface(payload: dict) -> SurfaceOutcome | None:
     try:
         from divineos.core.correction_marker import hook_main
 
-        hook_main()
+        hook_main(payload)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name="correction_marker",
@@ -1163,7 +1163,7 @@ def time_estimate_surface(payload: dict) -> SurfaceOutcome | None:
     try:
         from divineos.core.time_calibration import hook_main
 
-        hook_main()
+        hook_main(payload)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name="time_estimate",
