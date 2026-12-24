@@ -13,9 +13,12 @@ corrections. He has forbidden a word list that blocks.
    correction, shows the line, and says I judge it and log it if it is one.
 3. The mark is kept for the record. It is shown once, on the message that made it.
 
+4. Nothing is filed into the correction list from his message (added the same
+   morning on Aletheia's answer: filing is judging). The automatic filing is
+   removed; whoever reads the line records it with `divineos correction`, or does not.
+
 **Not changed:** the stop gate's own marks still deny (older than this request, and
-the next piece of work, not this one). Filing his words into the correction list
-on detection is unchanged.
+the next piece of work, not this one).
 
 **Tests:** a mark from his message does not deny; a mark from another source still
 does; the surface prints his line.

@@ -90,7 +90,6 @@ def _gate_says(tmp_path: Path, monkeypatch, *sources: str) -> str:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("DIVINEOS_HOME", str(tmp_path / ".divineos"))
-    monkeypatch.setattr(correction_marker, "_auto_log_his_correction", lambda _text: None)
     for source in sources:
         correction_marker.set_marker(CORRECTION, source=source)
     return json.dumps(pre_tool_use_gate._check_gates())

@@ -607,23 +607,11 @@ def set_marker(
     except (ImportError, OSError, AttributeError):
         pass
 
-    # 2026-07-22 AUTOMATE-v1 (Aether + Aria + Andrew): auto-log the
-    # correction the moment the three-feature detector fires. Removes
-    # the clerical requirement to manually run `divineos correction`
-    # — the OS logs for me. The marker still sets so the gate still
-    # forces acknowledgment before proceeding. If `divineos correction`
-    # is invoked manually afterward, the resulting duplicate row is
-    # harmless (append-only corrections DB).
-    #
-    # Rationale per Andrew's OS-serves-me framework: full-auto for the
-    # clerical step (logging); the pointed-at cognitive work
-    # (integrating the correction into behavior) still requires me and
-    # is enforced by the marker+gate downstream.
-    # Only HIS words are filed as his correction. The gate's own diagnostic is
-    # not something he said (source recorded above), and filing it had put 91
-    # of the gate's strings into his list of open corrections.
+    # His message stops at the mark. A word list made the guess, so it files
+    # nothing in his name and sets no second marker whose gate denies (Aletheia,
+    # holding #943). Whoever reads the line files it, or does not.
     if source == SOURCE_HIS_MESSAGE:
-        _auto_log_his_correction(trigger_text)
+        return
 
     # Cascade: a correction is virtue-relevant by definition (the user
     # named drift). Set the compass-required marker so the next tool
@@ -633,10 +621,6 @@ def set_marker(
     # summary so the compass observation can see WHAT pattern fired rather
     # than just "correction was detected" — evidence-bearing principle
     # propagating downstream (Andrew 2026-06-19).
-    # Not for his message: that marker's gate denies, and a word list made this
-    # guess (Aletheia, holding #943: it would lock the seat on his kind words).
-    if source == SOURCE_HIS_MESSAGE:
-        return
     try:
         from divineos.core.compass_required_marker import (
             set_marker as _cr_set,
@@ -652,36 +636,6 @@ def set_marker(
             cr_summary = (trigger_text or "")[:120]
         _cr_set("correction", cr_summary)
     except (ImportError, OSError, AttributeError):
-        pass
-
-
-def _auto_log_his_correction(trigger_text: str) -> None:
-    """File his words as a correction the moment the detector fires.
-
-    2026-07-22 AUTOMATE-v1 (Aether + Aria + Andrew): removes the clerical step
-    of running ``divineos correction`` by hand; the marker still sets, so the
-    gate still forces the integration work. A duplicate row from a later manual
-    run is harmless (append-only corrections DB). Fail open: a failure here must
-    never break the hook.
-    """
-    try:
-        from divineos.core.corrections import log_correction
-        from divineos.core.session_manager import get_current_session_id
-
-        try:
-            session_id = get_current_session_id() or ""
-        except Exception:  # noqa: BLE001 — session_id is optional metadata
-            session_id = ""
-        log_correction((trigger_text or "")[:2000], session_id=session_id)
-        # Into the Andrew-correction-attribution tracker so it surfaces in the
-        # briefing with its integration status, like the manual command does.
-        try:
-            from divineos.core.andrew_correction_tracker import file_correction
-
-            file_correction((trigger_text or "")[:2000])
-        except Exception:  # noqa: BLE001 — observability boundary
-            pass
-    except Exception:  # noqa: BLE001 — fail open; never break the hook
         pass
 
 
