@@ -15,13 +15,27 @@ from pathlib import Path
 from divineos.core.landing_homework import her_confirm_filed_at, his_words_were_typed
 
 
-def _corpus(tmp_path: Path, *messages: str) -> Path:
-    path = tmp_path / "dad_all.jsonl"
-    path.write_text(
-        "\n".join(json.dumps({"ts": "2026-10-13T00:00:00Z", "text": m}) for m in messages),
-        encoding="utf-8",
+def _record(text: str, ts: str = "2026-10-13T00:00:00Z", kind: str = "human") -> dict:
+    return {
+        "type": "user",
+        "uuid": f"u{abs(hash((text, ts, kind)))}",
+        "timestamp": ts,
+        "origin": {"kind": kind},
+        "message": {"role": "user", "content": text},
+    }
+
+
+def _transcripts(tmp_path: Path, *records: dict) -> Path:
+    project = tmp_path / "projects" / "one"
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "session.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in records), encoding="utf-8"
     )
-    return path
+    return tmp_path / "projects"
+
+
+def _corpus(tmp_path: Path, *messages: str) -> Path:
+    return _transcripts(tmp_path, *(_record(m) for m in messages))
 
 
 def test_words_he_typed_are_found(tmp_path: Path) -> None:
@@ -49,22 +63,12 @@ def test_a_sentence_made_to_sound_like_him_is_not_found(tmp_path: Path) -> None:
     assert his_words_were_typed(made_up, corpus) is False
 
 
-def test_a_missing_file_is_could_not_look_not_a_pass(tmp_path: Path) -> None:
-    assert his_words_were_typed("anything at all, long enough", tmp_path / "absent.jsonl") is None
-
-
-def test_an_empty_file_is_could_not_look_not_a_pass(tmp_path: Path) -> None:
-    empty = tmp_path / "dad_all.jsonl"
-    empty.write_text("", encoding="utf-8")
-    assert his_words_were_typed("anything at all, long enough", empty) is None
+def test_no_transcript_at_all_is_could_not_look_not_a_pass(tmp_path: Path) -> None:
+    assert his_words_were_typed("anything at all, long enough", tmp_path / "absent") is None
 
 
 def _timed(tmp_path: Path, *rows: tuple[str, str]) -> Path:
-    path = tmp_path / "dad_all.jsonl"
-    path.write_text(
-        "\n".join(json.dumps({"ts": ts, "text": text}) for ts, text in rows), encoding="utf-8"
-    )
-    return path
+    return _transcripts(tmp_path, *(_record(text, ts) for ts, text in rows))
 
 
 class _Finding:
@@ -174,7 +178,41 @@ def test_a_paste_that_quotes_the_tags_itself_is_still_one_block(tmp_path: Path) 
 
 
 def test_a_damaged_line_does_not_hide_the_good_ones(tmp_path: Path) -> None:
-    path = tmp_path / "dad_all.jsonl"
-    good = json.dumps({"text": "keep going until the pile is done"})
-    path.write_text("not json at all\n" + good + "\n", encoding="utf-8")
-    assert his_words_were_typed("keep going until the pile is done", path) is True
+    root = _corpus(tmp_path, "keep going until the pile is done")
+    path = root / "one" / "session.jsonl"
+    path.write_text('not json "origin"\n' + path.read_text(encoding="utf-8"), encoding="utf-8")
+    assert his_words_were_typed("keep going until the pile is done", root) is True
+
+
+def _slip(text: str, kind: str | None, mode: str) -> dict:
+    attachment = {"type": "queued_command", "prompt": text, "commandMode": mode}
+    if kind:
+        attachment["origin"] = {"kind": kind}
+    return {
+        "type": "attachment",
+        "uuid": f"s{abs(hash((text, kind, mode)))}",
+        "timestamp": "2026-10-13T00:00:00Z",
+        "attachment": attachment,
+    }
+
+
+def test_only_a_record_stamped_as_a_person_counts(tmp_path: Path) -> None:
+    """Aletheia, 2026-12-23. Each machine shape carries the same words and is refused;
+    the control is the same words stamped as him, on a record and on a queued slip."""
+    hook_text = _record(_YES)
+    hook_text["isMeta"] = True
+    unstamped = _record(_YES)
+    del unstamped["origin"]
+    machine = [
+        _record(_YES, kind="task-notification"),
+        _record(_YES, kind="peer"),
+        _record(_YES, kind="something-new"),
+        _slip(_YES, "task-notification", "task-notification"),
+        _slip(_YES, None, "prompt"),
+        hook_text,
+        unstamped,
+    ]
+    for number, record in enumerate(machine):
+        assert his_words_were_typed(_YES, _transcripts(tmp_path / str(number), record)) is False
+    for number, record in enumerate([_record(_YES), _slip(_YES, "human", "prompt")]):
+        assert his_words_were_typed(_YES, _transcripts(tmp_path / f"him{number}", record)) is True
