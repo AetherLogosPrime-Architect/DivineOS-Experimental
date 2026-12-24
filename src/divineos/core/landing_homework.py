@@ -135,12 +135,13 @@ def his_words_were_typed(
 
     The quote must be a stretch of what he typed, outside any paste, compared in
     lower case with spaces collapsed. ``None`` means could not look (no transcript
-    could be read), which is not a pass and not a fail: the caller refuses on it.
+    could be read, or the words were not found and at least one could not be),
+    which is not a pass and not a fail: the caller refuses on it.
     """
     wanted = _squash(words.strip().strip("\"'\u201c\u201d\u2018\u2019"))
     if not wanted:
         return False
-    looked = False
+    looked = unread = False
     for path in (transcripts or _TRANSCRIPTS).glob("*/*.jsonl"):
         try:
             if after is not None and path.stat().st_mtime <= after.timestamp():
@@ -152,8 +153,8 @@ def his_words_were_typed(
                     if may_carry_arrival(line) and _typed_line_holds(line, wanted, after):
                         return True
         except OSError:
-            continue
-    return False if looked else None
+            unread = True  # his words may be in it, so "not typed" cannot be said
+    return False if looked and not unread else None
 
 
 def _typed_line_holds(line: str, wanted: str, after: datetime | None) -> bool:

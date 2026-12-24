@@ -336,7 +336,7 @@ def register(cli: click.Group) -> None:
             typed = his_words_were_typed(str(andrew_said), after=her_time)
             if typed is None:
                 raise ClerkRefused(
-                    "could not read any session transcript, so these words cannot be "
+                    "could not read every session transcript, so these words cannot be "
                     "checked. That is not a pass: nothing is filed on words I cannot find."
                 )
             if not typed:

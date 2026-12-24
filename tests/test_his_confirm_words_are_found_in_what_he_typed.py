@@ -67,6 +67,21 @@ def test_no_transcript_at_all_is_could_not_look_not_a_pass(tmp_path: Path) -> No
     assert his_words_were_typed("anything at all, long enough", tmp_path / "absent") is None
 
 
+def test_an_unreadable_transcript_is_could_not_look_unless_the_words_are_found(
+    tmp_path: Path,
+) -> None:
+    """Aletheia's hold on #942. A folder wearing a transcript's name cannot be opened."""
+    corpus = _corpus(tmp_path, "yes go ahead and write her")
+    (corpus / "one" / "locked.jsonl").mkdir()
+    assert his_words_were_typed("something he never typed at all", corpus) is None
+    assert his_words_were_typed("yes go ahead and write her", corpus) is True
+
+
+def test_a_queued_item_that_is_not_a_typed_prompt_is_not_his(tmp_path: Path) -> None:
+    corpus = _transcripts(tmp_path, _slip(_YES, "human", "task-notification"))
+    assert his_words_were_typed(_YES, corpus) is False
+
+
 def _timed(tmp_path: Path, *rows: tuple[str, str]) -> Path:
     return _transcripts(tmp_path, *(_record(text, ts) for ts, text in rows))
 
