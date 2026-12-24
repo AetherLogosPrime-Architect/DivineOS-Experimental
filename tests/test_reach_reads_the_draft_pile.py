@@ -103,6 +103,28 @@ def test_when_the_model_cannot_run_the_door_says_so_as_an_item(tmp_path: Path, m
     assert "no model here" in artifact
 
 
+def test_a_finished_draft_in_the_archive_is_still_found_and_marked(tmp_path: Path):
+    _model_or_skip()
+    pile = _pile(tmp_path, poker_banner_draft=_UNRELATED_DRAFT)
+    (pile / "archive").mkdir()
+    (pile / "archive" / "fold_stop_hooks_draft.md").write_text(_ROUTER_DRAFT, encoding="utf-8")
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert items[0][0].startswith("docs/drafts/archive/fold_stop_hooks_draft.md")
+    assert items[0][0].endswith("[finished]")
+
+
+def test_a_search_that_cannot_encode_says_so_instead_of_finding_nothing(
+    tmp_path: Path, monkeypatch
+):
+    from divineos.core import semantic_search
+
+    monkeypatch.setattr(reach_check, "model_status", lambda: (True, "ready"))
+    monkeypatch.setattr(semantic_search, "embed", lambda *a, **k: None)
+    pile = _pile(tmp_path, fold_stop_hooks_draft=_ROUTER_DRAFT)
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert [origin for _artifact, origin in items] == ["draft-pile:could-not-look"]
+
+
 def test_a_flood_is_capped_and_the_cap_is_said(tmp_path: Path):
     """Beer: twenty-six items would be answered in bulk. Cap, and never cap silently."""
     _model_or_skip()

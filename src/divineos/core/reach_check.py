@@ -466,7 +466,7 @@ def _draft_title(path: Path) -> str:
 
 def _drafts_on_main() -> set[str] | None:
     """Names of the drafts main already carries, or None when git could not say."""
-    out = _git(["ls-tree", "--name-only", "origin/main", "docs/drafts/"])
+    out = _git(["ls-tree", "-r", "--name-only", "origin/main", "docs/drafts/"])
     if out is None:
         return None
     return {Path(line).name for line in out.splitlines() if line.strip()}
@@ -488,8 +488,13 @@ def find_in_draft_pile(
     pile = drafts_dir if drafts_dir is not None else DRAFTS_DIR
     # The folder's own README describes the pile; it is not a draft and would
     # come back as prior art for nearly every question about drafts.
+    # Finished drafts move to archive/ and are still prior art.
     paths = (
-        sorted(p for p in pile.glob("*.md") if p.name.lower() != "readme.md")
+        sorted(
+            p
+            for p in (*pile.glob("*.md"), *pile.glob("archive/*.md"))
+            if p.name.lower() != "readme.md"
+        )
         if pile.exists()
         else []
     )
@@ -515,11 +520,23 @@ def find_in_draft_pile(
         else (DRAFT_DB if DRAFT_DB is not None else Path(data_dir()) / "semantic_drafts.db")
     )
     # Refreshed on every ask, so a draft written a minute ago is visible to the next one.
-    semantic_search.index_corpus([str(p) for p in paths], db)
+    counts = semantic_search.index_corpus([str(p) for p in paths], db)
     hits = semantic_search.search(symptom, db, top_k=80, min_similarity=DRAFT_PILE_FLOOR)
 
-    # Best chunk per file, and only files still in this pile: an archived draft
-    # leaves chunks behind in the database and must not be offered as live.
+    # A search that could not encode returns the same [] as one that found nothing.
+    unread: list[tuple[str, str]] = []
+    failed = counts["chunks_failed"]
+    if failed or (not hits and semantic_search.embed(symptom) is None):
+        unread.append(
+            (
+                f"docs/drafts/  NOT FULLY SEARCHED BY MEANING ({failed} paragraphs could not be "
+                "encoded); read the drafts on this topic by hand before writing another",
+                "draft-pile:could-not-look",
+            )
+        )
+
+    # Best chunk per file, and only files still in this pile: a deleted draft
+    # leaves chunks behind in the database and must not be offered.
     by_path = {str(p): p for p in paths}
     best: dict[str, float] = {}
     for hit in hits:
@@ -527,12 +544,14 @@ def find_in_draft_pile(
             best[hit.source_path] = max(best.get(hit.source_path, 0.0), hit.similarity)
     ranked = sorted(best.items(), key=lambda kv: -kv[1])
     if not ranked:
-        return []
+        return unread
 
     on_main = _drafts_on_main()
-    items: list[tuple[str, str]] = []
+    items: list[tuple[str, str]] = list(unread)
     for source, similarity in ranked[:DRAFT_PILE_CAP]:
         path = by_path[source]
+        finished = path.parent != pile
+        shown = f"archive/{path.name}" if finished else path.name
         dated = _DRAFT_DATE.search(path.name)
         where = (
             "main:unknown"
@@ -541,8 +560,9 @@ def find_in_draft_pile(
         )
         items.append(
             (
-                f"docs/drafts/{path.name}  — {_draft_title(path)}  "
-                f"[{dated.group(1) if dated else 'undated'}] [{where}]",
+                f"docs/drafts/{shown}  — {_draft_title(path)}  "
+                f"[{dated.group(1) if dated else 'undated'}] [{where}]"
+                + (" [finished]" if finished else ""),
                 f"draft-pile:{similarity:.2f}",
             )
         )
@@ -571,11 +591,8 @@ def open_check(symptom: str) -> ReachCheck:
     check_id = f"reach-{uuid.uuid4().hex[:12]}"
     now = time.time()
 
-    conn = _get_connection()
-    conn.execute(
-        "INSERT INTO reach_checks (check_id, symptom, opened_at) VALUES (?, ?, ?)",
-        (check_id, symptom, now),
-    )
+    # Every search runs BEFORE the first write. The write lock is shared by the
+    # whole house, and searching the draft pile can take many seconds.
     surfaced = (
         [
             (f"commit:{sha} {subject}", f"unmerged-commit:{branch}")
@@ -589,6 +606,11 @@ def open_check(symptom: str) -> ReachCheck:
     # is that each close draft is answered for by name.
     surfaced = _collapse_by_directory(surfaced) + find_in_draft_pile(symptom)
 
+    conn = _get_connection()
+    conn.execute(
+        "INSERT INTO reach_checks (check_id, symptom, opened_at) VALUES (?, ?, ?)",
+        (check_id, symptom, now),
+    )
     items: list[ReachItem] = []
     for artifact, origin in surfaced:
         item_id = f"ri-{uuid.uuid4().hex[:10]}"
