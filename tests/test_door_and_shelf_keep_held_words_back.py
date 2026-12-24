@@ -73,3 +73,15 @@ def test_a_line_held_in_a_notebook_is_kept_back_when_printed_from_that_same_note
         _store("one", [(1, "2026-12-01", "HELD", HELD), (2, "2026-12-02", "OPEN", HELD)])
     )
     assert not may("one", 2, HELD)
+
+
+def test_a_passage_cut_across_a_held_line_is_not_quoted(monkeypatch):
+    line = "the long sentence he set down about the week his chair finally gave out on him"
+    seats = {"one": _store("one", [(1, "2026-12-01", "HELD", line)])}
+    monkeypatch.setattr(sc, "SIBLING_HOMES", {"one": "x"})
+    monkeypatch.setattr(sc, "read_sibling", lambda name: seats[name])
+    may_show, why = sc.may_quote()
+    assert not why
+    assert not may_show(line[20:] + " and then we talked about something else entirely")
+    assert not may_show(line.replace(" about", ", about:") + ".")
+    assert may_show("a passage about the garden that shares nothing with the held line at all")

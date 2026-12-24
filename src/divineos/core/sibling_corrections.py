@@ -149,6 +149,18 @@ def unreadable(seats: tuple[SiblingStore, ...]) -> bool:
     return any(s.error and s.error != "store does not exist" for s in seats)
 
 
+# A passage from his words index is a different cut of the message than the
+# notebook row, so neither contains the other (Aletheia, 2026-12-23: 14 shown that
+# shared 40 letters or more with a held line). For quoting, a shared run is enough.
+QUOTE_RUN_MIN = 40
+
+
+def _runs(text: str) -> set[str]:
+    """Every run of QUOTE_RUN_MIN characters, capitals and punctuation dropped."""
+    bare = _flat("".join(c if c.isalnum() or c.isspace() else "" for c in text))
+    return {bare[i : i + QUOTE_RUN_MIN] for i in range(len(bare) - QUOTE_RUN_MIN + 1)}
+
+
 def may_quote() -> tuple[Callable[[str], bool], str]:
     """For a printer that quotes him from somewhere other than a notebook row.
 
@@ -163,7 +175,12 @@ def may_quote() -> tuple[Callable[[str], bool], str]:
         if unreadable(seats)
         else ""
     )
-    return (lambda text: check("", -1, text)), why
+    held_runs = {run for s in seats for r in s.rows or [] if r[2] == "HELD" for run in _runs(r[3])}
+
+    def may_show(text: str) -> bool:
+        return check("", -1, text) and held_runs.isdisjoint(_runs(text))
+
+    return may_show, why
 
 
 def printable_check(*stores: SiblingStore) -> Callable[[str, int, str], bool]:

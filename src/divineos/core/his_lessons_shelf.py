@@ -247,7 +247,8 @@ def bring(
             continue
         if door._is_this_message(les.words, message) or les.line in shown:
             continue
-        if door.softened(les.words) is None and not may_show(les.words):
+        # The reading is printed even when the words are softened, so it is asked too.
+        if not may_show(les.line) or (door.softened(les.words) is None and not may_show(les.words)):
             continue
         shown.add(les.line)
         out.append(Brought(les, s))
