@@ -255,9 +255,14 @@ def _is_outside_the_house(path: str, repo_root: str) -> bool:
         return False  # both-empty: not provably outside and inside both mean keep gating
     from pathlib import Path
 
+    from divineos.core.deletion_discipline import _native_path, _running_on_windows
+
+    native = _native_path(path, _running_on_windows())
+    if native is None:
+        return False  # both-empty: a spelling this platform cannot read is not proven outside
     try:
         root = Path(repo_root).resolve()
-        target = Path(path.replace("\\", "/"))
+        target = Path(native.replace("\\", "/"))
         if not target.is_absolute():
             target = root / target
         resolved = target.resolve()
@@ -272,7 +277,7 @@ def _is_outside_the_house(path: str, repo_root: str) -> bool:
                 pointed = _worktree_admin_folder(marker)
                 return not (pointed is not None and common in pointed.parents)
             if marker.exists():
-                return marker.resolve() != common
+                return bool(marker.resolve() != common)
         return True
     except (OSError, ValueError, RuntimeError):
         return False  # both-empty: an unreadable path is not proven outside, so it stays gated
@@ -735,7 +740,12 @@ def score_substrate_modification(
     # outside any linked worktree of it are dropped; if the root is unknown nothing
     # is dropped, so this can only ever fail strict.
     _, house_root = _guardrail_listed_paths()
-    paths = tuple(p for p in paths if not _is_outside_the_house(p, house_root))
+    # A path read out of a command is only trusted to be elsewhere when the whole
+    # command was read completely; a file tool's path needs no such reading.
+    from divineos.core.command_parsing import plainly_readable
+
+    if not shell_written or plainly_readable(cmd):
+        paths = tuple(p for p in paths if not _is_outside_the_house(p, house_root))
 
     # The path-reading features apply to a real file tool OR to a shell command
     # that wrote a file. Written as one named question so the four sites below

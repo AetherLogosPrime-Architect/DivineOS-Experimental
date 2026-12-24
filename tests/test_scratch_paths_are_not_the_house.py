@@ -19,6 +19,7 @@ import pytest
 
 from divineos.core.gravity_classifier import (
     _guardrail_listed_paths,
+    _shared_git_folder,
     score_substrate_modification,
 )
 
@@ -95,7 +96,7 @@ def test_dotdot_escape_from_the_repo_is_free_but_dotdot_inside_is_gated():
 def test_redirect_to_scratch_file_in_compound_command_is_free(tmp_path):
     scratch = tmp_path / "scratch_copy" / ".claude" / "hooks" / "out.txt"
     scratch.parent.mkdir(parents=True)
-    command = f"echo one > {scratch} && echo two"
+    command = f"echo one > {scratch.as_posix()} && echo two"
     gravity = score_substrate_modification("Bash", (), command)
     assert gravity.fired_features == (), gravity
     assert not gravity.is_council_required
@@ -104,7 +105,7 @@ def test_redirect_to_scratch_file_in_compound_command_is_free(tmp_path):
 def test_redirect_into_the_real_hooks_folder_in_compound_command_is_still_gated():
     """CONTROL: the same compound shape aimed at the real folder still fires."""
     real = _repo_root() / ".claude" / "hooks" / "out.sh"
-    command = f"echo one > {real} && echo two"
+    command = f"echo one > {real.as_posix()} && echo two"
     gravity = score_substrate_modification("Bash", (), command)
     assert "edit-guardrail" in gravity.fired_features
     assert gravity.is_council_required
@@ -115,7 +116,7 @@ def test_mixed_compound_with_one_real_target_is_still_gated(tmp_path):
     scratch = tmp_path / "scratch_copy" / ".claude" / "hooks" / "out.txt"
     scratch.parent.mkdir(parents=True)
     real = _repo_root() / ".claude" / "hooks" / "out.sh"
-    command = f"echo one > {scratch} && echo two > {real}"
+    command = f"echo one > {scratch.as_posix()} && echo two > {real.as_posix()}"
     gravity = score_substrate_modification("Bash", (), command)
     assert "edit-guardrail" in gravity.fired_features
 
@@ -130,7 +131,9 @@ def test_linked_worktree_of_this_repo_outside_the_root_is_still_gated(tmp_path):
     root = _repo_root()
     worktree = tmp_path / "linked_work_copy"
     (worktree / ".claude" / "hooks").mkdir(parents=True)
-    (worktree / ".git").write_text(f"gitdir: {root}/.git/worktrees/linked_work_copy\n")
+    # The shared git folder, not ``root/.git``: from a worktree that is a file.
+    shared = _shared_git_folder(root)
+    (worktree / ".git").write_text(f"gitdir: {shared}/worktrees/linked_work_copy\n")
     gravity = score_substrate_modification(
         "Edit", (str(worktree / ".claude" / "hooks" / "x.sh"),), ""
     )
@@ -244,3 +247,18 @@ def test_every_guardrail_entry_is_repo_relative():
         assert not entry.startswith(("/", "~")), entry
         assert ".." not in parts, entry
         assert not (len(entry) > 1 and entry[1] == ":"), entry
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd .claude/hooks && echo x > ../../src/divineos/core/x.py",
+        "echo x > {bash_way}",
+    ],
+)
+def test_a_real_write_reached_another_way_is_still_gated(command):
+    """Aletheia's hold, 2026-12-24: after a cd, or in the Git Bash spelling."""
+    real = (_repo_root() / "src" / "divineos" / "core" / "x.py").as_posix()
+    bash_way = f"/{real[0].lower()}{real[2:]}" if real[1:2] == ":" else real
+    gravity = score_substrate_modification("Bash", (), command.format(bash_way=bash_way))
+    assert gravity.fired_features, command

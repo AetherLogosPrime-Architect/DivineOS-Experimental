@@ -109,8 +109,14 @@ def _rm_targets_all_missing(command: str) -> bool:
     """
     import shlex
 
-    from divineos.core.command_parsing import program_name, split_shell_segments
+    from divineos.core.command_parsing import (
+        plainly_readable,
+        program_name,
+        split_shell_segments,
+    )
 
+    if not plainly_readable(command):
+        return False  # both-empty: a command not read completely is not proven to delete nothing
     segments = split_shell_segments(command)
     if not segments:
         return (
