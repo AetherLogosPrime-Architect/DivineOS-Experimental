@@ -576,7 +576,9 @@ def _primary_fingerprint() -> str:
 
 
 try:
-    gravity = score_substrate_modification(tool_name, file_paths, bash_command)
+    gravity = score_substrate_modification(
+        tool_name, file_paths, bash_command, cwd=data.get('cwd') or None
+    )
 except Exception as e:
     sys.stderr.write(f'[council-required] gravity scorer raised, gate disabled: {e}\n')
     sys.exit(0)

@@ -97,6 +97,7 @@ try:
         tool_name=tool_name,
         file_paths=(fp,) if fp else (),
         bash_command=str(tool_input.get('command', '')),
+        cwd=data.get('cwd') or None,
     )
     check = evaluate(transcript_path, gravity.score)
 except Exception:

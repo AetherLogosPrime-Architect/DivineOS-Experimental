@@ -239,7 +239,7 @@ def _normalize_to_repo_relative(path: str, repo_root: str) -> str | None:
     return norm
 
 
-def _is_outside_the_house(path: str, repo_root: str) -> bool:
+def _is_outside_the_house(path: str, repo_root: str, cwd: str | None = None) -> bool:
     """True only when ``path`` resolves outside the repository AND is not a linked
     worktree of it. Anything unreadable answers False, which keeps the gate strict.
 
@@ -247,9 +247,10 @@ def _is_outside_the_house(path: str, repo_root: str) -> bool:
     worktree of this repository is the house at another address, so the folder
     test alone would free real edits. A worktree's ``.git`` is a file pointing back
     into this repository's ``.git/worktrees/``; a separate clone has a ``.git``
-    folder and is somebody's scratch copy. Relative paths are read against the
-    repository root, as everywhere else in this file, so a ``cd`` before a relative
-    redirect is invisible here and stays gated.
+    folder and is somebody's scratch copy. A relative path is read against the
+    shell's own folder (``cwd``, from the hook payload). Without it a relative path
+    is not proven outside. A ``cd`` inside the command line itself is still not
+    followed.
     """
     if not path or not repo_root:
         return False  # both-empty: not provably outside and inside both mean keep gating
@@ -264,7 +265,9 @@ def _is_outside_the_house(path: str, repo_root: str) -> bool:
         root = Path(repo_root).resolve()
         target = Path(native.replace("\\", "/"))
         if not target.is_absolute():
-            target = root / target
+            if not cwd:
+                return False  # both-empty: where a relative path lands is unknown
+            target = Path(cwd) / target
         resolved = target.resolve()
         if resolved == root or root in resolved.parents:
             return False
@@ -653,8 +656,12 @@ def score_substrate_modification(
     tool_name: str,
     file_paths: tuple[str, ...] = (),
     bash_command: str = "",
+    cwd: str | None = None,
 ) -> SubstrateModGravity:
     """Score substrate-modification-gravity per spec.
+
+    ``cwd`` is the folder the shell stands in, used only to prove that a relative
+    path lies outside the repository.
 
     Six binary features:
     1. Bash with git-commit subcommand
@@ -745,7 +752,7 @@ def score_substrate_modification(
     from divineos.core.command_parsing import plainly_readable
 
     if not shell_written or plainly_readable(cmd):
-        paths = tuple(p for p in paths if not _is_outside_the_house(p, house_root))
+        paths = tuple(p for p in paths if not _is_outside_the_house(p, house_root, cwd))
 
     # The path-reading features apply to a real file tool OR to a shell command
     # that wrote a file. Written as one named question so the four sites below

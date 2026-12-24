@@ -91,7 +91,7 @@ def _rm_targets_all_ephemeral(command: str) -> bool:
 _UNREADABLE_TARGET = re.compile(r"[*?\[\]{}$`()!]")
 
 
-def _rm_targets_all_missing(command: str) -> bool:
+def _rm_targets_all_missing(command: str, cwd: str | None = None) -> bool:
     """True only when the command is plain ``rm`` clauses and EVERY target is absent.
 
     Deleting nothing is not a deletion: a justification asked for removing a folder
@@ -105,8 +105,10 @@ def _rm_targets_all_missing(command: str) -> bool:
     - a target that is a glob, variable, or brace list,
     - a target that exists, including a dangling symlink (``lexists``).
 
-    Relative targets are read against the working directory. Written for the one
-    ``rm -rf <gone folder>`` false alarm; it widens nothing else.
+    A relative target is read against ``cwd``, the shell's folder from the hook
+    payload, never this process's own. Without it a relative target is not proven
+    missing. Written for the one ``rm -rf <gone folder>`` false alarm; it widens
+    nothing else.
     """
     import shlex
 
@@ -149,13 +151,17 @@ def _rm_targets_all_missing(command: str) -> bool:
         native = _native_path(target, windows)
         if native is None:
             return False  # both-empty: a spelling this platform cannot read is not proven missing
+        if target.startswith("~") and native == target:
+            return False
+        if not os.path.isabs(native):
+            if not cwd:
+                return False  # both-empty: where a relative target lands is unknown
+            native = os.path.join(cwd, native)
         try:
             if os.path.lexists(native):
                 return False
         except (OSError, ValueError):
             return False  # both-empty: a path that cannot be looked at is not proven missing
-        if target.startswith("~") and native == target:
-            return False
     return True
 
 
@@ -187,7 +193,7 @@ def _native_path(target: str, windows: bool) -> str | None:
     return f"{drive.group(1).upper()}:/{drive.group(2) or ''}"
 
 
-def is_destructive_deletion(command: str) -> tuple[bool, str | None]:
+def is_destructive_deletion(command: str, cwd: str | None = None) -> tuple[bool, str | None]:
     """Classify a shell command. Returns (is_destructive, target-hint).
 
     Destructive = remote/local branch deletion, ``git rm``, or recursive/
@@ -210,7 +216,7 @@ def is_destructive_deletion(command: str) -> tuple[bool, str | None]:
     if (
         _RM_RECURSIVE_OR_FORCE.search(scan)
         and not _rm_targets_all_ephemeral(cmd)
-        and not _rm_targets_all_missing(cmd)
+        and not _rm_targets_all_missing(cmd, cwd)
     ):
         return True, "rm recursive/force"
     return False, None
@@ -277,11 +283,11 @@ def has_fresh_justification(command: str, now: float | None = None) -> bool:
     return False
 
 
-def block_reason(command: str, now: float | None = None) -> str | None:
+def block_reason(command: str, now: float | None = None, cwd: str | None = None) -> str | None:
     """The gate's verdict for a command. Returns a block message if the
     command is a destructive deletion lacking a fresh matching justification,
     else None. Code gates/records; it never decides the deletion is wise."""
-    destructive, hint = is_destructive_deletion(command)
+    destructive, hint = is_destructive_deletion(command, cwd)
     if not destructive:
         return None
     if has_fresh_justification(command, now=now):
@@ -324,7 +330,7 @@ def main() -> int:
     if not cmd.strip():
         return 0
     try:
-        reason = block_reason(cmd)
+        reason = block_reason(cmd, cwd=data.get("cwd") or None)
     except Exception:  # noqa: BLE001
         return 0
     if not reason:

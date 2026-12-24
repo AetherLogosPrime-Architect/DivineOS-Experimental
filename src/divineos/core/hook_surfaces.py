@@ -195,7 +195,7 @@ def deletion_discipline_surface(payload: dict) -> SurfaceOutcome | None:
         )
 
     try:
-        reason = block_reason(command)
+        reason = block_reason(command, cwd=payload.get("cwd") or None)
     except _DELETION_ERRORS as exc:
         # The shell swallowed this and approved. Declared instead: whatever this
         # gate guards went unguarded for this call, and that must not read as
