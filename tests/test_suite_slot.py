@@ -23,6 +23,22 @@ def _own_slot(tmp_path, monkeypatch):
     monkeypatch.delenv(load.SKIP_ENV_VAR, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _a_machine_of_a_known_size(monkeypatch):
+    """These tests mean a 32 GB machine with 16 cores, wherever they run.
+
+    Aletheia's hold on #922 (2026-12-18): on her box (2 CPUs, 7 GB) four of them failed, because the new fair-share
+    ceiling reads the host's TOTAL memory and the tests left it to the host. Pinned here the way the free
+    memory and core counts already are, so 'go', 'wait' and '-n auto' mean the same thing anywhere. A test that
+    wants a different machine says so itself, as test_waiting_ends_with_a_plain_refusal does."""
+    monkeypatch.setattr(
+        suite_slot.psutil,
+        "virtual_memory",
+        lambda: type("vm", (), {"available": 100 * GB, "total": 32 * GB})(),
+    )
+    monkeypatch.setattr(os, "cpu_count", lambda: 16)
+
+
 @pytest.fixture
 def live_pids():
     """Real running processes, so a claim's owner is alive when the slot checks. Asserted live
@@ -86,7 +102,9 @@ def test_waiting_ends_with_a_plain_refusal(live_pids, monkeypatch):
     suite_slot.try_claim(live_pids[0], cpus=16, available=12 * GB)
     monkeypatch.setattr(suite_slot, "MAX_WAIT_SECONDS", 0.2)
     monkeypatch.setattr(
-        suite_slot.psutil, "virtual_memory", lambda: type("vm", (), {"available": 12 * GB})()
+        suite_slot.psutil,
+        "virtual_memory",
+        lambda: type("vm", (), {"available": 12 * GB, "total": 32 * GB})(),
     )
     flag, reason = suite_slot.claim(live_pids[1], poll=0.05)
     assert flag is None
@@ -161,6 +179,75 @@ def test_a_lock_failure_that_waiting_cannot_cure_surfaces_and_leaks_no_handle(mo
         suite_slot._Mutex().__enter__()
     assert len(seen) == 1, "control: the mutex did try the lock on a file it had opened"
     assert seen[0].closed
+
+
+def _workers_of(flag):
+    return int(flag.split()[1])
+
+
+def test_a_lone_run_still_gets_only_its_fair_share_by_default(live_pids):
+    """Dad, 2026-12-12: share by default. The ceiling applies even when no other run is present, because solo
+    is something we DECLARE and not an absence; otherwise the first run takes everything free (20.9 GB of
+    31 on a quiet machine) and a second seat that starts ten minutes later cannot start."""
+    verdict, flag, _ = suite_slot.try_claim(
+        live_pids[0], cpus=16, available=100 * GB, total=32 * GB
+    )
+    assert verdict == "go"
+    assert _workers_of(flag) == int(32 * GB * load.FAIR_SHARE_FRACTION) // load.WORKER_MEMORY_BYTES
+
+
+def test_two_runs_each_stay_at_or_under_the_ceiling_and_fit_together(live_pids):
+    free = 28 * GB
+    a = suite_slot.try_claim(live_pids[0], cpus=16, available=free, total=32 * GB)
+    b = suite_slot.try_claim(live_pids[1], cpus=16, available=free, total=32 * GB)
+    assert a[0] == "go" and b[0] == "go"
+    ceiling = int(32 * GB * load.FAIR_SHARE_FRACTION) // load.WORKER_MEMORY_BYTES
+    assert _workers_of(a[1]) <= ceiling and _workers_of(b[1]) <= ceiling
+    claimed = (_workers_of(a[1]) + _workers_of(b[1])) * load.WORKER_MEMORY_BYTES
+    assert claimed <= free
+
+
+def test_the_ceiling_never_raises_what_memory_already_limits(live_pids):
+    """A small amount free still sizes the run down, as before: the ceiling only ever lowers demand."""
+    verdict, flag, _ = suite_slot.try_claim(live_pids[0], cpus=16, available=6 * GB, total=32 * GB)
+    assert verdict == "go"
+    assert _workers_of(flag) == (6 * GB - load.RESERVE_BYTES) // load.WORKER_MEMORY_BYTES
+
+
+def test_when_the_ceiling_is_what_limits_a_run_the_reason_says_so(live_pids):
+    """Hawking, walk-e02fe7d5f2a5: a seat reading "memory-scaled" when the real cause is the fair share
+    learns the wrong thing about why its run is slower, and the cause is what a tuner needs."""
+    _, flag, reason = suite_slot.try_claim(live_pids[0], cpus=16, available=100 * GB, total=32 * GB)
+    assert "fair share" in reason
+    assert "memory-scaled" not in reason
+
+
+def test_a_small_machine_still_gets_one_worker_never_zero_and_never_a_refusal():
+    """Knuth: at the boundary where the fair share rounds down to nothing, the run is still sized to
+    one worker. The ceiling only ever lowers demand; it never refuses a run memory would allow."""
+    assert load.recommended_workers(20 * GB, 16, total_bytes=2 * GB) == 1
+    flag, _ = load.flag_for_available(20 * GB, 16, total=2 * GB)
+    assert flag == "-n 1"
+
+
+def test_the_real_memory_reading_path_applies_the_ceiling_too(monkeypatch):
+    """Feathers: the older fakes give a machine so large the ceiling never binds on this path, so
+    without this nothing would notice if the reading stopped handing the machine's total across."""
+    monkeypatch.delenv(load.SKIP_ENV_VAR, raising=False)
+    monkeypatch.setattr(load.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(
+        load.psutil,
+        "virtual_memory",
+        lambda: type("vm", (), {"available": 100 * GB, "total": 32 * GB})(),
+    )
+    flag, reason = load.pytest_parallel_flag("suite")
+    assert flag == f"-n {int(32 * GB * load.FAIR_SHARE_FRACTION) // load.WORKER_MEMORY_BYTES}"
+    assert "fair share" in reason
+
+
+def test_an_unknown_total_applies_no_ceiling_and_changes_nothing_for_old_callers():
+    assert load.recommended_workers(100 * GB, 16) == 16
+    assert load.recommended_workers(100 * GB, 16, total_bytes=None) == 16
 
 
 def test_release_frees_the_memory_for_the_next(live_pids):
