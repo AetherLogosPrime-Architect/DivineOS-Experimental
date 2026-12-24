@@ -10,15 +10,11 @@ target is still held, and one existing target beside a missing one is still held
 
 from __future__ import annotations
 
-import shutil
-import tempfile
 from pathlib import Path
 
 import pytest
 
 from divineos.core import deletion_discipline as dd
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(autouse=True)
@@ -28,20 +24,18 @@ def _isolate_justifications(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def house_folder():
-    """A real folder that is NOT ephemeral by name or location.
+def house_folder(tmp_path, monkeypatch):
+    """A real folder that the door does NOT read as ephemeral.
 
-    The ephemeral list frees anything under /tmp, build/, dist/ and the like, so a
-    fixture there would be freed for the wrong reason and prove nothing. This lives
-    in a folder named for substance, inside the repository's own working area.
+    The ephemeral list frees anything under a temp, build or dist folder, so the
+    folder is named RELATIVELY from inside its parent. An absolute path inside the
+    checkout is not enough: the upload checks run from a copy of the repository
+    under the system temp folder, where every absolute path reads as throwaway.
     """
-    folder = Path(tempfile.mkdtemp(prefix="keep_me_", dir=REPO_ROOT))
-    try:
-        yield folder
-    finally:
-        shutil.rmtree(
-            folder, ignore_errors=True
-        )  # fail-soft: removes only the throwaway folder this fixture made; a leftover must not fail a test that already passed
+    monkeypatch.chdir(tmp_path)
+    folder = Path("keep_me_folder")
+    folder.mkdir()
+    return folder
 
 
 def _missing(folder: Path) -> str:
@@ -98,7 +92,7 @@ def test_a_second_rm_clause_that_exists_is_still_held(house_folder):
 def test_a_broken_symlink_counts_as_existing(house_folder):
     """CONTROL: a dangling link is still something on disk that rm would remove."""
     link = house_folder / "dangling"
-    # link-target-outside-tmp: not outside; the target is a missing sibling inside this fixture's own folder, so cleanup walks nothing
+    # link-target-outside-tmp: not outside; the target is a missing name inside this test's own temp folder, so cleanup walks nothing
     try:
         link.symlink_to(house_folder / "nowhere")
     except OSError:
