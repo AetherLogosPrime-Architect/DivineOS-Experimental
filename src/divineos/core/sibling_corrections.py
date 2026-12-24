@@ -116,8 +116,17 @@ def read_sibling(name: str, home: str | Path | None = None) -> SiblingStore:
         return SiblingStore(name=name, path=path, error=f"cannot open: {exc}")
 
     try:
+        # A held row (on his shelf, or proposed for it) keeps its id and loses its
+        # words here, so no caller can print them (Aletheia, 2026-12-23: held words
+        # were printed to the other seat).
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(andrew_corrections)")}
+        held = "status = 'HELD'"
+        if "held_reason" in columns:
+            held += " OR held_reason IS NOT NULL"
         rows = conn.execute(
-            "SELECT id, timestamp, status, correction_text FROM andrew_corrections ORDER BY id"
+            f"SELECT id, timestamp, CASE WHEN {held} THEN 'HELD' ELSE status END, "  # nosec B608
+            f"CASE WHEN {held} THEN '' ELSE correction_text END "
+            "FROM andrew_corrections ORDER BY id"
         ).fetchall()
     except sqlite3.Error as exc:
         return SiblingStore(name=name, path=path, error=f"cannot query: {exc}")
@@ -125,6 +134,16 @@ def read_sibling(name: str, home: str | Path | None = None) -> SiblingStore:
         conn.close()
 
     return SiblingStore(name=name, path=path, rows=list(rows))
+
+
+def held_now(name: str) -> set[int]:
+    """Ids held in the sibling's store at this moment, for printers of the mirror.
+
+    The mirror is a copy made earlier, so a row held since then still carries its
+    words there. An unreadable store gives an empty set: the mirror's own HELD
+    mark from the last import still applies.
+    """
+    return {r[0] for r in read_sibling(name).rows or [] if r[2] == "HELD"}
 
 
 def novel_against(
@@ -273,7 +292,7 @@ def unread_mirror(
     try:
         sql = (
             "SELECT substrate, their_id, their_status, correction_text "
-            "FROM sibling_corrections WHERE applies_to_me IS NULL"
+            "FROM sibling_corrections WHERE applies_to_me IS NULL AND their_status != 'HELD'"
         )
         args: tuple[str, ...] = ()
         if substrate is not None:
@@ -284,7 +303,8 @@ def unread_mirror(
         return None, f"cannot query mirror: {exc}"
     finally:
         conn.close()
-    return list(rows), None
+    held = {name: held_now(name) for name in {r[0] for r in rows}}
+    return [r for r in rows if r[1] not in held[r[0]]], None
 
 
 def judge(
