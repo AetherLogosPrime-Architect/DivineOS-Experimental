@@ -229,6 +229,11 @@ def bring(
     except door.SEARCH_ERRORS as exc:  # say so, never go quiet
         return [], f"his lessons could not be searched: {exc}"
     scores = vecs @ q  # type: ignore[operator]
+    from divineos.core.sibling_corrections import may_quote
+
+    may_show, cannot = may_quote()
+    if cannot:
+        return [], cannot
     out: list[Brought] = []
     shown: set[str] = set()
     for i in scores.argsort()[::-1]:
@@ -241,6 +246,9 @@ def bring(
         if not meant_for(les, me):
             continue
         if door._is_this_message(les.words, message) or les.line in shown:
+            continue
+        # The reading is printed even when the words are softened, so it is asked too.
+        if not may_show(les.line) or (door.softened(les.words) is None and not may_show(les.words)):
             continue
         shown.add(les.line)
         out.append(Brought(les, s))
