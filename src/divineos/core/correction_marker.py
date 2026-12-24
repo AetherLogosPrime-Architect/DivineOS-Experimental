@@ -633,6 +633,10 @@ def set_marker(
     # summary so the compass observation can see WHAT pattern fired rather
     # than just "correction was detected" — evidence-bearing principle
     # propagating downstream (Andrew 2026-06-19).
+    # Not for his message: that marker's gate denies, and a word list made this
+    # guess (Aletheia, holding #943: it would lock the seat on his kind words).
+    if source == SOURCE_HIS_MESSAGE:
+        return
     try:
         from divineos.core.compass_required_marker import (
             set_marker as _cr_set,
@@ -745,6 +749,16 @@ def clear_marker() -> None:
             _cr.clear_marker()
     except (ImportError, OSError, AttributeError):
         pass
+
+
+def holds_the_door(marker: dict) -> bool:
+    """Whether this marker may deny a tool call.
+
+    One made only from his message may not: what made it is a word list, and he
+    has forbidden a word list that blocks. A gate that fired on top of it is kept
+    in ``also_fired`` and still denies.
+    """
+    return marker.get("source") != SOURCE_HIS_MESSAGE or bool(marker.get("also_fired"))
 
 
 def format_gate_message(marker: dict) -> str:

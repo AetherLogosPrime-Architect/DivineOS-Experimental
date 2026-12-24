@@ -74,6 +74,37 @@ def test_a_correction_through_the_doorbell_sets_the_marker(tmp_path: Path) -> No
     )
     marked = list(home.rglob("correction_unlogged.json"))
     assert marked, f"no marker; the door said:\n{done.stderr[-2000:]}"
+    assert "MAY be a correction" in done.stdout and CORRECTION in done.stdout
+
+
+def _gate_says(tmp_path: Path, monkeypatch, *sources: str) -> str:
+    """What the whole tool gate answers with those markers set, correction text or none."""
+    from divineos.core import briefing_id, correction_marker, hud_handoff, session_briefing_gate
+    from divineos.hooks import pre_tool_use_gate
+
+    # The briefing walls stand in front of this gate; without these both tests
+    # would be answered by them and the first would pass while proving nothing.
+    monkeypatch.setattr(hud_handoff, "was_briefing_loaded", lambda: True)
+    monkeypatch.setattr(session_briefing_gate, "briefing_loaded_this_session", lambda: True)
+    monkeypatch.setattr(briefing_id, "is_fresh", lambda *a, **k: True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("DIVINEOS_HOME", str(tmp_path / ".divineos"))
+    monkeypatch.setattr(correction_marker, "_auto_log_his_correction", lambda _text: None)
+    for source in sources:
+        correction_marker.set_marker(CORRECTION, source=source)
+    return json.dumps(pre_tool_use_gate._check_gates())
+
+
+def test_a_mark_from_his_message_alone_denies_nothing(tmp_path: Path, monkeypatch) -> None:
+    said = _gate_says(tmp_path, monkeypatch, "his-message")
+    assert "correction detected" not in said and "briefing" not in said.lower()
+    assert not list(tmp_path.rglob("compass_required*.json"))
+
+
+def test_a_gate_firing_on_top_of_his_mark_still_denies(tmp_path: Path, monkeypatch) -> None:
+    said = _gate_says(tmp_path, monkeypatch, "his-message", "stop-gate")
+    assert "correction detected" in said
 
 
 def test_no_surface_calls_a_stdin_reader_with_nothing() -> None:
