@@ -578,6 +578,15 @@ def set_marker(
                 {"source": source, "trigger": (trigger_text or "")[:200], "ts": payload_ts}
             )
             payload = {**live, "also_fired": fired}
+        # The other order (Aletheia, holding #943): his mark landing on a live
+        # block must not release it, or his next message lets me off, most
+        # likely while he is telling me off.
+        elif source == SOURCE_HIS_MESSAGE and live is not None:
+            kept = list(live.get("also_fired") or [])
+            if live.get("source") != SOURCE_HIS_MESSAGE:
+                kept.append({key: live.get(key) for key in ("source", "trigger", "ts")})
+            if kept:
+                payload["also_fired"] = kept
         atomic_write_text(path, json.dumps(payload))
     except OSError:
         pass  # fail open — don't crash the hook on disk issues

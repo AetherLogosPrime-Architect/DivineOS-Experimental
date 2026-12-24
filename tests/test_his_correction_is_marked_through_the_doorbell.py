@@ -106,6 +106,11 @@ def test_a_gate_firing_on_top_of_his_mark_still_denies(tmp_path: Path, monkeypat
     assert "correction detected" in said
 
 
+def test_his_mark_landing_on_a_live_block_does_not_release_it(tmp_path: Path, monkeypatch) -> None:
+    said = _gate_says(tmp_path, monkeypatch, "stop-gate", "his-message", "his-message")
+    assert "correction detected" in said
+
+
 def test_no_surface_calls_a_stdin_reader_with_nothing() -> None:
     surfaces = (REPO / "src/divineos/core/hook_surfaces.py").read_text(encoding="utf-8")
     assert not re.findall(r"\bhook_main\(\s*\)", surfaces)
