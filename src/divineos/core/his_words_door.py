@@ -441,6 +441,11 @@ def look(message: str, context: str = "", index_dir: Path = INDEX_DIR) -> Door:
     except SEARCH_ERRORS as exc:  # the model is an import away from failing; say so, never go quiet
         return Door([], [], looked=False, reason=f"his words could not be searched: {exc}")
     scores = vecs @ q
+    from divineos.core.sibling_corrections import may_quote
+
+    may_show, cannot = may_quote()  # a line he set aside is not read back to us
+    if cannot:
+        return Door([], [], looked=False, reason=cannot)
     hits: list[Hit] = []
     seen_msgs: set[str] = set()
     seen_words: list[str] = []
@@ -451,6 +456,9 @@ def look(message: str, context: str = "", index_dir: Path = INDEX_DIR) -> Door:
         p = items[i]
         if _is_this_message(p.text, message):
             continue  # never the message itself
+        # A line with his clear-headed rewrite shows the rewrite, never the held words.
+        if softened(p.text) is None and not may_show(p.text):
+            continue
         # One quote per thing he said (walk-c60841ff35db): two cuts of one
         # message are one saying, and a near-identical passage adds nothing.
         w = _words(p.text)

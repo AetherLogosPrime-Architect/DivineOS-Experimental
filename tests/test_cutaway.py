@@ -21,6 +21,12 @@ from pathlib import Path
 
 import pytest
 
+# The module fixture below runs a whole sweep: child pytest runs over the miniature project. Alone
+# that takes about 16 s, and the repo-wide 30 s limit counts fixture setup, so inside a merge-time run
+# of hundreds of test files in parallel it was killed twice on 2026-12-11 (#850 and #847 refused at
+# this test, which passes alone). The sweep needs the same room other sweeping tests already take.
+pytestmark = pytest.mark.timeout(300)
+
 # CUTAWAY_UNDER_TEST points the whole file at a mutated copy of the tool, which is how these
 # tests are themselves checked (change the tool one line at a time; the tests must go red).
 _SCRIPT = Path(

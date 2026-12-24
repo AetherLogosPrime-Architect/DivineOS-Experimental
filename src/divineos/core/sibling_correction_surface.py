@@ -94,7 +94,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from divineos.core.sibling_corrections import mirror_path
+from divineos.core.sibling_corrections import printable_check, mirror_path
 
 # A correction surfaces when this many of its distinctive terms appear in the
 # context. One is too loose — common words would fire everything. Chosen at 2
@@ -169,14 +169,15 @@ def judged_mine(home: str | Path | None = None) -> tuple[list[tuple] | None, str
     try:
         rows = conn.execute(
             "SELECT substrate, their_id, correction_text, COALESCE(my_note, '') "
-            "FROM sibling_corrections WHERE applies_to_me = 'yes' "
+            "FROM sibling_corrections WHERE applies_to_me = 'yes' AND their_status != 'HELD' "
             "ORDER BY substrate, their_id"
         ).fetchall()
     except sqlite3.Error as exc:
         return None, f"cannot query mirror: {exc}"
     finally:
         conn.close()
-    return list(rows), None
+    may_print = printable_check()
+    return [r for r in rows if may_print(r[0], r[1], r[2])], None
 
 
 def match_for_context(
