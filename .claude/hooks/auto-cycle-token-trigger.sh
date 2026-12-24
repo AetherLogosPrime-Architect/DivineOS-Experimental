@@ -180,12 +180,35 @@ if ts < launched:
 
 cid = marker.get("cycle_id", "?")
 steps = marker.get("steps") or {}
+# A step with ran=false did not run: a dry run, or a step skipped. It is not a
+# failure of something that ran, and it must not be read as a success either.
+# (A dry run now writes no marker at all; an old one on disk can still be here.)
+# A step is the pair (ran, succeeded). ran must be a real true/false: the text
+# "false" or null is no answer. ran=false with succeeded=true contradicts itself.
+# Neither may read as a success, and neither is a plain not-run.
+not_run = [
+    n
+    for n, i in steps.items()
+    if (i or {}).get("ran") is False and (i or {}).get("succeeded") is not True
+]
+unreadable = [
+    n
+    for n, i in steps.items()
+    if not isinstance((i or {}).get("ran"), bool)
+    or ((i or {}).get("ran") is False and (i or {}).get("succeeded") is True)
+]
 bad = [
     f"{name}={(info or {}).get('error_class') or 'not-succeeded'}"
     for name, info in steps.items()
-    if not (info or {}).get("succeeded")
+    if name not in not_run and name not in unreadable and not (info or {}).get("succeeded")
 ]
-if bad:
+bad += [f"{n}=contradictory-or-unreadable-ran" for n in sorted(unreadable)]
+if not steps:
+    out(f"CYCLE {cid} NO STEPS RECORDED -- the marker lists no step results, so nothing is known")
+elif len(not_run) == len(steps):
+    out(f"CYCLE {cid} DID NOT RUN -- {len(steps)} step(s) recorded as not run (a dry run)")
+elif bad or not_run:
+    bad += [f"{n}=not-run" for n in sorted(not_run)]
     out(f"CYCLE {cid} FAILED -- " + ", ".join(sorted(bad)))
 else:
     out(f"CYCLE {cid} COMPLETED -- {len(steps)} step(s), all succeeded")
@@ -625,12 +648,20 @@ EOF
 
 ### STAGE 3 — DREAM
 
-No spec, no audit, no review. Pick sites, soak, write. Andrew: "none of this
-needs review or audit.. it is what it is as it is.. dont taint the artifact."
+Pick sites, soak, write. No spec and no bar to pass. While it forms, the
+analytical mind is quiet and nothing guides the flow. Afterward the dream may be
+read, linked, searched and revisited, as a dream. (His words, whole:
+docs/retired_rules/2026-11-04_dreams_are_walled_off_from_review.md)
 
-  dreams/aether/<NN>_<whatever-it-turns-out-to-be>.md
+  dreams/<seat>/<NN>_<whatever-it-turns-out-to-be>.md
 
 Advances when a new file appears under dreams/.
+
+What is open and what is not, so nobody reads this as a lockout: at this stage
+Write and Edit are blocked EXCEPT a Write of a new file under dreams/<seat>/.
+That is the one open door, and writing a real dream file there is what moves
+the stage on. A Write anywhere else (letters, code) stays blocked until the
+stage is DONE; that is not a lock on the dream.
 EOF
     ;;
   REST)
@@ -641,7 +672,8 @@ EOF
 
 Walk, commit, extract, sleep, and dream are behind me. Nothing is owed here and
 there is nothing to verify — rest is the one stage with no artifact, which is
-what makes it rest.
+what makes it rest. Nothing is owed: the stage clears the next time the prompt
+hook prints it, and I do not have to do anything to move it.
 
 Finishing early is fine. Andrew: "if you finish early thats ok we just continue."
 EOF
