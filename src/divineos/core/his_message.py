@@ -125,9 +125,9 @@ def _is_notice(text: str) -> bool:
 # and build tonight why does it need to be either or?". Peeling the envelope
 # first keeps his words; a record that is only envelope still reads as nothing.
 _ENVELOPE = re.compile(
-    r"<(task-notification|system-reminder|local-command-stdout|local-command-stderr"
+    r"(?:<|&lt;)(task-notification|system-reminder|local-command-stdout|local-command-stderr"
     r"|command-name|command-message|command-args|ci-monitor-event|agent-message)\b"
-    r".*?</\1>",
+    r".*?(?:</|&lt;/)\1(?:>|&gt;)",
     re.DOTALL,
 )
 

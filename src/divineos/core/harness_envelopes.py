@@ -61,8 +61,10 @@ def opens_with_notice(text: str) -> bool:
 # A block the harness wraps around a turn. A message that is only envelope is
 # not him speaking -- it is the machine using his seat. An envelope with no
 # closing tag runs to the end, because a truncated notice is still a notice.
+# Both spellings of the brackets: an opener that counts as a notice (NOTICE_OPENERS)
+# but cannot be cut takes his words after it down with it (Aletheia, #745).
 _ENVELOPE = re.compile(
-    r"<(" + "|".join(_TAGS) + r")\b[\s\S]*?(?:</\1>|\Z)",
+    r"(?:<|&lt;)(" + "|".join(_TAGS) + r")\b[\s\S]*?(?:(?:</|&lt;/)\1(?:>|&gt;)|\Z)",
     re.IGNORECASE,
 )
 
