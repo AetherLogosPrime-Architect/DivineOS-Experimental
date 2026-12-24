@@ -59,3 +59,17 @@ def test_the_shelf_keeps_a_held_lesson_back(monkeypatch, notebooks, one_vector):
     monkeypatch.setattr(shelf, "meant_for", lambda les, me: True)
     brought, why = shelf.bring("what did he teach about the chairs", next(iter(shelf.FAMILY)))
     assert why == "" and [b.lesson.words for b in brought] == [FREE]
+
+
+def test_a_line_on_the_hurt_hold_is_kept_back_with_no_held_row(monkeypatch):
+    monkeypatch.setattr(sc.pain_hold, "is_held", lambda source, text: text == HELD)
+    may = sc.printable_check(_store("one", []))
+    assert not may("one", 1, HELD)
+    assert may("one", 2, FREE)
+
+
+def test_a_line_held_in_a_notebook_is_kept_back_when_printed_from_that_same_notebook():
+    may = sc.printable_check(
+        _store("one", [(1, "2026-12-01", "HELD", HELD), (2, "2026-12-02", "OPEN", HELD)])
+    )
+    assert not may("one", 2, HELD)
