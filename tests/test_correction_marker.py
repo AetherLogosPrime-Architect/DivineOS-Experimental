@@ -495,29 +495,30 @@ class TestMarkerRecordsWhoSetIt:
         mpath = tmp_path / "marker.json"
         with (
             patch.object(correction_marker, "marker_path", return_value=mpath),
-            patch.object(correction_marker, "_auto_log_his_correction") as filed,
+            patch("divineos.core.corrections.log_correction") as logged,
+            patch("divineos.core.andrew_correction_tracker.file_correction") as tracked,
         ):
             correction_marker.set_marker(text, **kwargs)
             got = correction_marker.read_marker()
-        return got, filed
+        return got, (logged.call_count + tracked.call_count)
 
     def test_a_gate_sourced_marker_files_no_correction_of_his(self, tmp_path) -> None:
         got, filed = self._set(tmp_path, GATE_STRING, source=correction_marker.SOURCE_STOP_GATE)
         assert got is not None and got["source"] == "stop-gate"
-        filed.assert_not_called()
+        assert filed == 0
 
-    def test_his_message_is_filed_and_sourced_to_him(self, tmp_path) -> None:
+    def test_his_message_is_marked_and_filed_nowhere(self, tmp_path) -> None:
+        """A word list guessed; filing is judging, and it does not judge."""
         got, filed = self._set(tmp_path, "no, that is wrong", source="his-message")
         assert got is not None and got["source"] == "his-message"
-        filed.assert_called_once()
+        assert filed == 0
 
     def test_his_message_that_begins_with_the_gate_string_is_still_his(self, tmp_path) -> None:
         """He pastes things. The words must never decide who set the marker."""
-        got, filed = self._set(
+        got, _ = self._set(
             tmp_path, GATE_STRING + " and also you got this wrong", source="his-message"
         )
         assert got is not None and got["source"] == "his-message"
-        filed.assert_called_once()
 
     def test_a_caller_that_does_not_say_who_it_is_is_refused(self, tmp_path) -> None:
         """Aletheia 2026-10-09: a default of his-message would speak for him whenever a
@@ -542,10 +543,7 @@ class TestMarkerRecordsWhoSetIt:
         gate's fire cannot clear his acknowledgement lock), with the gate's fire
         recorded beside it."""
         mpath = tmp_path / "marker.json"
-        with (
-            patch.object(correction_marker, "marker_path", return_value=mpath),
-            patch.object(correction_marker, "_auto_log_his_correction"),
-        ):
+        with patch.object(correction_marker, "marker_path", return_value=mpath):
             correction_marker.set_marker("no, that is wrong, fix it", source="his-message")
             correction_marker.set_marker(GATE_STRING, source=correction_marker.SOURCE_STOP_GATE)
             got = correction_marker.read_marker()
@@ -557,10 +555,7 @@ class TestMarkerRecordsWhoSetIt:
 
     def test_the_gate_writes_normally_when_no_marker_of_his_is_live(self, tmp_path) -> None:
         mpath = tmp_path / "marker.json"
-        with (
-            patch.object(correction_marker, "marker_path", return_value=mpath),
-            patch.object(correction_marker, "_auto_log_his_correction"),
-        ):
+        with patch.object(correction_marker, "marker_path", return_value=mpath):
             correction_marker.set_marker(GATE_STRING, source=correction_marker.SOURCE_STOP_GATE)
             got = correction_marker.read_marker()
         assert got is not None and got["source"] == "stop-gate"
@@ -569,10 +564,7 @@ class TestMarkerRecordsWhoSetIt:
     def test_his_message_after_the_gate_ends_as_his(self, tmp_path) -> None:
         """The reverse order already ended as his: pinned so it stays so."""
         mpath = tmp_path / "marker.json"
-        with (
-            patch.object(correction_marker, "marker_path", return_value=mpath),
-            patch.object(correction_marker, "_auto_log_his_correction"),
-        ):
+        with patch.object(correction_marker, "marker_path", return_value=mpath):
             correction_marker.set_marker(GATE_STRING, source=correction_marker.SOURCE_STOP_GATE)
             correction_marker.set_marker("no, that is wrong", source="his-message")
             got = correction_marker.read_marker()
