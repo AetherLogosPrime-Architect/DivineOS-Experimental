@@ -480,12 +480,13 @@ def deliver_lens(lens: str, walk_id: str | None = None) -> str:
     """
     from divineos.core.council.lens_text import lens_plain
     from divineos.core.ledger import log_event
+    from divineos.core.sibling_audit_rounds import acting_seat
 
     wisdom = _expert_for(lens)
     try:
         log_event(
             "COUNCIL_LENS_LOADED",
-            "aether",
+            acting_seat(),
             {
                 "expert_name": wisdom.expert_name.lower(),
                 "methodology_count": len(wisdom.core_methodologies),

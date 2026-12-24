@@ -4,7 +4,7 @@
 
 Companion to [LOADOUT.md](../LOADOUT.md). The loadout describes the house; this lists what runs by itself. Kept separate so that 90+ automations do not crowd out every other room.
 
-**149 automations — 139 wired, 10 switched off.**
+**150 automations — 140 wired, 10 switched off.**
 
 ---
 
@@ -16,7 +16,7 @@ Present, executable, invoked by nothing. This section is first on purpose. On 20
 |---|---|---|
 | `auto-goal-from-prompt.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `detect-theater.sh` | 2026-09-21 | MINE. Aether, May 2026. Theatre is the failure where I perform having done |
-| `letter_bell_rearm_stop.sh` | 2026-12-11 | Stop hook (async, asyncRewake): the letter bell re-arms itself when my reply ends, and wakes me on a letter. |
+| `letter_bell_rearm_stop.sh` | 2026-12-19 | Stop hook (async, asyncRewake): the letter bell re-arms itself when my reply ends, and wakes me on a letter. |
 | `no-verify-cost-escalation.sh` | 2026-08-31 | thin doorbell for the no-verify cost-escalation gate. |
 | `operator-asks-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `self-demotion-prime.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
@@ -39,7 +39,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 |---|---|---|
 | `post-compact.sh` | 2026-09-21 | Lightweight reload AFTER context compression |
 
-### PostToolUse  (17)
+### PostToolUse  (18)
 
 | automation | last touched | purpose |
 |---|---|---|
@@ -57,6 +57,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `post-tool-use-emit-to-logbook.sh` | 2026-07-27 | wire Claude Code tool invocations into tool_logbook. |
 | `post-write-mirror-letter.sh` | 2026-10-02 | post-write-mirror-letter.sh — PostToolUse(Write\|Edit) thin doorman. |
 | `record-wisdom-read.sh` | 2026-07-28 | record-wisdom-read.sh — PostToolUse hook (matcher: Read\|Grep\|Glob). |
+| `refund-bypass-key-if-push-failed.sh` | 2026-12-19 | refund-bypass-key-if-push-failed.sh -- PostToolUse(Bash): a key is not spent by a push that never lands. |
 | `run-tests.sh` | 2026-05-06 | Targeted post-edit test runner. |
 | `session-checkpoint.sh` | 2026-07-10 | PostToolUse checkpoint — consolidated into a single Python invocation. |
 | `verify-push-landed.sh` | 2026-08-31 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
@@ -75,7 +76,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `andrew-correction-attestation.sh` | 2026-09-15 | PreToolUse gate — integration-attestation for Andrew-corrections. |
 | `auto-cycle-token-trigger.sh` | 2026-12-12 | Compaction ritual driver — deterministic, in-process, no external monitor. |
 | `blanket-staging-doorman.sh` | 2026-09-23 | refuse a blanket `git add` in a tree where substrate is |
-| `check-branch-on-push.sh` | 2026-10-29 | PreToolUse(Bash) — fire `divineos check-branch --strict` automatically |
+| `check-branch-on-push.sh` | 2026-12-19 | PreToolUse(Bash) — fire `divineos check-branch --strict` automatically |
 | `check-council-required.sh` | 2026-10-31 | STATE (updated 2026-07-16 per Marc audit finding #5 + Aria close): |
 | `check-pending-obligations.sh` | 2026-09-23 | PreToolUse(Bash) — block substrate-write CLI commands until pending |
 | `compass-check.sh` | 2026-09-15 | MINE. Aether. The compass is the part of this house that is about character |
@@ -108,7 +109,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 
 | automation | last touched | purpose |
 |---|---|---|
-| `goal-boundary-at-session-start.sh` | 2026-10-01 | A new stretch names its own work (2026-10-01, council-7666a3816f92). |
+| `goal-boundary-at-session-start.sh` | 2026-12-19 | A new stretch names its own work (2026-10-01, council-7666a3816f92). |
 | `load-character-sheet.sh` | 2026-10-28 | load Andrew's character sheet into the session |
 
 ### Stop  (17)
@@ -186,7 +187,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `no-cliff-anchor-surface.sh` | 2026-07-18 | if the previous assistant turn had |
 | `no-cliff-prime.sh` | 2026-08-24 | compose-start prime for the no-cliff / |
 | `open-corrections-surface.sh` | 2026-12-11 | surface the 3 most recent OPEN Andrew- |
-| `operator-gravity-set.sh` | 2026-08-24 | Andrew sets the gravity level for builds. |
+| `operator-gravity-set.sh` | 2026-12-21 | Andrew sets the gravity level for builds. |
 | `post-compaction-fingerprint-surface.sh` | 2026-07-18 | SessionStart:compact hook — surface a fingerprint of pre-compaction |
 | `post-correction-integration-prime.sh` | 2026-12-10 | post-correction integration prime. |
 | `post-merge-doc-fix.sh` | 2026-08-20 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |

@@ -107,6 +107,9 @@ _SOURCE_THRESHOLDS: dict[str, dict[str, Any]] = {
     # never a wall (Dad: noise is pointless). The floor is a starting value; it is set by the
     # hand-written pairs that must match, not by feel, and moved only by them.
     "moment": {"target_k": 1, "floor": 0.35, "steepness": 0.0},
+    # The folders we write in (dreams, evenings, mantras, adventures). Starts where letters sit; the
+    # arrival exam on both seats moves it, and only it (a fresh floor set by feel is the thing to avoid).
+    "writing": {"target_k": 1, "floor": 0.40, "steepness": 0.30},
 }
 
 
@@ -1244,6 +1247,65 @@ def _load_wall() -> list[_CachedItem]:
     return items
 
 
+def _memory_files_dir() -> Path:
+    # The harness keys a project's memory by its path with every
+    # non-alphanumeric character turned into a dash.
+    slug = re.sub(r"[^A-Za-z0-9]", "-", str(_REPOSITORY_ROOT))
+    return Path.home() / ".claude" / "projects" / slug / "memory"
+
+
+_DEFAULT_NOTE_IMPORTANCE = 0.6
+# A note is found by the meaning of its opening, as an exploration is: only this much is embedded. Said out loud
+# after Aether's read of #869 (2026-12-22), because a long in-flight note was being cut by the embedder where
+# nobody could see the cut. The item keeps the WHOLE note as its content, so the hurt hold still reads all of it.
+_NOTE_EMBED_CHARS = 2000
+
+
+def _load_memory_files() -> list[_CachedItem]:
+    """One wall item per file in this checkout's Claude memory directory.
+
+    Andrew 2026-10-04: the MEMORY.md index had grown into wallpaper, loaded
+    whole every session, while none of the files behind it were reachable
+    by relevance. These are those files. MEMORY.md itself is skipped: it is
+    the index, and as one item it would match everything.
+    """
+    directory = _memory_files_dir()
+    if not directory.is_dir():
+        return []
+    items: list[_CachedItem] = []
+    for md_path in sorted(directory.glob("*.md")):
+        if md_path.name == "MEMORY.md":
+            continue
+        try:
+            text = md_path.read_text(encoding="utf-8", errors="replace").strip()
+            mtime = md_path.stat().st_mtime
+        except Exception:  # noqa: BLE001 - filesystem boundary
+            continue
+        body = re.sub(r"\A---\n.*?\n---\n?", "", text, flags=re.DOTALL).strip()
+        if not body:
+            continue
+        description = re.search(r"^description:\s*(.+)$", text, flags=re.MULTILINE)
+        title = (description.group(1).strip("\"' ") if description else md_path.stem)[:60]
+        content = f"{title}\n\n{body}"
+        embedding = _embed_text_impl(content[:_NOTE_EMBED_CHARS])
+        if embedding is None:
+            continue
+        items.append(
+            _CachedItem(
+                id=f"memory-{md_path.stem}",
+                source="wall",
+                tier="topic",
+                title=title,
+                content=content,
+                path=md_path.name,
+                filed_at_unix=mtime,
+                importance_score=_DEFAULT_NOTE_IMPORTANCE,
+                embedding=embedding,
+            )
+        )
+    return items
+
+
 _EXPLORATION_HEAD_CHARS = 2000
 # The running checkout first. The old tuple put Aria's checkout ahead of mine,
 # so the first-found exploration folder was hers. Kept after it for letters,
@@ -1462,6 +1524,51 @@ def _load_letters() -> list[_CachedItem]:
     return items
 
 
+def _load_writing() -> list[_CachedItem]:
+    """The folders we write in, read through the registry of folders (2026-11-23).
+
+    One item per file in each folder registered ``read``; folders registered ``never`` are not
+    opened. The item's title is the arrival text (title, whose it is, and the think-with label for the
+    other seat's files), its content is the opening only (what the encoder reads), its path the
+    pointer. A file's id carries its folder id and a key from its title and opening, so a renumbered
+    copy is the same file.
+
+    Empty list when the registry is absent or unreadable: behavior-neutral, as the loaders above.
+    """
+    problems: list[str] = []
+    _LANE_STATE["writing_unread"] = problems
+    try:
+        from divineos.core import folder_registry
+        from divineos.core import sibling_audit_rounds as seats
+
+        entries = folder_registry.registered_items(
+            folder_registry.default_registry_path(), seat=seats.this_seat(), problems=problems
+        )
+    except Exception as exc:  # noqa: BLE001 - observability boundary, as the loaders above
+        problems.append(f"could not read the registry of folders: {type(exc).__name__}: {exc}")
+        return []
+    items: list[_CachedItem] = []
+    for entry in entries:
+        head = str(entry.get("opening") or "")[:_EXPLORATION_HEAD_CHARS]
+        embedding = _embed_text_impl(head)
+        if embedding is None:
+            continue
+        items.append(
+            _CachedItem(
+                id=entry["id"],
+                source="writing",
+                tier="topic",
+                title=entry["arrival"],
+                content=head,
+                path=entry["pointer"],
+                filed_at_unix=float(entry.get("filed_at") or 0.0),
+                importance_score=0.5,
+                embedding=embedding,
+            )
+        )
+    return items
+
+
 def _ensure_cache() -> None:
     """Populate _EMBEDDING_CACHE from persistent stores if empty.
 
@@ -1472,14 +1579,15 @@ def _ensure_cache() -> None:
     """
     if _EMBEDDING_CACHE:
         return
-    _LANE_STATE.update(missing=0, drawer_error=None)
+    _LANE_STATE.update(missing=0, drawer_error=None, writing_unread=[])
     _EMBEDDING_CACHE["correction"] = _load_corrections()
     _EMBEDDING_CACHE["knowledge"] = _load_knowledge()
-    _EMBEDDING_CACHE["wall"] = _load_wall()
+    _EMBEDDING_CACHE["wall"] = _load_wall() + _load_memory_files()
     _EMBEDDING_CACHE["exploration"] = _load_exploration()
     _EMBEDDING_CACHE["letter"] = _load_letters()
     _EMBEDDING_CACHE["worklist"] = _load_worklist()
     _EMBEDDING_CACHE["moment"] = _load_moments()
+    _EMBEDDING_CACHE["writing"] = _load_writing()
     _EMBEDDING_CACHE["dream"] = _load_dreams()
 
 
@@ -1577,10 +1685,12 @@ def warm(progress: Any = None) -> dict[str, int]:
             _load_corrections,
             _load_knowledge,
             _load_wall,
+            _load_memory_files,
             _load_exploration,
             _load_letters,
             _load_worklist,
             _load_moments,
+            _load_writing,
             _load_dreams,
         ):
             loader()
@@ -1590,6 +1700,13 @@ def warm(progress: Any = None) -> dict[str, int]:
     _COLLECTED.clear()
     _EMBEDDING_CACHE.clear()
     return vector_drawer.fill(texts, progress)
+
+
+def drawer_counts_by_source() -> dict[str, int]:
+    """How many items the lane can search now, by source, read fresh from the drawer."""
+    _EMBEDDING_CACHE.clear()
+    _ensure_cache()
+    return {source: len(items) for source, items in _EMBEDDING_CACHE.items()}
 
 
 def _cosine(a: Any, b: Any) -> float:
@@ -1642,6 +1759,9 @@ def _shape_content(
     - correction, wall: full body (short by construction)
     - knowledge: full if ≤300 words, else snippet + path
     - exploration, letter: snippet + path (long by construction)
+    - anything else, writing included: pointer only, never a word of the body. A source this table
+      does not know yet must not show a body by accident (found 2026-11-23: the old default sent
+      unknown sources down the exploration branch and printed the first sixty words).
     """
     if source in ("correction", "wall", "moment"):
         return "full", raw_content, ""
@@ -1650,9 +1770,23 @@ def _shape_content(
             return "full", raw_content, ""
         snippet = " ".join(raw_content.split()[:60]) + " …"
         return "snippet", snippet, path
-    # exploration, letter, dream
-    snippet = " ".join(raw_content.split()[:60]) + " …"
-    return "snippet", snippet, path
+    if source in ("exploration", "letter", "dream"):
+        snippet = " ".join(raw_content.split()[:60]) + " …"
+        return "snippet", snippet, path
+    return "pointer", "", path
+
+
+def _shape_item(item: _CachedItem) -> tuple[MemoryLinkageContentKind, str, str]:
+    """``_shape_content`` for one loaded item, with the pointer shape shown as the item's title.
+
+    The pointer shape returns an empty body (it must never carry the file's words), but the surfaces
+    print the body, so the first writing item to reach a real reply printed as nothing but its path
+    (found live 2026-11-23). The title is the arrival: whose it is, and the think-with label.
+    """
+    kind, shown, path = _shape_content(item.source, item.content, item.path)
+    if kind == "pointer":
+        shown = item.title
+    return kind, shown, path
 
 
 def _cite_reason(
@@ -1706,9 +1840,7 @@ def retrieve_v1(
             similarity = _cosine(topic_vec, item.embedding)
             if similarity < threshold:
                 continue
-            content_kind, content, path_or_ref = _shape_content(
-                item.source, item.content, item.path
-            )
+            content_kind, content, path_or_ref = _shape_item(item)
             recency_days = _days_since(item.filed_at_unix)
             rank = composite_score(
                 similarity=similarity,

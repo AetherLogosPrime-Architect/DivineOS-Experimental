@@ -61,6 +61,8 @@ _READ_LOOKING = frozenset(
         "file_name",
         "file_path",
         "file_exists",
+        # Hashes a note's title and opening into a stable id; it only reads.
+        "file_key",
         # In-memory builders and wrappers (argparse, click, rich, functools,
         # markupsafe), not stores.
         "add_argument",

@@ -448,10 +448,11 @@ def record(finding: QuantityFinding) -> None:
     """
     try:
         from divineos.core.ledger import log_event
+        from divineos.core.sibling_audit_rounds import acting_seat
 
         log_event(
             "UNMEASURED_QUANTITY_CHECK",
-            "aether",
+            acting_seat(),
             {
                 "state": finding.state,
                 "fragments": list(finding.fragments[:8]),
