@@ -26,6 +26,8 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 # Aria's starting guesses, 2026-10-11, from one machine and one night. Her spec carries
 # their falsifiers: if the body warns twice and the cause is a boot scan or a cache, the
 # controls failed; if the gap stays under the floor for a week of real work, the floor is
@@ -320,7 +322,7 @@ def _read_standing(path: Path) -> dict:
 
 def _write_standing(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state), encoding="utf-8")
+    atomic_write_text(path, json.dumps(state), per_process=True)
 
 
 def unavailable_line(reason: str) -> str:
