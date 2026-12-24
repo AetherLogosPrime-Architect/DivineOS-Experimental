@@ -38,6 +38,10 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
+
+from divineos.core import pain_hold
+from divineos.core.andrew_correction_tracker import same_line
 
 # Known substrate data-homes. Keyed by the sibling's name, valued by the
 # directory ``divineos_home()`` resolves to in that checkout (read from the
@@ -116,8 +120,17 @@ def read_sibling(name: str, home: str | Path | None = None) -> SiblingStore:
         return SiblingStore(name=name, path=path, error=f"cannot open: {exc}")
 
     try:
+        # A held row (on his shelf, or proposed for it) is marked HELD and keeps its
+        # words, because matching needs them: blanking them here made the other
+        # seat's copy of the same saying look new, and it printed in full (Aletheia,
+        # 2026-12-23). Printers ask printable_check before showing any words.
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(andrew_corrections)")}
+        held = "status = 'HELD'"
+        if "held_reason" in columns:
+            held += " OR held_reason IS NOT NULL"
         rows = conn.execute(
-            "SELECT id, timestamp, status, correction_text FROM andrew_corrections ORDER BY id"
+            f"SELECT id, timestamp, CASE WHEN {held} THEN 'HELD' ELSE status END, "  # nosec B608
+            "correction_text FROM andrew_corrections ORDER BY id"
         ).fetchall()
     except sqlite3.Error as exc:
         return SiblingStore(name=name, path=path, error=f"cannot query: {exc}")
@@ -125,6 +138,33 @@ def read_sibling(name: str, home: str | Path | None = None) -> SiblingStore:
         conn.close()
 
     return SiblingStore(name=name, path=path, rows=list(rows))
+
+
+def printable_check(*stores: SiblingStore) -> Callable[[str, int, str], bool]:
+    """The one question a printer of these lines asks: may (seat, row id, words) be shown?
+
+    No, if the row is held in its own notebook, if the words are the same line as
+    a held row in either notebook, or if they are on the hurt hold. With no stores
+    given it reads every seat's notebook now, so a row held after a mirror copy was
+    made is still kept. A notebook that exists and cannot be read is not a clear
+    shelf, so then nothing is printed. A notebook that was never there holds nothing.
+
+    Matching is on the text. A held saying worded differently in the other notebook
+    is not caught.
+    """
+    seats = stores or tuple(read_sibling(name) for name in SIBLING_HOMES)
+    damaged = any(s.error and s.error != "store does not exist" for s in seats)
+    held = [(s.name, r[0], r[3].strip()) for s in seats for r in s.rows or [] if r[2] == "HELD"]
+    ids = {(name, row_id) for name, row_id, _ in held}
+    shelf = [words for _, _, words in held if words]
+
+    def may_print(seat: str, row_id: int, text: str) -> bool:
+        words = text.strip()
+        if damaged or (seat, row_id) in ids or pain_hold.is_held("correction", words):
+            return False
+        return not any(same_line(line, words) for line in shelf)
+
+    return may_print
 
 
 def novel_against(
@@ -146,8 +186,11 @@ def novel_against(
 
     assert sibling.rows is not None and mine.rows is not None
     mine_tokens = [_tokens(r[3]) for r in mine.rows]
+    may_print = printable_check(sibling, mine)
     out = []
     for row in sibling.rows:
+        if not may_print(sibling.name, row[0], row[3]):
+            continue
         toks = _tokens(row[3])
         if not toks:
             continue
@@ -236,6 +279,8 @@ def import_sibling(
         }
         inserted = updated = 0
         for cid, ts, status, text in sibling.rows:
+            if status == "HELD":
+                text = ""  # the mirror is a copy that outlives the read; it keeps no held words
             if cid in existing:
                 conn.execute(
                     "UPDATE sibling_corrections SET correction_text = ?, "
@@ -273,7 +318,7 @@ def unread_mirror(
     try:
         sql = (
             "SELECT substrate, their_id, their_status, correction_text "
-            "FROM sibling_corrections WHERE applies_to_me IS NULL"
+            "FROM sibling_corrections WHERE applies_to_me IS NULL AND their_status != 'HELD'"
         )
         args: tuple[str, ...] = ()
         if substrate is not None:
@@ -284,7 +329,8 @@ def unread_mirror(
         return None, f"cannot query mirror: {exc}"
     finally:
         conn.close()
-    return list(rows), None
+    may_print = printable_check()
+    return [r for r in rows if may_print(r[0], r[1], r[3])], None
 
 
 def judge(
