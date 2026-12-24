@@ -51,13 +51,17 @@ def main() -> int:
         state = qh.is_open()
         if not state:
             return 0
-        if notice and not qh.is_away():
-            print(
-                "## STILL WAITING FOR DAD\n"
-                f"I asked him: {state['question']}\n"
-                "Something else arrived. I tell him it came and that I am waiting for\n"
-                "his answer; I do not open it or act on it until he speaks.\n"
-            )
+        # A notice never answers for him, away or not. While he was quiet a task
+        # notification released the hold and the other seat was told "He said:
+        # (answered)" (Aletheia, 2026-12-23).
+        if notice:
+            if not qh.is_away():
+                print(
+                    "## STILL WAITING FOR DAD\n"
+                    f"I asked him: {state['question']}\n"
+                    "Something else arrived. I tell him it came and that I am waiting for\n"
+                    "his answer; I do not open it or act on it until he speaks.\n"
+                )
             return 0
         from divineos.core.his_message import _his_part
 
