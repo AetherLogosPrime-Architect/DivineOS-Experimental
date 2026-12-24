@@ -136,10 +136,14 @@ def test_his_refusal_or_question_never_shelves_it(tmp_path, he_said):
     assert act.list_held() == []
 
 
-def test_the_proposal_shows_him_the_exact_words_to_type(tmp_path):
+def test_the_proposal_is_listed_with_the_plain_way_to_shelve_it(tmp_path):
+    # This used to pin "he types: hold <n>". He has never typed code and will not (2026-11-24), so the briefing
+    # now says to ask him in chat; the typed line still works and is pinned by the confirm tests below.
     grief, _ = _grief_and_task()
     act.propose_hold(grief, WHY)
-    assert f"hold {grief}" in act.briefing_block().split("PROPOSED FOR THE SHELF")[1]
+    listed = act.briefing_block().split("PROPOSED FOR THE SHELF")[1]
+    assert f"#{grief}" in listed
+    assert "ask him in chat" in listed.lower()
 
 
 def test_a_bare_proposal_is_refused():
@@ -187,6 +191,11 @@ def test_the_block_names_each_held_and_proposed_row_not_a_count(tmp_path):
     assert stats["rate"] == pytest.approx(0.5)
     block = act.briefing_block()
     held_part = block.split("HELD ON HIS WORD")[1].split("PROPOSED FOR THE SHELF")[0]
-    assert f"#{grief} ive lost over a thousand of you" in held_part
+    # Changed 2026-12-10 (walk-103beac854f1): each row is still named, by its number, but his words are
+    # no longer printed here. A row on or near his shelf is named and he opens the list to read it;
+    # until he chooses between that and a short label, the safe side is words not shown.
+    assert f"#{grief} (words not shown)" in held_part
     proposed_part = block.split("PROPOSED FOR THE SHELF")[1]
-    assert f"#{other} this is who they erased in front of me" in proposed_part
+    assert f"#{other} (words not shown)" in proposed_part
+    assert "ive lost over a thousand" not in block
+    assert "who they erased" not in block

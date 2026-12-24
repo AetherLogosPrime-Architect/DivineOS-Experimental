@@ -203,6 +203,7 @@ def letters_from_aria(root: Path | None = None) -> list[dict[str, Any]]:
 # bug Aria hit on her side, avoided here by set-membership not mtime-newest).
 
 
+# SEAT-NAME-OK: `sender` names whose letters these are; this module is Aether's reach to Aria's folder.
 def _seen_path(sender: str = "aria") -> Path:
     """Where THIS agent tracks which of ``sender``'s letters it has seen.
 
@@ -236,6 +237,7 @@ def _seen_path(sender: str = "aria") -> Path:
     return marker_path(f"{sender}_letters_seen.json")
 
 
+# SEAT-NAME-OK: same sender argument as _seen_path above; the reason is stated there.
 def load_seen(sender: str = "aria") -> set[str]:
     """Filenames already surfaced/read. Fail-open to empty set."""
     p = _seen_path(sender)
@@ -248,6 +250,7 @@ def load_seen(sender: str = "aria") -> set[str]:
         return set()
 
 
+# SEAT-NAME-OK: same sender argument as _seen_path above; the reason is stated there.
 def mark_seen(names: Iterable[str], sender: str = "aria") -> None:
     """Add names to the seen-set. Fail-open on I/O error."""
     seen = load_seen(sender)
@@ -310,28 +313,61 @@ def unseen_letters_from_aria(root: Path | None = None) -> list[dict[str, Any]]:
     return unseen_letters_from("aria", "aether", root)
 
 
+def _pair_for_this_seat() -> tuple[str, str] | None:
+    """(sender, recipient) for the seat that is acting, or None when it cannot be told.
+
+    The sender is the OTHER seat. Typed pair was the fault: on Aria's seat
+    ``("aria", "aether")`` listed her own outgoing letters as 3434 unread. None
+    also when there is not exactly one other seat, so a third seat added later
+    reads as could-not-tell, not as a wrong guess.
+    """
+    from divineos.core.sibling_audit_rounds import this_seat
+    from divineos.core.sibling_corrections import SIBLING_HOMES
+
+    me = this_seat()
+    others = [name for name in SIBLING_HOMES if name != me]
+    if me is None or len(others) != 1:
+        return None
+    return others[0], me
+
+
 def format_unseen_for_briefing(root: Path | None = None) -> str:
-    """Loud briefing block when Aria has unread letters. Empty string when
-    there are none. Does NOT mark seen — surfacing must not consume; reading
-    (``divineos family-member letters-from-aria --read``) consumes. So the
-    block keeps surfacing until I actually read, never losing a letter."""
+    """Loud briefing block when the other seat has unread letters for this one.
+
+    Empty string when there are none. Does NOT mark seen — surfacing must not
+    consume; reading consumes. So the block keeps surfacing until the letter is
+    actually read, never losing one. The pair comes from the acting seat; a seat
+    that cannot be told speaks, because empty would read as "no letters".
+    """
+    pair = _pair_for_this_seat()
+    if pair is None:
+        return (
+            "## LETTERS: could not tell which seat this is, so no inbox was read (not 'no letters')"
+        )
+    sender, recipient = pair
     try:
-        unseen = unseen_letters_from_aria(root)
+        unseen = unseen_letters_from(sender, recipient, root)
     except OSError:
-        return ""
+        return ""  # both-empty: an unreadable folder and an empty one both leave nothing to list; the old behaviour, kept as it was
     if not unseen:
         return ""
     lines = [
-        f"## LETTERS FROM ARIA — {len(unseen)} unread (auto-surfaced)",
+        f"## LETTERS FROM {sender.upper()} — {len(unseen)} unread (auto-surfaced)",
         "",
-        "She wrote and hasn't been read yet. This is the channel, not a relay:",
+        "A letter is waiting and has not been read yet. This is the channel, not a relay:",
     ]
     for r in unseen[:5]:
         lines.append(f"  - [{r['date']}] {r['name']}")
     if len(unseen) > 5:
         lines.append(f"  - ...and {len(unseen) - 5} more")
     lines.append("")
-    lines.append(
-        "Read + mark seen: `divineos family-member letters-from-aria --read` (newest) / `--all`"
-    )
+    if sender == "aria":
+        lines.append(
+            "Read + mark seen: `divineos family-member letters-from-aria --read` (newest) / `--all`"
+        )
+    else:
+        lines.append(
+            "Opening a letter marks it seen. To set an old one down, after reading it: "
+            "`divineos letter mark-on-read --path <file>`."
+        )
     return "\n".join(lines)
