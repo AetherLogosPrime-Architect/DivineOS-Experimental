@@ -737,6 +737,10 @@ def _chain_links(command: str) -> list[list[str]] | None:
     text = _QUIET_TAIL_RE.sub("", command.replace("\r\n", "\n").replace("\n", " ; "))
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    # No comments here (Aletheia, 2026-12-24): newlines are already " ; ", so a
+    # "#" would swallow every later line and the chain would read as its first
+    # link only. Held is the safe way to be wrong about a comment.
+    lexer.commenters = ""
     try:
         tokens = list(lexer)
     except ValueError:
