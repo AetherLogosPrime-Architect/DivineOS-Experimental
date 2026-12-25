@@ -746,16 +746,29 @@ def auto_goal_surface(payload: dict) -> SurfaceOutcome | None:
 
 
 def correction_marker_surface(payload: dict) -> SurfaceOutcome | None:
-    """Mark a correction in his message. Its work is a side effect, not text.
+    """Mark a correction in his message, and point at the line so I can judge it.
 
-    Declares ``nothing-to-say`` rather than returning None, because for a
-    side-effect check an empty stdout is byte-identical to having crashed --
-    the exact ambiguity Aria closed when she added the third state.
+    The mark no longer blocks, so this text is what keeps it from passing unseen.
+    With nothing new it declares ``nothing-to-say`` rather than returning None:
+    an empty stdout is byte-identical to having crashed.
     """
     try:
-        from divineos.core.correction_marker import hook_main
+        from divineos.core.correction_marker import SOURCE_HIS_MESSAGE, hook_main, read_marker
 
-        hook_main()
+        before = (read_marker() or {}).get("ts")
+        hook_main(payload)
+        after = read_marker() or {}
+        if after.get("source") == SOURCE_HIS_MESSAGE and after.get("ts") != before:
+            return SurfaceOutcome(
+                name="correction_marker",
+                state="spoke",
+                output=(
+                    "A line of his MAY be a correction (a word list guessed, so nothing is "
+                    f'blocked): "{after.get("trigger", "")}"\n'
+                    "I judge it. If it is one, I mend the thing and record it with "
+                    "divineos correction."
+                ),
+            )
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name="correction_marker",
@@ -1163,7 +1176,7 @@ def time_estimate_surface(payload: dict) -> SurfaceOutcome | None:
     try:
         from divineos.core.time_calibration import hook_main
 
-        hook_main()
+        hook_main(payload)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name="time_estimate",
@@ -1673,7 +1686,9 @@ def _turn_started_by_him(payload: dict) -> bool | None:
                 # or wrapped in a reminder, means nobody started this turn. Only
                 # that: his mentioning the tag is not this branch (it is not machine
                 # text at all), and other machine text says nothing either way.
-                if opens_with_notice(text) and "<task-notification" in text:
+                if opens_with_notice(text) and (
+                    "<task-notification" in text or "&lt;task-notification" in text
+                ):
                     started_by_him = False
             else:
                 started_by_him = True

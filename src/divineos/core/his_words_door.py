@@ -62,7 +62,12 @@ MIN_SIGNAL_WORDS = 4  # below this his message alone carries no query (Peirce)
 PASSAGE_CHARS = 400
 MIN_PASSAGE_CHARS = 25
 NOTICE_PREFIXES = NOTICE_OPENERS + ("<local-command",)
-_NOTICE_BLOCK = re.compile(r"<(" + "|".join(NOTICE_TAGS) + r"|local-command[\w-]*)\b.*?</\1>", re.S)
+# Both spellings, as for the openers: a block that is recognised but cannot be cut
+# leaves his words after it read as part of the notice (Aria, 2026-12-24, #745).
+_NOTICE_BLOCK = re.compile(
+    r"(?:<|&lt;)(" + "|".join(NOTICE_TAGS) + r"|local-command[\w-]*)\b.*?(?:</|&lt;/)\1(?:>|&gt;)",
+    re.S,
+)
 
 
 # HIS PICTURES ARE NOT HIS BIOGRAPHY (correction 390, 2026-10-16). He asked what the

@@ -5,8 +5,8 @@ The file is cleared by his next message through a hook (`came_back`), but if tha
 the file went on saying "away" with a newer message of his sitting in the store, and the room
 gate (and the question hold) stood down for a man who was typing. The rule under test: a
 words-away file is stale once a real message of his was filed AFTER it was set. Real file, real
-(temporary) store, the judge is never patched. Could-not-look keeps the file standing, as before:
-without a readable message nothing can show it stale.
+(temporary) store, the judge is never patched. Could-not-look is never away: without a
+readable message the file does not count.
 """
 
 from __future__ import annotations
@@ -84,11 +84,11 @@ def test_a_notice_filed_after_the_file_is_not_him_and_does_not_make_it_stale(
     assert qh._carry_now() == "his words"
 
 
-def test_without_a_readable_message_the_file_still_stands(qh):
-    """Could not look cannot show the file stale, so it keeps its old meaning (the conftest points
-    the store at a file that does not exist)."""
+def test_without_a_readable_message_the_file_does_not_count(qh):
+    """Could not look is never away (Aletheia, 2026-12-24). The conftest points the store at a
+    file that does not exist."""
     _set_away(qh, seconds_ago=600)
-    assert qh._carry_now() == "his words"
+    assert qh._carry_now() == ""
 
 
 def _write_away(mod, since) -> None:

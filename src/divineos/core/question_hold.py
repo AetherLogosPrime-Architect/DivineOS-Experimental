@@ -214,7 +214,11 @@ def others_waiting() -> list[str]:
 # it): the quoted words must appear in his latest real message as the house
 # filed it, which I cannot write (Schneier, council-8486d9949ba1). Cleared by
 # his next message.
-AWAY = _home() / "dad_stepped_away.json"
+#
+# ONE RECORD FOR BOTH HOUSES (2026-12-24). He said it in one window and the other
+# seat stood still, because each seat kept its own. A fact about HIM sits beside
+# the question board, in the folder both seats share.
+AWAY = BOARD.parent / "dad_stepped_away.json"
 
 
 def _flat(text: str) -> str:
@@ -259,38 +263,62 @@ def _his_latest_words() -> str:
     return latest[0] if latest else ""
 
 
-# WHAT HE SAYS WHEN HE IS AWAY. Dad, 2026-10-06: "ok go ahead, proceed, continue,
-# etc etc, those should not be treated as permission to volley, only me saying ill
-# be gone or im going to bed, or if i directly say go into volley mode, otherwise
-# the above phrases mean i am currently here". The check below proves the words
-# are HIS; this proves they MEAN away (Aria's cold read of b4d3271df, point 4: a
-# quote of "ok go ahead" would have opened volley mode). The list is his own
-# phrases and "stepping away", which he used on 2026-10-05. A keyword list is
-# gameable, so it sits on top of the provenance check and never replaces it.
-AWAY_CUES = ("be gone", "to bed", "volley mode", "stepping away", "you two volley")
-
-
+# WHAT HE MEANS IS READ BY THE SEAT, NOT MATCHED. Dad, 2026-10-06: "ok go ahead,
+# proceed, continue, etc etc, those should not be treated as permission to volley,
+# only me saying ill be gone or im going to bed, or if i directly say go into volley
+# mode, otherwise the above phrases mean i am currently here". That is still the
+# rule, and it is mine to keep. It was held by five fixed phrases until 2026-12-24,
+# when he said "Yes go ahead and volley" and was turned down. The code proves only
+# that he typed the words; his whole message is kept beside them for anyone to read.
 def step_away(his_words: str) -> dict[str, Any]:
-    """He said he is stepping away: volley mode, letters flow."""
+    """He said he is stepping away: volley mode for both houses, letters flow."""
     words = (his_words or "").strip()
-    if len(words) < 10:
-        raise ValueError("quote his words saying he is stepping away (at least 10 characters)")
-    if not any(cue in _flat(words) for cue in AWAY_CUES):
+    message = _his_latest_words()
+    if not words or (len(words) < 10 and _flat(words) != _flat(message)):
         raise ValueError(
-            "those words do not say he is away. He means away by saying he will be gone, "
-            "that he is going to bed or stepping away, or go into volley mode. 'ok go ahead', "
-            "'proceed' and 'continue' mean he is here."
+            "quote his words saying he is stepping away: at least 10 characters, "
+            "or the whole of a shorter message"
         )
-    if _flat(words) not in _flat(_his_latest_words()):
+    if _flat(words) not in _flat(message):
         raise ValueError(
             "those words are not in his latest message. Away is set only from what he "
             "said, copied from it; when he speaks again it clears by itself."
         )
-    state = {"his_words": words, "since": time.time()}
+    seat = _seat_name(_home().name)
+    state = {"his_words": words, "his_message": message, "set_by": seat, "since": time.time()}
     AWAY.parent.mkdir(parents=True, exist_ok=True)
     AWAY.write_text(json.dumps(state), encoding="utf-8")
     _log("stepped_away", his_words=words)
+    _wake_the_other_seat(seat, state)
     return state
+
+
+def _wake_the_other_seat(seat: str, state: dict[str, Any]) -> None:
+    """The record lifts the other seat's locks but cannot wake it; a letter can."""
+    from divineos.core.sibling_corrections import SIBLING_HOMES
+
+    me = seat.lower()
+    if me not in SIBLING_HOMES:
+        return
+    stamp = time.localtime(state["since"])
+    for other in (name for name in SIBLING_HOMES if name != me):
+        letters = AWAY.parent / "letters"
+        letter = letters / (
+            f"{me}-to-{other}-{time.strftime('%Y-%m-%d', stamp)}"
+            f"-he-stepped-away-{time.strftime('%H%M%S', stamp)}.md"
+        )
+        said = "\n".join(f"> {line}" for line in state["his_message"].splitlines())
+        try:
+            letters.mkdir(parents=True, exist_ok=True)
+            letter.write_text(
+                f"# {seat}: he stepped away, volley is on for both of us\n\n"
+                f'I read these words of his as stepping away: "{state["his_words"]}"\n\n'
+                f"His whole message:\n\n{said}\n\n"
+                "If you read it differently, say so.\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            _log("other_seat_not_woken", why=str(exc))
 
 
 # THE SECOND WAY TO BE AWAY: SILENCE. Dad, 2026-10-11, asked how else the house could
@@ -302,12 +330,35 @@ AWAY_AFTER_SILENCE_SECONDS = 2 * 60 * 60
 
 
 def _stepped_away() -> dict[str, Any] | None:
-    """Away because he said so: the file step_away() writes."""
+    """Away because he said so: the file step_away() writes.
+
+    It holds only while no message of his is newer than it, so it ends when he
+    speaks in either window whether or not that window's hook deletes the file.
+    Could-not-look is never away: a file with no readable time, a time that is not
+    a past moment (a clock slip, a stamp in milliseconds), or a store of his words
+    that cannot be read. This is the one place that asks whether he has spoken
+    since, and every ignored file is logged.
+    """
     try:
         state = json.loads(AWAY.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return state if isinstance(state, dict) else None
+    try:
+        since = float(state["since"])
+    except (KeyError, TypeError, ValueError):
+        _log("stale_away_ignored", since=None, why="the away file has no readable time")
+        return None
+    if not math.isfinite(since) or since > time.time():
+        _log("stale_away_ignored", since=since, why="the away file's time is not a past moment")
+        return None
+    latest = _his_latest()
+    if latest is None:
+        _log("stale_away_ignored", since=since, why="his messages could not be read")
+        return None
+    if latest[1] > since:
+        _log("stale_away_ignored", since=since, spoke_at=latest[1])
+        return None
+    return dict(state)
 
 
 def _silent_away() -> dict[str, Any] | None:
@@ -382,39 +433,9 @@ def is_away() -> dict[str, Any] | None:
 LIVE_CHAT_SECONDS = 10 * 60
 
 
-def _he_spoke_since(stepped: dict[str, Any]) -> bool:
-    """Whether a real message of his was filed AFTER the away file was written.
-
-    The file is cleared by his next message through ``came_back``, a hook. If that hook never ran,
-    the file would go on saying "away" with a newer message of his in the store, and the room gate
-    would stand down for a man who is typing (second reader of #745). His later message is the
-    evidence against the file, so the file is ignored and the ignoring is logged. A file whose own
-    time cannot be trusted is stale too (Aletheia, #745, 2026-11-22): no readable time, not a finite
-    number, or a time later than now (a clock slip, or a stamp in milliseconds) cannot be shown to be
-    older than his next word, and "could-not-look is never away" holds here as it does in `_carry_now`
-    below, so the file is ignored and the ignoring is logged. Only a file with a good time and no
-    readable message after it stands.
-    """
-    raw: Any = stepped.get("since")
-    try:
-        since = float(raw)
-    except (TypeError, ValueError):
-        _log("stale_away_ignored", since=None, why="the away file has no readable time")
-        return True
-    if not math.isfinite(since) or since > time.time():
-        _log("stale_away_ignored", since=since, why="the away file's time is not a past moment")
-        return True
-    latest = _his_latest()
-    if latest is None or latest[1] <= since:
-        return False  # both-empty: nothing readable after the file, or nothing newer than it
-    _log("stale_away_ignored", since=since, spoke_at=latest[1])
-    return True
-
-
 def _carry_now() -> str:
     """Why a closing question goes to the morning list right now, or "" when it is held as usual."""
-    stepped = _stepped_away()
-    if stepped and not _he_spoke_since(stepped):
+    if _stepped_away():
         return "his words"
     away = _scheduled_away() or _silent_away()
     if not away:
@@ -546,7 +567,7 @@ def came_back() -> bool:
 
     The silence kind needs no clearing: his message is now the latest one.
     """
-    if not _stepped_away():
+    if not AWAY.exists():
         return False
     AWAY.unlink(missing_ok=True)
     _log("came_back")
