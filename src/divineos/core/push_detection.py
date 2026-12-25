@@ -150,6 +150,7 @@ def windows_path_from_git_bash(path: str) -> str:
 _ASSIGN_RE = re.compile(r"(?:^|;|&&|\()\s*(?P<n>[A-Za-z_][A-Za-z0-9_]*)=(?P<v>[^\s;&|(){}]*)")
 _VAR_REF_RE = re.compile(r"^\$(?:\{(?P<b>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<p>[A-Za-z_][A-Za-z0-9_]*))$")
 _NOT_PLAIN = set("$`*?[]~")
+_MAY_NOT_RUN_RE = re.compile(r"\||&&|\{|\b(?:if|then|else|elif|for|while|until|case|do)\b")
 
 
 def _resolve_variable(text: str, command: str, structure: str, before: int) -> str:
@@ -157,21 +158,27 @@ def _resolve_variable(text: str, command: str, structure: str, before: int) -> s
 
     Only a literal the person typed in the same command counts (2026-12-05, walk-39860664f5ad):
     no command substitution, no globbing, no nested variable, nothing executed to learn a value.
-    The last assignment before the push wins. An empty value, a value holding any shell
-    metacharacter, or a name never assigned there comes back unchanged, so the caller still sees
-    the variable and says it could not read it.
+    And only when the line can be followed (Aletheia, 2026-12-24): the name is written exactly
+    once before the push, apart from ``$NAME`` uses, and nothing ahead of that assignment could
+    make it conditional. Anything else comes back unchanged, so the caller still sees the
+    variable and says it could not read it.
     """
     ref = _VAR_REF_RE.match(text)
     if ref is None:
         return text
     name = ref.group("b") or ref.group("p")
-    value: str | None = None
-    for m in _ASSIGN_RE.finditer(structure[:before]):
+    seen = structure[:before]
+    # A second mention of the bare name is an export, read, unset, loop or reassignment.
+    if len(re.findall(rf"(?<![\$\{{\w]){name}(?!\w)", seen)) != 1:
+        return text
+    for m in _ASSIGN_RE.finditer(seen):
         if m.group("n") != name:
             continue
+        if _MAY_NOT_RUN_RE.search(seen[: m.start("n")]):
+            break
         raw = command[m.start("v") : m.end("v")].strip("\"'")
-        value = raw if raw and not (_NOT_PLAIN & set(raw)) else None
-    return value if value is not None else text
+        return raw if raw and not (_NOT_PLAIN & set(raw)) else text
+    return text
 
 
 def push_cwd(command: str, *, windows: bool | None = None) -> str | None:

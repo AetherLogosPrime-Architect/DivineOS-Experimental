@@ -38,7 +38,6 @@ def test_the_literal_folder_form_is_the_control(tree: str) -> None:
         'W="{t}" && git -C "$W" push -q vault x',
         'W="{t}"; git -C "${{W}}" push -q vault x',
         'W="{t}"; cd "$W" && git push -q vault x',
-        'W="/does/not/exist"; W="{t}"; git -C "$W" push -q vault x',  # the last assignment wins
         '(W="{t}"; git -C "$W" push -q vault x)',
     ],
 )
@@ -55,6 +54,15 @@ def test_a_variable_assigned_in_the_same_command_is_resolved(tree: str, template
         'git -C "$W" push -q vault x; W="{t}"',  # assigned AFTER the push
         'false || W="{t}"; git -C "$W" push -q vault x',  # may not have run
         'W=; git -C "$W" push -q vault x',  # empty
+        # More than one mention, or one that may not run, is not followed (Aletheia).
+        'W="/does/not/exist"; W="{t}"; git -C "$W" push -q vault x',
+        'W="{t}"\nW=/elsewhere\ngit -C "$W" push -q vault x',
+        'W="{t}"; export W=/elsewhere; git -C "$W" push -q vault x',
+        'W="{t}"; if true; then W=/elsewhere; fi; git -C "$W" push -q vault x',
+        'W="{t}"; echo /elsewhere | read W; git -C "$W" push -q vault x',
+        'W="{t}" || W=/elsewhere; git -C "$W" push -q vault x',
+        'W="{t}"; true && W=/elsewhere; git -C "$W" push -q vault x',
+        'if false; then echo; W="{t}"; fi; git -C "$W" push -q vault x',
         'W=$(pwd); git -C "$W" push -q vault x',  # command substitution is never run
         'W="$(echo {t})"; git -C "$W" push -q vault x',
         'W="{t}/*"; git -C "$W" push -q vault x',  # a glob is not a folder
