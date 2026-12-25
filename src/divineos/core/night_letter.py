@@ -272,8 +272,24 @@ def add_section(
     )
 
 
+class HouseCopyHoldsMore(Exception):
+    """The house copy has words the shared letter does not, so it was left alone."""
+
+
 def copy_to_house(letter: Path, house_letters: Path) -> Path:
-    """The house's copy is DERIVED from the shared letter: replaced whole from it, never edited."""
+    """The house's copy is DERIVED from the shared letter: replaced whole from it, never edited.
+
+    Looked at first (Aletheia, 2026-12-24): after an overwrite of the shared letter, the house
+    copy can be the last copy of a page. It is replaced only when the shared letter still begins
+    with all of it; line endings are not a difference, since git may rewrite them.
+    """
     target = Path(house_letters) / letter.name
+    if target.exists():
+        held = target.read_bytes().replace(b"\r\n", b"\n")
+        if not letter.read_bytes().replace(b"\r\n", b"\n").startswith(held):
+            raise HouseCopyHoldsMore(
+                f"THE HOUSE COPY HOLDS WORDS THE SHARED LETTER DOES NOT: {target} was left as "
+                f"it is. Put what is missing back into {letter} before it is copied over."
+            )
     shutil.copyfile(letter, target)
     return target

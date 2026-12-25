@@ -101,10 +101,14 @@ def register(cli: click.Group) -> None:
             click.echo("  (this add created the letter)")
 
         house = Path.cwd() / "family" / "letters"
+        alarms = [result.alarm] if result.alarm else []
         if folder is None and house.is_dir():
-            copied = night_letter.copy_to_house(result.path, house)
-            click.echo(f"  house copy refreshed from the shared letter: {copied}")
+            try:
+                copied = night_letter.copy_to_house(result.path, house)
+                click.echo(f"  house copy refreshed from the shared letter: {copied}")
+            except night_letter.HouseCopyHoldsMore as exc:
+                alarms.append(str(exc))
 
-        if result.alarm:
-            click.secho("\n" + result.alarm, fg="red", err=True)
+        if alarms:
+            click.secho("\n" + "\n".join(alarms), fg="red", err=True)
             sys.exit(3)

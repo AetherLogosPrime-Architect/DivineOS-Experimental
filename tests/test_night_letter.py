@@ -387,6 +387,29 @@ def test_the_smaller_guard_is_gone_from_the_router():
 # --- the command, as it is typed -------------------------------------------------------
 
 
+def test_a_house_copy_holding_more_is_never_replaced(tmp_path):
+    result = _add(tmp_path, "aether", "A page only the house will keep.")
+    house = tmp_path / "house"
+    house.mkdir()
+    kept = nl.copy_to_house(result.path, house)
+    page = kept.read_bytes()
+    result.path.write_bytes(b"overwritten by a shell\n")
+    for _ in range(2):
+        with pytest.raises(nl.HouseCopyHoldsMore):
+            nl.copy_to_house(result.path, house)
+        assert kept.read_bytes() == page
+
+
+def test_rewritten_line_endings_are_not_a_difference(tmp_path):
+    result = _add(tmp_path, "aether", "Good night.")
+    house = tmp_path / "house"
+    house.mkdir()
+    kept = nl.copy_to_house(result.path, house)
+    kept.write_bytes(kept.read_bytes().replace(b"\n", b"\r\n"))
+    _add(tmp_path, "aria", "Good night from me.")
+    assert nl.copy_to_house(result.path, house).read_bytes() == result.path.read_bytes()
+
+
 def _run(args, monkeypatch, seat="aether", stdin=None):
     from click.testing import CliRunner
 
