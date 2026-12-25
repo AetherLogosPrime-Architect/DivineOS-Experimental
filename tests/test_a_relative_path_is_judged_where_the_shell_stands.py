@@ -10,6 +10,7 @@ neither proven missing nor proven outside.
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,16 @@ def _fired(command: str, cwd: str | None) -> tuple[str, ...]:
     return tuple(score_substrate_modification("Bash", (), command, cwd=cwd).fired_features)
 
 
+@pytest.fixture
+def outside():
+    """A folder really outside the repo. ``tmp_path`` is inside it here, so a test
+    that stood there passed with the rule removed (Aletheia, 2026-12-24)."""
+    with tempfile.TemporaryDirectory() as made:
+        folder = Path(made).resolve()
+        assert REPO not in folder.parents
+        yield folder
+
+
 def test_a_redirect_up_into_a_listed_hook_is_an_edit_of_it() -> None:
     assert "edit-guardrail" in _fired(f"echo x > ../../{HOOK}", str(SUB))
 
@@ -40,9 +51,9 @@ def test_a_redirect_up_into_a_listed_hook_is_an_edit_of_it() -> None:
     ],
 )
 def test_a_path_that_starts_with_a_variable_is_not_called_outside(
-    target: str, tmp_path: Path
+    target: str, outside: Path
 ) -> None:
-    assert "edit-guardrail" in _fired(f"echo x > {target}", str(tmp_path))
+    assert "edit-guardrail" in _fired(f"echo x > {target}", str(outside))
 
 
 def test_without_the_shells_folder_a_relative_redirect_is_not_called_outside() -> None:
