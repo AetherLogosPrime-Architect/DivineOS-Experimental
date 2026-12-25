@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -81,7 +82,18 @@ def job_files(source: Path, ref: str, base: str = "origin/main") -> tuple[list[s
 
 
 def _run_in(folder: Path, tests: list[str]) -> bool:
-    env = dict(os.environ, PYTHONPATH=str(folder / "src"))
+    # A home of its own: that window's tests may be older than ours and write through
+    # Path.home() into the live data homes (Aletheia, 2026-12-24).
+    home = folder / "_home"
+    home.mkdir(exist_ok=True)
+    env = dict(
+        os.environ,
+        PYTHONPATH=str(folder / "src"),
+        HOME=str(home),
+        USERPROFILE=str(home),
+        DIVINEOS_HOME=str(home / ".divineos"),
+        DIVINEOS_SHARED_DIR=str(home / ".divineos-shared"),
+    )
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
         cwd=folder,
@@ -91,13 +103,19 @@ def _run_in(folder: Path, tests: list[str]) -> bool:
         timeout=_TEST_SECONDS,
         check=False,
     )
-    return done.returncode == 0
+    # A run where everything skipped also exits 0 and shows nothing (Aria).
+    return done.returncode == 0 and re.search(r"\b[1-9]\d* passed\b", done.stdout) is not None
 
 
 def check_house(house: Path, source: Path, ref: str, tests: list[str]) -> str:
     """ "" when the job works in ``house``, else one plain sentence about why not."""
     try:
-        if _git(house, "status", "--porcelain", "--untracked-files=no").strip():
+        # Record files that sleep and extract rewrite are documents, not what runs (Aria).
+        changed = _git(house, "status", "--porcelain", "--untracked-files=no").decode("utf-8")
+        if any(
+            PurePosixPath(line[3:].strip().strip('"')).suffix.lower() not in _DOCUMENTS
+            for line in changed.splitlines()
+        ):
             return (
                 "it has unsaved changes to tracked files, so what runs there is not what is saved"
             )

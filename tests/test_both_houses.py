@@ -65,12 +65,55 @@ def test_held_until_both_windows_run_it_however_it_got_there(world):
     assert _hold(source) == ""
 
 
+def test_a_jobs_tests_cannot_write_into_a_real_home(world, tmp_path, monkeypatch):
+    source, houses = world
+    live = tmp_path / "live"
+    live.mkdir()
+    monkeypatch.setenv("HOME", str(live))
+    monkeypatch.setenv("USERPROFILE", str(live))
+    _save(
+        source,
+        "tests/test_thing.py",
+        "from pathlib import Path\n\n\ndef test_writes_home():\n"
+        "    (Path.home() / 'stray.txt').write_text('x')\n",
+    )
+    for seat, house in houses.items():
+        bh.record_house(house, seat)
+    assert _hold(source) == ""
+    assert not (live / "stray.txt").exists()
+
+
 def test_unsaved_changes_in_a_window_are_said(world):
     source, houses = world
     for seat, house in houses.items():
         bh.record_house(house, seat)
     (houses["aria"] / "src" / "thing.py").write_text("VALUE = 2\n", encoding="utf-8")
     assert "unsaved changes" in _hold(source)
+
+
+def test_a_rewritten_record_file_is_not_an_unsaved_window(world):
+    source, houses = world
+    _git(source, "checkout", "-q", "main")
+    _save(source, "docs/record.md", "one\n")
+    _git(source, "checkout", "-q", "job")
+    for seat, house in houses.items():
+        _git(house, "pull", "-q")
+        _save(house, "src/thing.py", "VALUE = 2\n")
+        (house / "docs" / "record.md").write_text("rewritten by sleep\n", encoding="utf-8")
+        bh.record_house(house, seat)
+    assert _hold(source) == ""
+
+
+def test_a_run_that_only_skips_is_not_a_pass(world):
+    source, houses = world
+    _save(
+        source,
+        "tests/test_thing.py",
+        "import pytest\n\n\n@pytest.mark.skip\ndef test_value():\n    pass\n",
+    )
+    for seat, house in houses.items():
+        bh.record_house(house, seat)
+    assert "do not pass" in _hold(source)
 
 
 def test_code_with_no_test_is_held_and_documents_are_not(world):
