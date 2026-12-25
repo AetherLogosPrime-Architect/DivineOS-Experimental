@@ -256,8 +256,16 @@ def _is_outside_the_house(path: str, repo_root: str, cwd: str | None = None) -> 
         return False  # both-empty: not provably outside and inside both mean keep gating
     from pathlib import Path
 
-    from divineos.core.deletion_discipline import _native_path, _running_on_windows
+    from divineos.core.deletion_discipline import (
+        _UNREADABLE_TARGET,
+        _native_path,
+        _running_on_windows,
+    )
 
+    # "$REPO/src/x.py" reads as a relative path and would be joined to the shell's
+    # folder, landing "outside" when the variable names the house (Aria, Aletheia).
+    if _UNREADABLE_TARGET.search(path):
+        return False  # both-empty: a path not written out cannot be proven outside
     native = _native_path(path, _running_on_windows())
     if native is None:
         return False  # both-empty: a spelling this platform cannot read is not proven outside

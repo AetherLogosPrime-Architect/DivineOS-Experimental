@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from divineos.core import deletion_discipline as dd
 from divineos.core.gravity_classifier import score_substrate_modification
 
@@ -26,6 +28,21 @@ def _fired(command: str, cwd: str | None) -> tuple[str, ...]:
 
 def test_a_redirect_up_into_a_listed_hook_is_an_edit_of_it() -> None:
     assert "edit-guardrail" in _fired(f"echo x > ../../{HOOK}", str(SUB))
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        f"$R/{HOOK}",
+        f'"$CLAUDE_PROJECT_DIR"/{HOOK}',
+        f"${{R}}/{HOOK}",
+        f"`pwd`/{HOOK}",
+    ],
+)
+def test_a_path_that_starts_with_a_variable_is_not_called_outside(
+    target: str, tmp_path: Path
+) -> None:
+    assert "edit-guardrail" in _fired(f"echo x > {target}", str(tmp_path))
 
 
 def test_without_the_shells_folder_a_relative_redirect_is_not_called_outside() -> None:
