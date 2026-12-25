@@ -358,6 +358,9 @@ def test_through_the_real_table_the_warning_reaches_me_and_the_drawer_stays_empt
                 encoding="utf-8",
                 newline="\n",
             )
+            # Linux skips a PATH file that is not marked runnable and takes the system
+            # Python, which lacks our packages (CI, 2026-12-25).
+            (shim / name).chmod(0o755)
         # The table starts each child through the system shell, and a bare `bash` there can be WSL's. The live
         # house has Git's bash first on its PATH; give the test the same.
         env["PATH"] = os.pathsep.join([str(shim), str(Path(_bash()).parent), env.get("PATH", "")])
