@@ -146,6 +146,39 @@ def test_a_census_the_job_did_not_write_is_not_asked_of_a_window(world):
     assert _hold(source) == ""
 
 
+def test_a_test_that_passes_without_the_job_is_not_asked_of_a_window(world):
+    """The job's own test, green on main too, shows nothing about a window."""
+    source, houses = world
+    _save(
+        source,
+        "tests/test_thing.py",
+        TEST + "\n\ndef test_no_extra():\n    from pathlib import Path\n\n"
+        "    assert not Path('src/extra.py').exists()\n",
+    )
+    for seat, house in houses.items():
+        _save(house, "src/thing.py", "VALUE = 2\n")
+        _save(house, "src/extra.py", "")
+        bh.record_house(house, seat)
+    assert _hold(source) == ""
+
+
+def test_what_cannot_be_looked_at_is_held(world):
+    source, houses = world
+    for seat, house in houses.items():
+        _save(house, "src/thing.py", "VALUE = 2\n")
+        bh.record_house(house, seat)
+    assert bh.hold(source, "no-such-job", base="main").startswith("could not look")
+    (houses["aria"] / ".git" / "index").write_bytes(b"not an index")
+    assert "aria's window: could not look" in _hold(source)
+
+
+def test_a_list_the_guards_read_is_not_a_document(world):
+    source, _ = world
+    _git(source, "checkout", "-qb", "list", "main")
+    _save(source, "scripts/guardrail_files.txt", "src/thing.py\n")
+    assert "brings no test" in bh.hold(source, "list", base="main")
+
+
 def test_code_with_no_test_is_held_and_documents_are_not(world):
     source, _ = world
     _git(source, "checkout", "-qb", "bare", "main")

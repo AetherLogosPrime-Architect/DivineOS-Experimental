@@ -26,7 +26,7 @@ from pathlib import Path, PurePosixPath
 
 from divineos.core.sibling_audit_rounds import SIBLING_HOMES, this_seat
 
-_DOCUMENTS = frozenset({".md", ".txt", ".rst"})
+_DOCUMENTS = frozenset({".md", ".rst"})  # not .txt: guards read their lists from .txt
 _TEST_SECONDS = 900
 
 
