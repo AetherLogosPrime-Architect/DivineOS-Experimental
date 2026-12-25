@@ -1,4 +1,7 @@
-# No yes is asked until both houses carry it (draft, 2026-12-24)
+# Nothing lands until it works in both houses (draft, 2026-12-24)
+
+As built: only the landing (stamp-ready) is held. He can still be asked for a yes on a job neither
+window runs; his yes is recorded and the job waits (Aletheia, 2026-12-24).
 
 **Why.** Dad asked why jobs went into main that neither window was running
 ("How many times must i say this before its enforced?"). Aria put it to him

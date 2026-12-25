@@ -74,10 +74,11 @@ def test_a_jobs_tests_cannot_write_into_a_real_home(world, tmp_path, monkeypatch
     _save(
         source,
         "tests/test_thing.py",
-        "from pathlib import Path\n\n\ndef test_writes_home():\n"
-        "    (Path.home() / 'stray.txt').write_text('x')\n",
+        "from pathlib import Path\n\nfrom thing import VALUE\n\n\ndef test_writes_home():\n"
+        "    (Path.home() / 'stray.txt').write_text('x')\n    assert VALUE == 2\n",
     )
     for seat, house in houses.items():
+        _save(house, "src/thing.py", "VALUE = 2\n")
         bh.record_house(house, seat)
     assert _hold(source) == ""
     assert not (live / "stray.txt").exists()
@@ -113,7 +114,36 @@ def test_a_run_that_only_skips_is_not_a_pass(world):
     )
     for seat, house in houses.items():
         bh.record_house(house, seat)
-    assert "do not pass" in _hold(source)
+    assert "nothing can show it" in _hold(source)
+
+
+def test_a_house_wide_test_already_red_does_not_refuse_the_job(world):
+    """931 only added a line to whole-tree tests that were failing before (Aletheia)."""
+    source, houses = world
+    _save(source, "tests/test_house_wide.py", "def test_already_red():\n    assert False\n")
+    for seat, house in houses.items():
+        _save(house, "src/thing.py", "VALUE = 2\n")
+        bh.record_house(house, seat)
+    assert _hold(source) == ""
+
+
+def test_a_census_the_job_did_not_write_is_not_asked_of_a_window(world):
+    """Aria: a window that differs from main fails a house-wide count whatever the job does."""
+    source, houses = world
+    census = (
+        "from pathlib import Path\n\nKNOWN = ['thing.py']\n\n\ndef test_census():\n"
+        "    assert sorted(p.name for p in Path('src').glob('*.py')) == KNOWN\n"
+    )
+    _git(source, "checkout", "-q", "main")
+    _save(source, "tests/test_census.py", census)
+    _git(source, "checkout", "-q", "job")
+    _git(source, "merge", "-q", "--no-edit", "main")
+    _save(source, "src/more.py", "")
+    _save(source, "tests/test_census.py", census.replace("['thing.py']", "['more.py', 'thing.py']"))
+    for seat, house in houses.items():
+        _save(house, "src/thing.py", "VALUE = 2\n")
+        bh.record_house(house, seat)
+    assert _hold(source) == ""
 
 
 def test_code_with_no_test_is_held_and_documents_are_not(world):

@@ -14,13 +14,14 @@ without the change proves nothing. Could-not-look is never a pass.
 
 from __future__ import annotations
 
+import ast
 import io
 import os
-import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import xml.etree.ElementTree as ET  # nosec B405 - reads only the report our own run wrote
 from pathlib import Path, PurePosixPath
 
 from divineos.core.sibling_audit_rounds import SIBLING_HOMES, this_seat
@@ -81,33 +82,89 @@ def job_files(source: Path, ref: str, base: str = "origin/main") -> tuple[list[s
     return names, tests
 
 
-def _run_in(folder: Path, tests: list[str]) -> bool:
-    # A home of its own: that window's tests may be older than ours and write through
-    # Path.home() into the live data homes (Aletheia, 2026-12-24).
-    home = folder / "_home"
-    home.mkdir(exist_ok=True)
-    env = dict(
-        os.environ,
-        PYTHONPATH=str(folder / "src"),
-        HOME=str(home),
-        USERPROFILE=str(home),
-        DIVINEOS_HOME=str(home / ".divineos"),
-        DIVINEOS_SHARED_DIR=str(home / ".divineos-shared"),
-    )
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
-        cwd=folder,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=_TEST_SECONDS,
-        check=False,
-    )
-    # A run where everything skipped also exits 0 and shows nothing (Aria).
-    return done.returncode == 0 and re.search(r"\b[1-9]\d* passed\b", done.stdout) is not None
+def _passed(repo: Path, rev: str, source: Path, ref: str, tests: list[str]) -> set[str]:
+    """Which of the job's tests pass on ``repo``'s saved ``rev``, run in an export of it."""
+    with tempfile.TemporaryDirectory(prefix="divineos-house-", ignore_cleanup_errors=True) as t:
+        folder = Path(t)
+        with tarfile.open(fileobj=io.BytesIO(_git(repo, "archive", rev))) as tar:
+            tar.extractall(folder, filter="data")
+        for name in tests:
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(_git(source, "show", f"{ref}:{name}"))
+        # A home of its own: that window's tests may be older than ours and write through
+        # Path.home() into the live data homes (Aletheia, 2026-12-24).
+        home = folder / "_home"
+        home.mkdir(exist_ok=True)
+        env = dict(
+            os.environ,
+            PYTHONPATH=str(folder / "src"),
+            HOME=str(home),
+            USERPROFILE=str(home),
+            DIVINEOS_HOME=str(home / ".divineos"),
+            DIVINEOS_SHARED_DIR=str(home / ".divineos-shared"),
+        )
+        report = home / "junit.xml"
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                f"--junitxml={report}",
+                *tests,
+            ],
+            cwd=folder,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=_TEST_SECONDS,
+            check=False,
+        )
+        # No report means the run never happened; reading it raises, which is could-not-look.
+        # A skip is not a pass (Aria).
+        return {
+            f"{case.get('classname')}::{case.get('name')}"
+            for case in ET.parse(report).getroot().iter("testcase")  # nosec B314 - our own report
+            if not {child.tag for child in case} & {"failure", "error", "skipped"}
+        }
 
 
-def check_house(house: Path, source: Path, ref: str, tests: list[str]) -> str:
+def _test_bodies(text: str, module: str) -> dict[str, str]:
+    """Every test function in ``text``, named the way the run report names it."""
+    found: dict[str, str] = {}
+
+    def walk(body: list[ast.stmt], prefix: str) -> None:
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                walk(node.body, f"{prefix}.{node.name}")
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("test_"):
+                    found[f"{prefix}::{node.name}"] = ast.dump(node)
+
+    walk(ast.parse(text).body, module)
+    return found
+
+
+def _own_tests(source: Path, ref: str, base: str, tests: list[str]) -> set[str]:
+    """The tests the job added or changed. A house-wide census it only added a list line to
+    is not one: it fails in any window that differs from main (Aria, 2026-12-24)."""
+    fork = _git(source, "merge-base", base, ref).decode("utf-8").strip()
+    own: set[str] = set()
+    for name in tests:
+        module = name[: -len(".py")].replace("/", ".")
+        now = _test_bodies(_git(source, "show", f"{ref}:{name}").decode("utf-8"), module)
+        try:
+            was = _test_bodies(_git(source, "show", f"{fork}:{name}").decode("utf-8"), module)
+        except subprocess.CalledProcessError:
+            was = {}  # the job adds this file
+        own |= {case for case, body in now.items() if was.get(case) != body}
+    return own
+
+
+def check_house(house: Path, source: Path, ref: str, tests: list[str], must: set[str]) -> str:
     """ "" when the job works in ``house``, else one plain sentence about why not."""
     try:
         # Record files that sleep and extract rewrite are documents, not what runs (Aria).
@@ -119,37 +176,45 @@ def check_house(house: Path, source: Path, ref: str, tests: list[str]) -> str:
             return (
                 "it has unsaved changes to tracked files, so what runs there is not what is saved"
             )
-        with tempfile.TemporaryDirectory(prefix="divineos-house-", ignore_cleanup_errors=True) as t:
-            folder = Path(t)
-            with tarfile.open(fileobj=io.BytesIO(_git(house, "archive", "HEAD"))) as tar:
-                tar.extractall(folder, filter="data")
-            for name in tests:
-                target = folder / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(_git(source, "show", f"{ref}:{name}"))
-            if not _run_in(folder, tests):
-                return "the job's own tests do not pass on what that window is running"
-    except (OSError, subprocess.SubprocessError, tarfile.TarError) as exc:
+        if not must <= _passed(house, "HEAD", source, ref, tests):
+            return "what the job fixes does not work in what that window is running"
+    except (OSError, subprocess.SubprocessError, tarfile.TarError, ET.ParseError) as exc:
         return f"could not look ({type(exc).__name__})"
     return ""
 
 
 def hold(source: Path, ref: str, base: str = "origin/main") -> str:
-    """ "" when ``ref`` may land, else why it is held, naming each window."""
+    """ "" when ``ref`` may land, else why it is held, naming each window.
+
+    Only tests that fail on ``base`` and pass on the job are asked of a window: a test
+    that passes anyway shows nothing, and a house-wide test already red for other reasons
+    would refuse the job for ever (Aletheia, with 931 as the case).
+    """
     try:
         names, tests = job_files(source, ref, base)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return f"could not read the job from git ({type(exc).__name__})"
-    if all(PurePosixPath(n).suffix.lower() in _DOCUMENTS for n in names):
-        return ""  # documents only, or nothing new: there is nothing to run
-    if not tests:
-        return "the job changes code and brings no test, so nothing can show it works in a window"
+        if all(PurePosixPath(n).suffix.lower() in _DOCUMENTS for n in names):
+            return ""  # documents only, or nothing new: there is nothing to run
+        if not tests:
+            return "the job changes code and brings no test, so nothing can show it works"
+        found = houses()
+        windows = {seat: house for seat, house in found.items() if house is not None}
+        absent = [seat for seat in found if seat not in windows]
+        if absent:
+            return "; ".join(f"{seat}'s window has not recorded where it runs" for seat in absent)
+        on_job = _passed(source, ref, source, ref, tests)
+        own = _own_tests(source, ref, base, tests)
+        must = {
+            case
+            for case in on_job - _passed(source, base, source, ref, tests)
+            if case.split("[")[0] in own
+        }
+    except (OSError, subprocess.SubprocessError, tarfile.TarError, ET.ParseError) as exc:
+        return f"could not look ({type(exc).__name__})"
+    if not must:
+        return "no test of the job fails without it and passes with it, so nothing can show it"
     reasons = []
-    for seat, house in houses().items():
-        if house is None:
-            reasons.append(f"{seat}'s window has not recorded where it runs")
-            continue
-        why = check_house(house, source, ref, tests)
+    for seat, house in windows.items():
+        why = check_house(house, source, ref, tests, must)
         if why:
             reasons.append(f"{seat}'s window: {why}")
     return "; ".join(reasons)
