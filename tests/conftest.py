@@ -237,11 +237,22 @@ def _his_stepping_away_is_the_tests_own(_isolated_db, tmp_path, monkeypatch):
 
     ``question_hold.AWAY`` is resolved when the module loads, before DIVINEOS_HOME is
     redirected, so with that note on disk the suite ran as "he is away" and tests
-    failed in a push made during the volley he had asked for (2026-12-24).
+    failed in a push made during the volley he had asked for (Aria, 2026-12-24).
     """
     import divineos.core.question_hold as question_hold
 
     monkeypatch.setattr(question_hold, "AWAY", tmp_path / "dad_stepped_away.json")
+
+
+@pytest.fixture(autouse=True)
+def _no_test_asks_the_live_windows(request, monkeypatch):
+    """The landing hold runs a job's tests in the two real running checkouts. No other
+    test may reach them; the hold has its own tests over real temporary ones."""
+    if request.module.__name__.endswith("test_both_houses"):
+        return
+    from divineos.core import both_houses
+
+    monkeypatch.setattr(both_houses, "hold", lambda *a, **k: "")
 
 
 @pytest.fixture(autouse=True)

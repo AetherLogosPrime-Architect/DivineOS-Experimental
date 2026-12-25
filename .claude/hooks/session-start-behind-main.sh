@@ -18,4 +18,7 @@ if [ -z "$_py" ]; then
 fi
 "$_py" "$REPO_ROOT/src/divineos/core/checkout_behind_main.py" "$REPO_ROOT" \
     || echo "## CHECKOUT vs MAIN: the check crashed; not the same as current."
+# Say where this window runs, so a job can be checked in it before it lands.
+(cd "$REPO_ROOT" && "$_py" -m divineos.core.both_houses >/dev/null 2>&1) \
+    || echo "## BOTH WINDOWS: this window could not record where it runs; jobs will be held."
 exit 0
