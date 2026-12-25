@@ -734,6 +734,10 @@ def _chain_links(command: str) -> list[list[str]] | None:
     """
     if not command or "`" in command or "$(" in command:
         return None  # both-empty: an unsafe command and an unparseable one both mean "cannot vouch for it", and every caller refuses on either
+    # Inside ${...} and $'...' a "#" or a quote does not mean what the comment
+    # reader takes it to mean, so the rest of the line could go unseen (Aria, 2026-12-25).
+    if "#" in command and ("${" in command or "$'" in command):
+        return None  # both-empty: cannot vouch for it
     # Comments go first, the way the shell drops them: a quote left open inside one
     # would otherwise swallow the lines after it (Aletheia, 2026-12-24).
     bare = _strip_comments(command.replace("\r\n", "\n"))

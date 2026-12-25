@@ -23,6 +23,9 @@ ALLOWED = (("divineos", "reach"),)
         "divineos reach x # don't stop here\npython fix.py",
         "divineos reach x # '\nrm victim.txt\n# '",
         'divineos reach x # "\nrm victim.txt\n# "',
+        # Aria, 2026-12-25: bash runs the second command in both.
+        "divineos reach ${x:- #} ; rm -rf build",
+        "divineos reach $'a\\' #' ; rm -rf build",
     ],
 )
 def test_a_later_line_is_still_judged(command: str) -> None:
