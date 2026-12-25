@@ -777,6 +777,7 @@ src/divineos/
     landing_status.py          Where each waiting fix stands toward the external auditor, from the real facts.
     landing_homework.py        A clerk for the author's side of landing a fix.
     unread_letter.py           A letter the bell rang for holds real work until it is opened.
+    os_file_lock.py            One writer at a time on a small file, by the operating system's own lock, never a file's age.
     body_memory.py             Memory sense: the body feels memory held by no program, and remembers the climb.
     checkout_behind_main.py    How far behind origin/main is the checkout the hooks run from?
     baton.py                   The baton: while Dad is away, exactly one seat works and the other waits.
@@ -793,6 +794,10 @@ src/divineos/
     hold_log.py                A record of each time the room hold and the follow-through hold stopped a reply or let one pass.
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
+    folder_registry.py         The registry of the folders that are ours.
+    memory_saved_warm.py       A saved memory is made findable by the house, not by me remembering.
+    my_posts_since_his_last.py A count of my own posts since his last real message, put in front of me at the start of every turn.
+    memory_floor.py            The memory floor card: how my memory works, printed at every session start.
     reach_open_prs.py          Open pull requests as prior art for `reach open`.
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.

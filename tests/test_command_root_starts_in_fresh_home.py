@@ -9,17 +9,23 @@ used to hand an empty string to the input-capture step and raise.
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 from divineos.core.enforcement import capture_user_input
 
 
-def _run_root_in_blank_home(tmp_path) -> subprocess.CompletedProcess:
+REPO_SRC = Path(__file__).resolve().parents[1] / "src"
+
+
+def _run_root_in_blank_home(tmp_path, code=None) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST")}
     env["DIVINEOS_HOME"] = str(tmp_path)
     env["DIVINEOS_DB"] = str(tmp_path / "ledger.db")
-    code = "from divineos.cli import cli\ncli(['verify'], standalone_mode=False)\n"
+    # The installed package can point at another checkout; the child must run this one.
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO_SRC), env.get("PYTHONPATH")) if p)
+    code = code or "from divineos.cli import cli\ncli(['verify'], standalone_mode=False)\n"
     return subprocess.run(
         [sys.executable, "-c", code],
         env=env,
@@ -33,6 +39,12 @@ def test_command_root_starts_in_fresh_home_without_argv(tmp_path):
     result = _run_root_in_blank_home(tmp_path)
     assert result.returncode == 0, result.stderr[-1500:]
     assert "EventValidationError" not in result.stderr
+
+
+def test_the_child_process_runs_this_checkout(tmp_path):
+    result = _run_root_in_blank_home(tmp_path, "import divineos\nprint(divineos.__file__)\n")
+    assert result.returncode == 0, result.stderr[-1500:]
+    assert Path(result.stdout.strip()).resolve().is_relative_to(REPO_SRC)
 
 
 def test_empty_first_input_is_skipped_not_an_error(monkeypatch):

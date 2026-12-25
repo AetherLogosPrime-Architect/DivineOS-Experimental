@@ -214,7 +214,10 @@ try:
     cmd = (json.loads(sys.stdin.read() or '{}').get('tool_input') or {}).get('command', '') or ''
     at = cmd.find('git push')
     seg = cmd[at:].split(';')[0].split('&&')[0].split('||')[0].split('|')[0] if at >= 0 else cmd
-    bk.spend('check-branch-on-push', seg)
+    from divineos.core.push_detection import push_cwd
+    # The commit each named ref carries is written down NOW, before the push, so a later refund asks the
+    # remote about this push and never about whatever the branch has become by then (2026-12-12 walk).
+    bk.spend('check-branch-on-push', seg, cwd=push_cwd(cmd))
 except Exception as e:
     print(e if type(e).__name__ == 'KeySpent' else 'the key could not be read or spent: ' + type(e).__name__)
 " 2>&1)
