@@ -330,6 +330,60 @@ def open_corrections() -> list[dict[str, Any]]:
     return list(reversed([c for c in all_enriched if c["status"] == "OPEN"]))
 
 
+class HeldShelfUnreadable(Exception):
+    """His held shelf could not be read, so no correction text may be printed: an unreadable shelf is not a clear one."""
+
+
+def open_corrections_for_display() -> list[dict[str, Any]]:
+    """OPEN corrections minus any on his held shelf, for every surface that PRINTS their text unasked.
+
+    This notebook holds a copy of every row he says, and holding a row in the tracker never closes the copy
+    here, so the briefing block, the dashboard row, the freshness block and the corrections panel could each
+    print a held row (walk-b0d29aad0385, 2026-12-10). One function here means a fifth printer cannot forget:
+    test_no_other_file_prints_from_the_bare_open_list fails for a file that calls the bare list. The list
+    and resolve commands he or I run on purpose keep the bare list. Raises HeldShelfUnreadable when the shelf
+    cannot be read; callers say so and print nothing from the notebook.
+    """
+    rows = open_corrections()
+    try:
+        from divineos.core.andrew_correction_tracker import rows_not_on_his_shelf
+
+        return rows_not_on_his_shelf(rows)
+    except Exception as exc:  # noqa: BLE001 - any failure to read the shelf becomes one named error
+        raise HeldShelfUnreadable(type(exc).__name__) from exc
+
+
+def newest_recent_correction_off_his_shelf(window_seconds: int = 900) -> tuple[float, str] | None:
+    """The newest correction said within `window_seconds`, as (timestamp, whole text), unless it is on his shelf.
+
+    For the two hooks that print the correction just made into my context (safe-opposite-edit-check and
+    post-correction-integration-prime); each used to read the notebook file itself and print 180 or 200
+    characters with no shelf check. The NEWEST one decides: if it is on his shelf the answer is None, not the
+    older correction before it, which would point me at the wrong thing. Raises HeldShelfUnreadable when the
+    shelf cannot be read; the hooks stay silent on that, never printing his words.
+    """
+    import time
+
+    now = time.time()
+    recent = [
+        c
+        for c in load_corrections()
+        if isinstance(c.get("timestamp"), (int, float)) and now - c["timestamp"] <= window_seconds
+    ]
+    if not recent:
+        return None
+    newest = max(recent, key=lambda c: c["timestamp"])
+    try:
+        from divineos.core.andrew_correction_tracker import rows_not_on_his_shelf
+
+        kept = rows_not_on_his_shelf([newest])
+    except Exception as exc:  # noqa: BLE001 - any failure to read the shelf becomes one named error
+        raise HeldShelfUnreadable(type(exc).__name__) from exc
+    if not kept:
+        return None
+    return float(newest["timestamp"]), str(newest.get("text") or "")
+
+
 def _age_label(age_days: float) -> str:
     """Human-readable age with staleness marker."""
     if age_days < 1:
@@ -353,7 +407,14 @@ def format_for_briefing(limit: int = 5) -> str:
     Only OPEN corrections appear. Each shows age and staleness markers.
     ADDRESSED/RESOLVED corrections are cleared from the briefing view.
     """
-    open_c = open_corrections()
+    try:
+        open_c = open_corrections_for_display()
+    except HeldShelfUnreadable:
+        return (
+            "\n# Open Corrections\n\n"
+            "  (His held shelf could not be read, so none of his corrections are shown. "
+            "Run: divineos corrections --open)\n"
+        )
     if not open_c:
         return ""
 
