@@ -58,6 +58,7 @@ import json
 import time
 from pathlib import Path
 
+from divineos.core.operating_loop.transcript_tail import tail_windows
 from divineos.core.paths import divineos_home
 
 import os as _os
@@ -175,6 +176,23 @@ def _find_usage(rec: dict) -> dict | None:
     return None
 
 
+def _last_usage(path: Path) -> dict | None:
+    """The newest usage block, read from the end of the record and widened only until found.
+    The guard asks on every action, and a whole read of a long session overran its time
+    budget, so the guard was skipped (2026-12-25)."""
+    for text, _whole in tail_windows(path, start_bytes=1024 * 1024, max_bytes=64 * 1024 * 1024):
+        for line in reversed(text.split("\n")):
+            if '"usage"' not in line:
+                continue
+            try:
+                usage = _find_usage(json.loads(line))
+            except ValueError:
+                continue
+            if usage is not None:
+                return usage
+    return None
+
+
 def current_context_tokens(transcript_path: str | Path | None) -> int:
     """Live context size = the latest turn's cache_read + cache_creation +
     input tokens, read from the JSONL transcript. Returns 0 on any failure
@@ -184,20 +202,8 @@ def current_context_tokens(transcript_path: str | Path | None) -> int:
     p = Path(transcript_path)
     if not p.exists():
         return 0
-    last_usage: dict | None = None
     try:
-        with open(p, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or '"usage"' not in line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                except (json.JSONDecodeError, ValueError):
-                    continue
-                usage = _find_usage(rec)
-                if usage is not None:
-                    last_usage = usage
+        last_usage = _last_usage(p)
     except OSError:
         return 0
     if not last_usage:

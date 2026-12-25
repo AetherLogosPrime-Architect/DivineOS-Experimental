@@ -72,6 +72,30 @@ def test_missing_or_empty_transcript_is_zero(tmp_path):
     assert cg.current_context_tokens(empty) == 0
 
 
+def test_the_start_of_a_long_record_is_never_read(tmp_path):
+    """The guard asks this before every action, inside a few seconds. Reading a 2.4 GB record
+    from the top took 4.7 of its 6 and it was left behind (2026-12-25). The bytes at the start
+    are not text at all, so anything that reads them breaks."""
+    tx = tmp_path / "t.jsonl"
+    filler = json.dumps({"type": "user", "message": {"content": "x" * 1000}}) + "\n"
+    with open(tx, "wb") as f:
+        f.write(b"\xff\xfe not text\n")
+        f.write(filler.encode("utf-8") * 2000)
+        f.write((json.dumps(_assistant_with_usage(700, 20, 3)) + "\n").encode("utf-8"))
+    assert cg.current_context_tokens(tx) == 723
+
+
+def test_a_reading_far_from_the_end_is_still_found(tmp_path):
+    """The control for the one above: the window widens until it finds the number."""
+    tx = tmp_path / "t.jsonl"
+    filler = json.dumps({"type": "user", "message": {"content": "x" * 1000}})
+    with open(tx, "w", encoding="utf-8") as f:
+        f.write(json.dumps(_assistant_with_usage(500, 0, 1)) + "\n")
+        for _ in range(3000):
+            f.write(filler + "\n")
+    assert cg.current_context_tokens(tx) == 501
+
+
 def test_due_fires_over_threshold(tmp_path):
     tx = tmp_path / "t.jsonl"
     _write_jsonl(tx, [_assistant_with_usage(cg.HARD_THRESHOLD, 0, 0)])
