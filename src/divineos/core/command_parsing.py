@@ -734,12 +734,14 @@ def _chain_links(command: str) -> list[list[str]] | None:
     """
     if not command or "`" in command or "$(" in command:
         return None  # both-empty: an unsafe command and an unparseable one both mean "cannot vouch for it", and every caller refuses on either
-    text = _QUIET_TAIL_RE.sub("", command.replace("\r\n", "\n").replace("\n", " ; "))
+    # Comments go first, the way the shell drops them: a quote left open inside one
+    # would otherwise swallow the lines after it (Aletheia, 2026-12-24).
+    bare = _strip_comments(command.replace("\r\n", "\n"))
+    text = _QUIET_TAIL_RE.sub("", bare.replace("\n", " ; "))
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
-    # No comments here (Aletheia, 2026-12-24): newlines are already " ; ", so a
-    # "#" would swallow every later line and the chain would read as its first
-    # link only. Held is the safe way to be wrong about a comment.
+    # Off, because real comments are gone already and shlex would also cut a word
+    # at any "#", such as "pr#891".
     lexer.commenters = ""
     try:
         tokens = list(lexer)

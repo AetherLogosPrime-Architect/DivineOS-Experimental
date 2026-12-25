@@ -21,6 +21,8 @@ ALLOWED = (("divineos", "reach"),)
         "divineos reach x #\n\npython fix.py",
         "# a note above\npython fix.py",
         "divineos reach x # don't stop here\npython fix.py",
+        "divineos reach x # '\nrm victim.txt\n# '",
+        'divineos reach x # "\nrm victim.txt\n# "',
     ],
 )
 def test_a_later_line_is_still_judged(command: str) -> None:
@@ -34,6 +36,9 @@ def test_a_later_line_is_still_judged(command: str) -> None:
         "divineos reach pr#891",
         "divineos reach x # trailing note",
         "cd /c/repo\ndivineos reach x",
+        "# look first\ndivineos reach x",
+        "divineos reach x # don't forget",
+        "divineos reach x # fixed; see notes",
     ],
 )
 def test_the_named_command_still_passes(command: str) -> None:
