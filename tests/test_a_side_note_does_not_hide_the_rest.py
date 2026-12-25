@@ -26,6 +26,8 @@ ALLOWED = (("divineos", "reach"),)
         # Aria, 2026-12-25: bash runs the second command in both.
         "divineos reach ${x:- #} ; rm -rf build",
         "divineos reach $'a\\' #' ; rm -rf build",
+        # Aletheia, 2026-12-25: the escaped space makes "#x" a word.
+        "divineos reach x \\ #x ; rm victim.txt",
     ],
 )
 def test_a_later_line_is_still_judged(command: str) -> None:

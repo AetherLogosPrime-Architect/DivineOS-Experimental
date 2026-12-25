@@ -935,7 +935,9 @@ def _strip_comments(cmd: str) -> str:
             out.append(cmd[i : i + 2])
             i += 2
             continue
-        elif ch == "#" and (i == 0 or cmd[i - 1] in " \t\n;&|()"):
+        # What came before is read from ``out``, where an escaped space is one two-letter
+        # piece: "\ #x" is part of a word, not a comment (Aletheia, 2026-12-25).
+        elif ch == "#" and (not out or out[-1] in tuple(" \t\n;&|()")):
             end = cmd.find("\n", i)
             if end == -1:
                 break
