@@ -136,8 +136,13 @@ class TestParallelFlag:
 
 
 class _FakePsutil:
-    def __init__(self, available: int) -> None:
+    """A real memory reading always carries a total. The default is a machine so large that the
+    fair-share ceiling does not bind, because these tests are about memory and cores binding; the
+    ceiling has its own tests in test_suite_slot.py."""
+
+    def __init__(self, available: int, total: int = 512 * GB) -> None:
         self._available = available
+        self._total = total
 
     def virtual_memory(self):
         class _M:
@@ -145,4 +150,5 @@ class _FakePsutil:
 
         m = _M()
         m.available = self._available
+        m.total = self._total
         return m

@@ -276,9 +276,11 @@ def target_dir(file_paths: tuple[str, ...], bash_command: str, default: Path) ->
     """
     if file_paths:
         folder = Path(file_paths[0]).parent
-        while not folder.exists() and folder != folder.parent:
+        # A folder, never a file: a stray file named like the front of a cut path (a zero-byte
+        # C:/DIVINE from 2026-07-05) is not somewhere a call acts, and exists() said it was.
+        while not folder.is_dir() and folder != folder.parent:
             folder = folder.parent
-        return folder if folder.exists() else None
+        return folder if folder.is_dir() else None
     if not bash_command:
         return Path(default)
     segments = split_shell_segments(bash_command)
@@ -299,7 +301,7 @@ def target_dir(file_paths: tuple[str, ...], bash_command: str, default: Path) ->
         if value:
             value = _native_folder(value)
             where = Path(value) if Path(value).is_absolute() else where / value
-    return where if where.exists() else None
+    return where if where.is_dir() else None
 
 
 def branch_rule(

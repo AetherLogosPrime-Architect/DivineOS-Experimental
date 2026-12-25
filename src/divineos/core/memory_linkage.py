@@ -52,6 +52,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Callable, Literal
 
+from divineos.core.dream_files import A_DREAM_LABEL
+
 # Source-type literal — union of the five stores the retriever indexes over.
 MemoryLinkageSource = Literal[
     "knowledge",
@@ -66,6 +68,12 @@ MemoryLinkageSource = Literal[
     # Moments that changed the relationship and notes about who he is (shared_history and
     # relationship_notes). Added 2026-10-25: the table had zero readers.
     "moment",
+    # The folders we write in (dreams, evenings, mantras, adventures), read through the registry of
+    # folders (folder_registry.py). Added 2026-11-23: the Mandelbrot night sat in a folder no lane read.
+    "writing",
+    # My dreams (dreams/<seat>/NNN_*.md), read-only. Unbidden and wild, never a
+    # record of what happened, so every line that shows one says so.
+    "dream",
 ]
 
 # Tier literal — see §Q4 of the workbench spec.
@@ -76,7 +84,9 @@ MemoryLinkageTier = Literal["constraint", "topic", "conditional"]
 # long items (exploration, letters) come as snippet + path so the agent
 # can Read the full body if needed. Same pattern as PRIOR WRITING's
 # "pointer, not the whole shelf."
-MemoryLinkageContentKind = Literal["full", "snippet"]
+# "pointer": title and path only, never any of the body. The shape for anything whose body was written
+# to be read on purpose (the writing lane, and any source this table does not know yet).
+MemoryLinkageContentKind = Literal["full", "snippet", "pointer"]
 
 
 @dataclass(frozen=True)
@@ -184,9 +194,14 @@ def render_payload(payload: MemoryLinkagePayload) -> str:
     agent can Read the full body if it wants; full-kind inline the body.
     """
     header = f"## PRIOR SUBSTRATE — {payload.source} / {payload.tier}"
+    if payload.source == "dream":
+        header += f" ({A_DREAM_LABEL})"
     reason = f"matched: {payload.matched_reason} (rank {payload.composite_rank:.2f})"
     title = f"**{payload.title}**"
-    if payload.content_kind == "snippet":
+    if payload.content_kind == "pointer":
+        path_line = f"  Open it on purpose: `{payload.path_or_ref}`" if payload.path_or_ref else ""
+        parts = [header, reason, title, path_line]
+    elif payload.content_kind == "snippet":
         body = payload.content
         path_line = f"  Read the full item: `{payload.path_or_ref}`" if payload.path_or_ref else ""
         parts = [header, reason, title, body, path_line]
@@ -258,6 +273,8 @@ def compose_block(prompt: str, transcript_path: str | None = None) -> ComposeBlo
         if len(gist) > _LINE_CHARS:
             gist = gist[:_LINE_CHARS].rstrip() + "..."
         where = f" ({payload.path_or_ref})" if payload.path_or_ref else ""
+        if payload.source == "dream":
+            gist = f"({A_DREAM_LABEL}) {gist}"
         lines.append(f"- [{payload.source}, {payload.similarity:.2f}] {gist}{where}")
     blocks = ["## THE PAST ON THIS (memory link)\n" + "\n".join(lines)] if lines else []
     notes = []
@@ -278,6 +295,10 @@ def compose_block(prompt: str, transcript_path: str | None = None) -> ComposeBlo
                 "## CLOSE TO WHAT I SAID LAST TURN (my own words, searched apart from his)\n"
                 + "\n".join(mine.lines)
             )
+    unread = state.get("writing_unread") or []
+    if unread:
+        shown = "; ".join(unread[:3]) + (f"; and {len(unread) - 3} more" if len(unread) > 3 else "")
+        notes.append(f"[memory link] writing lane left {len(unread)} thing(s) unread: {shown}")
     if state.get("missing", 0) >= _STALE_AFTER:
         notes.append(
             f"[memory link] {state['missing']} items have no stored vector yet and were "
