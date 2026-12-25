@@ -10,6 +10,7 @@ target is still held, and one existing target beside a missing one is still held
 
 from __future__ import annotations
 
+import ntpath
 import os
 from pathlib import Path
 
@@ -178,6 +179,9 @@ def windows_view(monkeypatch):
     """The door running on native Windows, where only ``C:/...`` spellings can be seen."""
     present = {"C:/keep/me"}
     monkeypatch.setattr(dd, "_running_on_windows", lambda: True)
+    # Without this the pretence is half: on Linux "C:/..." is not an absolute path, so it
+    # was joined to the shell's folder and read as missing (CI, 2026-12-25).
+    monkeypatch.setattr(dd.os.path, "isabs", ntpath.isabs)
     monkeypatch.setattr(dd.os.path, "lexists", lambda p: p.replace("\\", "/") in present)
     return present
 
