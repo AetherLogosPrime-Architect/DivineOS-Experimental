@@ -14,6 +14,7 @@ fail-open exit-0 contract, and is wired into both setup scripts.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -48,6 +49,45 @@ def test_hook_amends_merge_commit_only_when_staged_diff_exists():
     an unrelated merge commit when nothing structurally changed."""
     text = HOOK.read_text(encoding="utf-8")
     assert "git diff --cached --quiet" in text
+
+
+def test_a_failed_amend_is_never_reported_as_amended(tmp_path):
+    """Run the real hook in a real repo whose commit is refused (Aletheia, 2026-12-24)."""
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "check_doc_counts.py").write_text(
+        "import sys, pathlib\n"
+        "if '--fix' in sys.argv:\n"
+        "    pathlib.Path('README.md').write_text('fixed\\n')\n"
+        "    sys.exit(0)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    # The hook stages these four by name, and `git add` stages none if one is missing.
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "src" / "divineos").mkdir(parents=True)
+    for name in ("docs/ARCHITECTURE.md", "CLAUDE.md", "README.md", "src/divineos/seed.json"):
+        (tmp_path / name).write_text("stale\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "first")
+    refuse = tmp_path / ".git" / "hooks" / "pre-commit"
+    refuse.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+    refuse.chmod(0o755)
+
+    env = {k: v for k, v in os.environ.items() if k != "DIVINEOS_DOC_COUNT_NO_AUTOFIX"}
+    done = subprocess.run(
+        [bash_executable(), HOOK.as_posix()], cwd=tmp_path, capture_output=True, text=True, env=env
+    )
+
+    assert done.returncode == 0
+    assert "merge commit amended" not in done.stdout
+    assert "amend FAILED" in done.stdout
 
 
 def test_hook_restages_only_doc_files_not_everything():

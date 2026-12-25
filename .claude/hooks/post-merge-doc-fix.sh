@@ -59,8 +59,11 @@ git add docs/ARCHITECTURE.md CLAUDE.md README.md src/divineos/seed.json 2>/dev/n
 # If anything got staged, amend the merge commit so the tree-and-doc
 # state ships together. --no-edit keeps the original merge message.
 if ! git diff --cached --quiet; then
-    git commit --amend --no-edit 2>/dev/null || true
-    echo "[post-merge-doc-fix] Architecture tree auto-synced; merge commit amended."
+    if git commit --amend --no-edit 2>/dev/null; then
+        echo "[post-merge-doc-fix] Architecture tree auto-synced; merge commit amended."
+    else
+        echo "[post-merge-doc-fix] Docs fixed and staged, but the amend FAILED: the merge commit is unchanged."
+    fi
 fi
 
 exit 0
