@@ -76,6 +76,10 @@ RELEVANT_SECTIONS: tuple[str, ...] = (
     # The body sense speaks only when something is wrong or the sense itself is broken (core/body_memory.py,
     # .claude/hooks/body-sense-surface.sh). Filed with the notes about me it would be a shelf.
     "## BODY SENSE",
+    # The compaction ritual, its rest menu included, and its two could-not-run warnings. Unnamed, every
+    # stage was printed and filed in the drawer, so the menu never arrived (Aletheia, 2026-12-25).
+    "## COMPACTION RITUAL",
+    "## [!] COMPACTION-RITUAL HOOK",
 )
 
 # His room, in his rules, always on the table. Andrew 2026-09-26: "again the
