@@ -648,6 +648,46 @@ def _active_transcript_including_worktrees(
     return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
+#: Bytes read from the end of the session record: first, then wider, then widest.
+TRANSCRIPT_WINDOWS = (16 * 1024 * 1024, 64 * 1024 * 1024, 256 * 1024 * 1024)
+
+
+def _end_of_record(path: Path, cutoff: float) -> str:
+    """The end of the record, back far enough to hold everything since ``cutoff``.
+
+    The whole file is never asked for past the widest window: a 2.4 GB record
+    died with MemoryError (2026-12-25) and no hit could be disposed. If the
+    widest window does not reach back, the reader sees less, which can only
+    refuse more. It cannot pass something that was not opened.
+    """
+    from divineos.core.operating_loop.transcript_tail import tail_windows
+
+    first, _, widest = TRANSCRIPT_WINDOWS
+    text = ""
+    for seen, (text, whole) in enumerate(
+        tail_windows(path, start_bytes=first, max_bytes=widest), start=1
+    ):
+        if whole or seen == len(TRANSCRIPT_WINDOWS) or _starts_before(text, cutoff):
+            break
+    return text
+
+
+def _starts_before(text: str, cutoff: float) -> bool:
+    """Is the oldest readable stamp in ``text`` older than ``cutoff``?"""
+    from datetime import datetime
+
+    start = 0
+    while start < len(text):
+        end = text.find("\n", start)
+        end = len(text) if end < 0 else end
+        try:
+            stamp = json.loads(text[start:end])["timestamp"]
+            return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() < cutoff
+        except (ValueError, KeyError, TypeError, AttributeError):
+            start = end + 1
+    return False
+
+
 def action_stream_from_transcript(
     window_seconds: float = 45 * 60,
 ) -> tuple[tuple[tuple[str, str], ...], str]:
@@ -680,12 +720,12 @@ def action_stream_from_transcript(
     path = _active_transcript_including_worktrees()
     if path is None:
         return (), "no transcript found for this project or its worktrees"
+    cutoff = time.time() - window_seconds
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = _end_of_record(path, cutoff)
     except OSError as exc:
         return (), f"transcript unreadable: {exc}"
 
-    cutoff = time.time() - window_seconds
     calls: list[tuple[str, str]] = []
     for line in raw.splitlines():
         if '"tool_use"' not in line:

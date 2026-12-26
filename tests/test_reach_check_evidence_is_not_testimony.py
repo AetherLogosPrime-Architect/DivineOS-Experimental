@@ -90,6 +90,39 @@ class TestTheTranscriptIsTheEvidence:
         assert calls == ()
 
 
+class TestALongRecordIsReadFromItsEnd:
+    """2.4 GB of record killed the whole-file read with MemoryError (2026-12-25)."""
+
+    @staticmethod
+    def _filler(when):
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(when)) + ".000Z"
+        return json.dumps({"type": "user", "timestamp": stamp, "pad": "x" * 200})
+
+    def _long(self, tmp_path, monkeypatch, *tail):
+        monkeypatch.setattr(R, "TRANSCRIPT_WINDOWS", (2_000, 8_000, 32_000))
+        old = [self._filler(time.time() - 86400)] * 400
+        p = _transcript(tmp_path, monkeypatch, *old, *tail)
+
+        def never(*_a, **_k):
+            raise AssertionError("the whole record was read")
+
+        monkeypatch.setattr(type(p), "read_text", never)
+
+    def test_a_recent_call_is_found_without_a_whole_read(self, tmp_path, monkeypatch):
+        self._long(tmp_path, monkeypatch, _tool_use_line("Bash", "command", "divineos affect"))
+        calls, why = R.action_stream_from_transcript()
+        assert why == ""
+        assert ("Bash", "divineos affect") in calls
+
+    def test_a_call_past_the_first_window_but_inside_the_time_is_found(self, tmp_path, monkeypatch):
+        recent = [self._filler(time.time() - 60)] * 20
+        self._long(
+            tmp_path, monkeypatch, _tool_use_line("Read", "file_path", "/repo/plan.md"), *recent
+        )
+        calls, _ = R.action_stream_from_transcript()
+        assert ("Read", "/repo/plan.md") in calls
+
+
 class TestUnreadableIsNotEmpty:
     def test_a_missing_transcript_reports_a_reason(self, monkeypatch):
         """Could-not-look must never render as you-opened-nothing."""
