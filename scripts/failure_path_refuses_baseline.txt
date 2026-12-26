@@ -41,6 +41,8 @@
 src/divineos/core/theater_audit.py:_persist_findings   # SAFE. Returns False to the caller on an I/O error and destroys nothing. The findings it was asked to append are simply not appended, and the caller is told so. Withholds the write, not the data -- there is no subject here that outlives the call.
 src/divineos/core/operating_loop_audit.py:_persist_findings   # SAFE, same shape as its neighbour in theater_audit: an append that reports its own failure. Fail-soft is named in its own docstring and the naming is accurate.
 src/divineos/core/vad_stamp_store.py:stamp   # SAFE. A database error returns False; the snapshot it was handed is not written and nothing already stored is touched. The caller learns the stamp did not land, which is the reporting half the quality gate was missing.
+src/divineos/core/deletion_discipline.py:_rm_targets_all_missing   # SAFE. False withholds an EXCUSE: a target that cannot be read is not proven absent, so the delete door asks for its justification as it did before this function existed. Nothing is destroyed or discarded; the dangerous direction is True on error, which would free the removal of a folder that is there.
+src/divineos/core/gravity_classifier.py:_is_outside_the_house   # SAFE, same shape. False withholds an exemption: a path that cannot be resolved is not proven outside the house, so it stays gated. The dangerous direction is True on error, which would drop the gate from a file inside the house.
 #
 # The four below were written and adjudicated by the same hand on the same day,
 # which is the weakest form of review and the exact thing this file distrusts.
