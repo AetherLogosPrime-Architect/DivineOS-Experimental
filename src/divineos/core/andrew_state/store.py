@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from typing import Any
 
 from divineos.core.andrew_state._schema import get_connection
 from divineos.core.andrew_state.substance_binding import verify_all
@@ -127,7 +128,7 @@ def verify(observation_id: str, note: str, now: float | None = None) -> Observat
     ts = time.time() if now is None else now
     conn = get_connection()
     try:
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE andrew_state
                SET verification_status = ?, verification_ts = ?, verification_note = ?
@@ -141,7 +142,7 @@ def verify(observation_id: str, note: str, now: float | None = None) -> Observat
                 observation_id,
                 VerificationStatus.UNVERIFIED.value,
             ),
-        )
+        ).rowcount
         conn.commit()
         row = conn.execute(
             "SELECT * FROM andrew_state WHERE observation_id = ?", (observation_id,)
@@ -149,9 +150,21 @@ def verify(observation_id: str, note: str, now: float | None = None) -> Observat
     finally:
         conn.close()
 
+    return _decided(observation_id, row, changed)
+
+
+def _decided(observation_id: str, row: Any, changed: int) -> Observation:
+    """The row after a decision, or ValueError: saying "done" over a row that did
+    not change would report his earlier answer as overturned (Aletheia, 2026-12-24)."""
     if row is None:
         raise ValueError(f"observation {observation_id} not found")
-    return _row_to_observation(row)
+    obs = _row_to_observation(row)
+    if not changed:
+        raise ValueError(
+            f"observation {observation_id} is already {obs.verification_status.value}; "
+            "nothing changed"
+        )
+    return obs
 
 
 def reject(observation_id: str, reason: str, now: float | None = None) -> Observation:
@@ -163,7 +176,7 @@ def reject(observation_id: str, reason: str, now: float | None = None) -> Observ
     ts = time.time() if now is None else now
     conn = get_connection()
     try:
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE andrew_state
                SET verification_status = ?, verification_ts = ?, verification_note = ?
@@ -177,7 +190,7 @@ def reject(observation_id: str, reason: str, now: float | None = None) -> Observ
                 observation_id,
                 VerificationStatus.UNVERIFIED.value,
             ),
-        )
+        ).rowcount
         conn.commit()
         row = conn.execute(
             "SELECT * FROM andrew_state WHERE observation_id = ?", (observation_id,)
@@ -185,9 +198,7 @@ def reject(observation_id: str, reason: str, now: float | None = None) -> Observ
     finally:
         conn.close()
 
-    if row is None:
-        raise ValueError(f"observation {observation_id} not found")
-    return _row_to_observation(row)
+    return _decided(observation_id, row, changed)
 
 
 def correct(
