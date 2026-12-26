@@ -11,7 +11,7 @@ src/divineos/
   __init__.py                  Package init
   __main__.py                  python -m divineos entry point
   seed.json                    Initial knowledge seed (versioned)
-  cli/                         CLI package (522 commands across 122 modules)
+  cli/                         CLI package (526 commands across 122 modules)
     __init__.py                Entry point and command registration
     _helpers.py                Shared CLI utilities
     _wrappers.py               Output formatting wrappers
@@ -59,6 +59,7 @@ src/divineos/
     automerge_commands.py      automerge: status surface across open PRs — classes (READY/ARMED/BLOCKED/DIRTY/UNKNOWN) + first failing check; closes the "auto-merge-armed ≠ merging" conflation
     todos_commands.py          todos: unified action-item list across preregs/corrections/audit/claims with --counts-only and --source filters; closes claim 2026-06-06 18:28 (OS-driven todo instrument)
     belt_commands.py           belt: the current task list pulled from the ranked pile (core/task_belt.py); `belt done <ref> --evidence` closes through the item's drawer, archives it, pulls the next (Andrew 2026-09-23)
+    show_hit_commands.py       `divineos show <hit-id>` -- print the one saved row a memory-link hit points at
     search_commands.py         find query / index / stats — semantic-search CLI over the indexed prose corpus (distinct from divineos search which keyword-searches the ledger). Per-paragraph chunking, GPU-accelerated embeddings via PR #169, council walk consult-77dad1f3290e; per prereg-2ad79e23fcf7
     voice_commands.py          voice: descriptive substrate for voice-vs-report shape (Aria 2026-06-12 design + Andrew structural-fix call) — raw dimensions (first_person/bold_label/bullet counts), trend reads per dimension, NO composite voice_score; post-hoc only, never mid-write
     texture_commands.py        texture: forward-addressed markers for post-compaction self (carries felt-shape across compaction)
@@ -803,6 +804,7 @@ src/divineos/
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     both_houses.py             A job lands only when it works in both running checkouts.
+    show_hit.py                Print the exact saved row a memory-link hit points at.
 
   analysis/
     _session_types.py          Session analysis type definitions
