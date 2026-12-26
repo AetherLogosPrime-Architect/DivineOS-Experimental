@@ -520,10 +520,6 @@ def _run_session_end_pipeline(session_start_override: float | None = None) -> bo
             # Record preferences as skill/style signals
             for pref in getattr(analysis, "preferences", [])[:3]:
                 record_signal("preference_stated", pref.content[:200])
-            # Frustrations indicate interaction quality
-            frustrations = len(getattr(analysis, "frustrations", []))
-            if frustrations > 0:
-                record_signal("frustration_shown", f"{frustrations} frustrations this session")
         except (ImportError, sqlite3.OperationalError, OSError) as e:
             logger.debug(f"User model signal recording failed: {e}")
 

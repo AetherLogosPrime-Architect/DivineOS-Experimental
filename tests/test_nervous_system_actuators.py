@@ -110,8 +110,8 @@ class TestBriefingSurface:
         assert "overall_tone" in entry
         assert "peak_intensity" in entry
         assert "narrative" in entry
-        assert "upset_count" in entry
-        assert "recovery_count" in entry
+        assert "upset_count" not in entry
+        assert "recovery_count" not in entry
 
     def test_briefing_includes_emotional_arc(self):
         """Briefing text includes the LAST SESSION EMOTIONAL ARC section."""
