@@ -156,11 +156,112 @@ def _turn_start(records: list[dict]) -> int | None:
     return start
 
 
+# The path as written, folder included: the same file name in a different work copy is a different file, and a
+# red run in one was being cleared by a green run of the same-named test in another (Aria, 2026-12-12, walk on
+# this piece). Two spellings of one file (relative, then absolute) no longer pair, which only ever SHOWS a
+# stumble that could have been excused, never hides one. A relative path after two different `cd`s still pairs;
+# that is the one accepted gap, because the folder the shell was in is not in the command text.
+_TEST_FILE_RE = re.compile(r"[^\s\"'=]*tests[\\/][\w./\\-]+?\.py")
+
+# A run that picks out PART of what it names: one test by `::`, or a filter. It can pass while the rest of the
+# file is still red, so it can never stand in for the whole file (same walk). Same direction as above: a miss
+# here shows a stumble, it does not hide one.
+#
+# Added 2026-12-13 on Aether's cold read: the attached short forms (`-kfoo`, `-mslow`), the runs that run no test at
+# all (`--collect-only`, `--co`, `--setup-plan` and kin), and the same filter set through the environment
+# (`PYTEST_ADDOPTS`, which sits BEFORE the word pytest, so it is looked for in the whole command).
+_NARROWING_RE = re.compile(
+    r"::|(?:^|\s)(?:-k|-m|--deselect|--lf|--last-failed|--ignore)(?:[\s=]|$)"
+    r"|(?:^|\s)-[km]\S|(?:^|\s)--(?:co(?:llect-only)?|setup-[\w-]+)(?:[\s=]|$)"
+)
+
+# What a later run has to PRINT to count as a pass. The flag `is_error` is not evidence: a run sent to the
+# background returns at once without an error whatever the tests later do, and a command ending `|| true` hides a
+# red exit code. What the run printed cannot be set by the way it was typed: a "N passed" line, and no failure or
+# error count anywhere beside it. A run whose output was filtered away prints no summary, so it proves nothing;
+# that only ever SHOWS a stumble, it never hides one.
+_PASSED_RE = re.compile(r"\b[1-9]\d* passed\b")  # "0 passed" is nothing having passed
+_FAILED_RE = re.compile(r"\b\d+ (?:failed|errors?)\b")
+
+
+def _printed_a_clean_pass(text: str) -> bool:
+    return bool(_PASSED_RE.search(text)) and not _FAILED_RE.search(text)
+
+
+def excused_note(count: int) -> str:
+    """One plain line for the case where nothing else stumbled, so an excusal is never invisible."""
+    if count <= 0:
+        return ""
+    plural = "" if count == 1 else "s"
+    return (
+        f"{count} failing test run{plural} this turn counted as meant-to-fail "
+        "(a later whole-file run printed a clean pass)."
+    )
+
+
+def _test_files(command: str) -> frozenset[str]:
+    return frozenset(m.replace("\\", "/") for m in _TEST_FILE_RE.findall(command or ""))
+
+
+def _narrows(command: str) -> bool:
+    # Only what follows the runner's name: `python -m pytest` carries a `-m` of its own that is not a marker filter.
+    after_runner = (command or "").partition("pytest")[2]
+    return bool(_NARROWING_RE.search(after_runner)) or "PYTEST_ADDOPTS" in (command or "")
+
+
+def _excused_test_run_ids(turn: list[dict]) -> set[str]:
+    """Tool ids of failing test runs that a LATER run in this turn fixed, file by file.
+
+    A piece of work here begins with a test run that fails on purpose (write the test, watch it fail, then
+    build), and the reader listed each one as a stumble of mine. The fact that excuses a red run is independent of
+    my say-so: a later result for the same test file that is not an error. A different file does not excuse it, an
+    earlier green run does not (order is the point), and a command naming no test file cannot be paired so it is
+    counted. A multi-file red is excused only when every file it named has a later pass. Walk walk-ac0ebff9d711.
+    """
+    commands: dict[str, str] = {}
+    runs: list[tuple[str, frozenset[str], bool, bool, bool]] = []
+    for rec in turn:
+        content = (rec.get("message") or {}).get("content")
+        if not isinstance(content, list):
+            continue
+        for c in content:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "tool_use" and c.get("id"):
+                commands[c["id"]] = str((c.get("input") or {}).get("command") or "")
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in commands:
+                command = commands[c["tool_use_id"]]
+                files = _test_files(command)
+                if files and "pytest" in command:
+                    errored = bool(c.get("is_error"))
+                    clean = not errored and _printed_a_clean_pass(_text(c.get("content")))
+                    runs.append((c["tool_use_id"], files, errored, _narrows(command), clean))
+    excused: set[str] = set()
+    for i, (tid, files, errored, _narrow, _clean) in enumerate(runs):
+        if not errored:
+            continue
+        # Only a later run of the WHOLE file can fix it: a narrowed pass says nothing about the rest, and only a
+        # run that PRINTED a clean pass counts (Aether's cold read: not the flag, not the way it was typed).
+        passed_later = {
+            f for _t, fs, _err, narrow, clean in runs[i + 1 :] if clean and not narrow for f in fs
+        }
+        if files <= passed_later:
+            excused.add(tid)
+    return excused
+
+
+def excused_test_runs(records: list[dict]) -> int:
+    """How many failing test runs this turn were followed by a passing run of the same file and not counted."""
+    start = _turn_start(records)
+    return 0 if start is None else len(_excused_test_run_ids(records[start + 1 :]))
+
+
 def this_turn(records: list[dict]) -> tuple[bool, list[Stumble], str]:
     """(worked, stumbles, my reply text) since his last genuine message."""
     start = _turn_start(records)
     if start is None:
         return False, [], ""
+    excused_ids = _excused_test_run_ids(records[start + 1 :])
     worked = False
     reply: list[str] = []
     counts: dict[str, int] = {}
@@ -178,9 +279,15 @@ def this_turn(records: list[dict]) -> tuple[bool, list[Stumble], str]:
             if isinstance(content, list):
                 for c in content:
                     if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("is_error"):
+                        if c.get("tool_use_id") in excused_ids:
+                            continue  # a test I meant to fail, fixed by a later run of the same file
                         t = _text(c.get("content"))
-                        if re.fullmatch(r"\s*Exit code 1\s*", t):
-                            continue  # a probe answering no (grep, cmp): 6 of ~900 on 2026-09-26
+                        if re.fullmatch(r"\s*Exit code 1\s*(\(Bash returned no output\)\s*)?", t):
+                            # A probe answering no (grep, cmp, ls-remote): 6 of ~900 on 2026-09-26. The Bash
+                            # tool adds its own no-output notice when the probe printed nothing, so that notice
+                            # is the same answer (three notes in one morning, 2026-12-11). Any printed reason
+                            # line still counts: it fails the match and is read as a stumble.
+                            continue
                         k = _key(t)
                         counts[k] = counts.get(k, 0) + 1
                         examples.setdefault(k, t.strip().splitlines()[0][:160] if t.strip() else "")
@@ -311,17 +418,23 @@ def with_filed_notes(reply: str, notes: list[str]) -> str:
     return reply + "\n\n## REFLECTION\n" + "\n".join(notes)
 
 
-def hold_reason(stumbles: list[Stumble]) -> str:
+def hold_reason(stumbles: list[Stumble], excused: int = 0) -> str:
     listing = "\n".join(
         f"  - [{s.token}] {s.key}"
         + (f" (x{s.count})" if s.count > 1 else "")
         + (f": {s.example}" if s.example else "")
         for s in stumbles
     )
+    # The excusal is not silent (walk-ac0ebff9d711, Dekker): a wrongly excused stumble must be visible to argue with.
+    left_out = (
+        f"({excused} failing test run(s) were followed by a passing run of the same file and are not listed.)\n"
+        if excused
+        else ""
+    )
     return (
         f"{ROOM_MARK}. This work turn stumbled, and the transcript recorded it -- "
         "not your memory:\n"
-        f"{listing}\n\n"
+        f"{listing}\n{left_out}\n"
         "File the reflection in your own place, so his reply stays only the plain part: "
         'divineos reflection-note "<each one by its [name]: why it happened, then '
         "'fixed by structure: <what now holds it>' or 'owed: <the build that would>'>\". "

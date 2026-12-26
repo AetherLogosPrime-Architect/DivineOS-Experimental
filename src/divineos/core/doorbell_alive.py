@@ -33,7 +33,8 @@ WATCHER_SCRIPT = (
 
 
 def member(project_dir: str) -> str:
-    return "aria" if "aria" in project_dir.lower() else "aether"
+    # The checkout folder is the evidence: each window's bell is armed from its own folder.
+    return "aria" if "aria" in project_dir.lower() else "aether"  # SEAT-NAME-OK
 
 
 def _fresh(beat: Path, now: float) -> bool:

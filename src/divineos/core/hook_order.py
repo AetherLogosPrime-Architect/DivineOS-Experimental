@@ -128,6 +128,8 @@ ROWS: tuple[Row, ...] = tuple(
             "pr_merge_gate",
             "pr_merge_freshness",
             "pr_create_gate",
+            # Came from main while this order list was on its own branch: its way out is an Edit.
+            "night_letter_overwrite",
         ),
         40,
     )
