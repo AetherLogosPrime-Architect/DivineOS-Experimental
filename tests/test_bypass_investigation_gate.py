@@ -11,6 +11,8 @@ do not touch the real substrate.
 
 from __future__ import annotations
 
+import importlib
+
 import pytest
 
 
@@ -24,6 +26,11 @@ def isolated_paths(tmp_path, monkeypatch):
     """
     tmp_home = tmp_path / "divineos_home"
     tmp_home.mkdir(exist_ok=True)
+
+    # Import BEFORE patching. These modules copy the functions at import time, so a first import made while the
+    # originals are patched keeps the fake, and monkeypatch then "restores" the fake for every later test.
+    importlib.import_module("divineos.core.bypass_telemetry")
+    importlib.import_module("divineos.core.structural_fix_tracker")
 
     def fake_divineos_home():
         return tmp_home

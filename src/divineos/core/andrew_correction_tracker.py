@@ -1267,6 +1267,12 @@ def list_proposed_holds() -> list[dict]:
 SHELF_CONTAINS_MIN = 30
 
 
+def same_line(held: str, text: str) -> bool:
+    """The same text, or one contained in the other when the SHORTER is at least SHELF_CONTAINS_MIN characters."""
+    shorter = min(len(held), len(text))
+    return text == held or (shorter >= SHELF_CONTAINS_MIN and (held in text or text in held))
+
+
 def require_shelf_store_in_use() -> None:
     """Raise OSError unless the shelf's store exists and holds rows.
 
@@ -1306,14 +1312,11 @@ def rows_not_on_his_shelf(rows: list[dict]) -> list[dict]:
     shelf = [str(r.get("text") or "").strip() for r in list_held() + list_proposed_holds()]
     shelf = [t for t in shelf if t]
 
-    def on_shelf(text: str) -> bool:
-        for held in shelf:
-            shorter = min(len(held), len(text))
-            if text == held or (shorter >= SHELF_CONTAINS_MIN and (held in text or text in held)):
-                return True
-        return False
-
-    return [r for r in rows if not on_shelf(str(r.get("text") or "").strip())]
+    return [
+        r
+        for r in rows
+        if not any(same_line(held, str(r.get("text") or "").strip()) for held in shelf)
+    ]
 
 
 # Task #115 unblock-condition parsing + evaluation.

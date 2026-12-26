@@ -50,10 +50,16 @@ def register(cli: click.Group) -> None:
         from divineos.core.question_hold import step_away
 
         try:
-            step_away(words)
+            state = step_away(words)
         except ValueError as exc:
             raise click.ClickException(str(exc)) from exc
-        click.echo("volley mode: letters flow until his next message")
+        click.echo("volley mode, both houses: letters flow until his next message")
+        click.echo(f'read as away: "{state["his_words"]}"')
+        click.echo(f"his whole message: {state['his_message']}")
+        click.echo(
+            "His rule, 2026-10-06, which you now keep yourself: 'ok go ahead', 'proceed' and "
+            "'continue' are not permission to volley. If that is all he said, he is here."
+        )
 
     @question_hold_group.command("release")
     @click.option("--reason", required=True, help="What cannot wait for him (>= 30 chars).")
