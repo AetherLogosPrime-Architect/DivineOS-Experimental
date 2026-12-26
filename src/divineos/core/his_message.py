@@ -57,13 +57,12 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-_NOTICE_OPENERS = (
-    "<task-notification",
-    "<system-reminder",
-    "<ci-monitor-event",
+from divineos.core.harness_envelopes import NOTICE_OPENERS
+
+# The shared list (both spellings of every harness notice) plus what only this reader refuses.
+_NOTICE_OPENERS = NOTICE_OPENERS + (
     "<local-command",
     "<command-name>",
-    "<agent-message",
     "Stop hook feedback",
     # Hook output with no envelope of its own. Behind a peeled envelope these
     # were heard as him (Aletheia, reading #507 on 2026-09-30): zero in 72
@@ -127,9 +126,9 @@ def _is_notice(text: str) -> bool:
 # and build tonight why does it need to be either or?". Peeling the envelope
 # first keeps his words; a record that is only envelope still reads as nothing.
 _ENVELOPE = re.compile(
-    r"<(task-notification|system-reminder|local-command-stdout|local-command-stderr"
+    r"(?:<|&lt;)(task-notification|system-reminder|local-command-stdout|local-command-stderr"
     r"|command-name|command-message|command-args|ci-monitor-event|agent-message)\b"
-    r".*?</\1>",
+    r".*?(?:</|&lt;/)\1(?:>|&gt;)",
     re.DOTALL,
 )
 

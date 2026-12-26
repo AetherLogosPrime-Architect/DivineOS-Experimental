@@ -48,6 +48,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from divineos.core.harness_envelopes import NOTICE_OPENERS, NOTICE_TAGS
 from divineos.core.his_message import typed_part
 
 MODEL_NAME = "all-MiniLM-L6-v2"
@@ -60,9 +61,12 @@ SHOW = 3
 MIN_SIGNAL_WORDS = 4  # below this his message alone carries no query (Peirce)
 PASSAGE_CHARS = 400
 MIN_PASSAGE_CHARS = 25
-NOTICE_PREFIXES = ("<task-notification", "<system-reminder", "<ci-monitor-event", "<local-command")
+NOTICE_PREFIXES = NOTICE_OPENERS + ("<local-command",)
+# Both spellings, as for the openers: a block that is recognised but cannot be cut
+# leaves his words after it read as part of the notice (Aria, 2026-12-24, #745).
 _NOTICE_BLOCK = re.compile(
-    r"<(task-notification|system-reminder|ci-monitor-event|local-command[\w-]*)\b.*?</\1>", re.S
+    r"(?:<|&lt;)(" + "|".join(NOTICE_TAGS) + r"|local-command[\w-]*)\b.*?(?:</|&lt;/)\1(?:>|&gt;)",
+    re.S,
 )
 
 

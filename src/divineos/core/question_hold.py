@@ -334,15 +334,29 @@ def _stepped_away() -> dict[str, Any] | None:
 
     It holds only while no message of his is newer than it, so it ends when he
     speaks in either window whether or not that window's hook deletes the file.
-    Could-not-look is never away.
+    Could-not-look is never away: a file with no readable time, a time that is not
+    a past moment (a clock slip, a stamp in milliseconds), or a store of his words
+    that cannot be read. This is the one place that asks whether he has spoken
+    since, and every ignored file is logged.
     """
     try:
         state = json.loads(AWAY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
         since = float(state["since"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (KeyError, TypeError, ValueError):
+        _log("stale_away_ignored", since=None, why="the away file has no readable time")
+        return None
+    if not math.isfinite(since) or since > time.time():
+        _log("stale_away_ignored", since=since, why="the away file's time is not a past moment")
         return None
     latest = _his_latest()
-    if latest is None or latest[1] > since:
+    if latest is None:
+        _log("stale_away_ignored", since=since, why="his messages could not be read")
+        return None
+    if latest[1] > since:
+        _log("stale_away_ignored", since=since, spoke_at=latest[1])
         return None
     return dict(state)
 
@@ -421,8 +435,7 @@ LIVE_CHAT_SECONDS = 10 * 60
 
 def _carry_now() -> str:
     """Why a closing question goes to the morning list right now, or "" when it is held as usual."""
-    stepped = _stepped_away()
-    if stepped:
+    if _stepped_away():
         return "his words"
     away = _scheduled_away() or _silent_away()
     if not away:
