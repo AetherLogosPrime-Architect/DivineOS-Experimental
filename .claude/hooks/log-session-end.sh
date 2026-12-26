@@ -1,4 +1,7 @@
 #!/bin/bash
+# INTENTIONALLY UNWIRED (2026-12-12): this script does nothing but exit 0, so its registration in
+# settings.json was removed and the end of every reply no longer starts a shell for it. It stays on
+# disk, not deleted, because the record is append-only; it can go to the attic in a later step.
 # Observability only (2026-08-03). Sourcing _lib.sh registers this script in
 # ~/.divineos/hook_timing.jsonl so the firing map can see it. Before this, 16
 # of 96 hooks were INVISIBLE rather than idle -- they could be running fine and

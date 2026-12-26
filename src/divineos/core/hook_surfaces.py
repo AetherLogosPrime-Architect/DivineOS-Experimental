@@ -1171,6 +1171,33 @@ def _transcript_audit_surface(name: str, module: str, attr: str):
     return surface
 
 
+def parked_work_surface(payload: dict) -> SurfaceOutcome | None:
+    """Say, once at a reply's end, when a change-set was parked in a stash within the last hour.
+
+    Moved here from `.claude/hooks/parked-work-must-not-be-invisible.sh` (decided 2026-11-17).
+    Pure information: never refuses, reads no transcript. The words are the old hook's, in
+    `core/parked_work.py`.
+    """
+    name = "parked_work"
+    try:
+        from pathlib import Path
+
+        from divineos.core.auto_commit import find_repo_root
+        from divineos.core.parked_work import news
+
+        root = find_repo_root(Path(payload.get("cwd") or Path.cwd()))
+        if root is None:
+            return SurfaceOutcome(name=name, state="nothing-to-say")
+        said = news(root)
+    except Exception as exc:  # noqa: BLE001 - could-not-run is said, never passed silently
+        return SurfaceOutcome(
+            name=name, error=f"{type(exc).__name__}: {exc}", state="could-not-run"
+        )
+    if said:
+        return SurfaceOutcome(name=name, output=said, state="spoke")
+    return SurfaceOutcome(name=name, state="nothing-to-say")
+
+
 def time_estimate_surface(payload: dict) -> SurfaceOutcome | None:
     """Record how long I said something would take against what it took."""
     try:
@@ -3033,6 +3060,10 @@ def install() -> None:
             register("Stop", name, _transcript_audit_surface(name, module, attr))
     if "time_estimate" not in registered("Stop"):
         register("Stop", "time_estimate", time_estimate_surface)
+    # Registered in the same change that takes `parked-work-must-not-be-invisible.sh` out of
+    # settings.json, so the message is never said twice and never by nobody.
+    if "parked_work" not in registered("Stop"):
+        register("Stop", "parked_work", parked_work_surface)
     if "self_demotion_stop" not in registered("Stop"):
         register("Stop", "self_demotion_stop", self_demotion_stop_surface)
     if "summary_room" not in registered("Stop"):
