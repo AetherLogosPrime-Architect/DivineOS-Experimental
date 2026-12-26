@@ -98,13 +98,14 @@ def test_a_fresh_watcher_beside_a_stale_bell_passes(tmp_path, monkeypatch):
     assert "letter_doorbell_alive" not in _names(result.refusals)
 
 
-def test_a_watcher_that_expired_recently_gets_the_watchers_words(tmp_path, monkeypatch):
+def test_the_hold_names_only_the_bell_that_ships_with_the_house(tmp_path, monkeypatch):
     shared = _armed(tmp_path, monkeypatch)
     _touch(shared / ".aria_doorbell_alive", age=900)
     _touch(shared / ".aria_monitor_alive", age=600)
     result = hook_router.dispatch("Stop", _stop_payload(tmp_path))
     ours = [o for o in result.refusals if o.name == "letter_doorbell_alive"]
-    assert ours and ours[0].reason.startswith("YOUR LETTER WATCHER HAS EXPIRED")
+    assert ours and "bash scripts/letter_doorbell.sh aria" in ours[0].reason
+    assert ".divineos-shared/workbench" not in ours[0].reason
 
 
 def test_a_reply_already_sent_back_is_not_held_again(tmp_path, monkeypatch):

@@ -14,10 +14,7 @@ import sys
 
 from divineos.core.doorbell_alive import (  # noqa: F401  (re-exported: tests load these by path)
     STALE_SECONDS,
-    WATCHER_RECENT_SECONDS,
-    WATCHER_SCRIPT,
     _fresh,
-    _recently_stopped,
     member,
     reason_for_reply,
     verdict,

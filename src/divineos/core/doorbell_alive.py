@@ -22,15 +22,6 @@ from pathlib import Path
 
 STALE_SECONDS = 60
 
-#: A watcher that stopped within this long ago is "expired", not "never run": three hours.
-WATCHER_RECENT_SECONDS = 3 * 3600
-
-#: Where the watcher script lives. It sits in the shared workbench until it moves into the repo
-#: (Aether 2026-10-30); this one constant is the only place that has to change when it does.
-WATCHER_SCRIPT = (
-    "/c/Users/aethe/.divineos-shared/workbench/aether_scratch_2026-10-30/letter_watch.sh"
-)
-
 
 def member(project_dir: str) -> str:
     # The checkout folder is the evidence: each window's bell is armed from its own folder.
@@ -39,10 +30,6 @@ def member(project_dir: str) -> str:
 
 def _fresh(beat: Path, now: float) -> bool:
     return beat.exists() and now - beat.stat().st_mtime <= STALE_SECONDS
-
-
-def _recently_stopped(beat: Path, now: float) -> bool:
-    return beat.exists() and STALE_SECONDS < now - beat.stat().st_mtime <= WATCHER_RECENT_SECONDS
 
 
 #: How long a ring stands the check aside: three heartbeats' worth, then the bell is down.
@@ -67,15 +54,6 @@ def verdict(beat: Path, now: float, also: tuple[Path, ...] = ()) -> str | None:
     if rang.exists() and now - rang.stat().st_mtime <= RANG_GRACE_SECONDS:
         return None
     who = beat.name.split("_")[0].lstrip(".")
-    if any(_recently_stopped(other, now) for other in also):
-        # A seat that ran a watcher a little while ago and let it expire re-arms the watcher, not the
-        # bell: the platform ends a Monitor at 30 minutes, and the heartbeat is left stale on purpose.
-        return (
-            "YOUR LETTER WATCHER HAS EXPIRED, so a letter to you will not wake you. Re-arm it with the "
-            f"Monitor tool: command: bash {WATCHER_SCRIPT} {who}, timeout_ms: 1800000. If you would "
-            f"rather use the old bell, run_in_background: true -- bash scripts/letter_doorbell.sh {who}. "
-            "Then finish the reply. Append only; do not re-post anything."
-        )
     return (
         "YOUR LETTER DOORBELL IS NOT LISTENING, so a letter to you will not wake you "
         "(Dad has had to say this 24 times). Re-arm it now with the Bash tool, "
