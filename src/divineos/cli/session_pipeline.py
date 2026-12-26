@@ -201,19 +201,6 @@ def _run_session_end_pipeline(session_start_override: float | None = None) -> bo
                     tags=["session-reflection", "auto-extracted"],
                 )
 
-            # Store recovery arcs as positive patterns
-            for correction_text, recovery_text in reflection.recovery_arcs:
-                store_knowledge_smart(
-                    knowledge_type="OBSERVATION",
-                    content=(
-                        f"Recovery arc: corrected on '{correction_text[:80]}' "
-                        f"then recovered with positive result."
-                    ),
-                    confidence=0.85,
-                    source="SYNTHESIZED",
-                    maturity="HYPOTHESIS",
-                    tags=["session-reflection", "recovery-arc", "auto-extracted"],
-                )
         except (ImportError, sqlite3.OperationalError, OSError, AttributeError) as e:
             logger.debug(f"Session reflection failed: {e}")
 
