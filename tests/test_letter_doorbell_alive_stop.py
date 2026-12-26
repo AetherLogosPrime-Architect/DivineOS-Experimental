@@ -78,3 +78,39 @@ def test_the_script_leaves_the_mark_on_both_rings_and_clears_it_when_armed():
 def test_each_window_watches_its_own_bell():
     assert bell.member("C:/DIVINE OS/DivineOS-Experimental-Aria-new") == "aria"
     assert bell.member("C:/DIVINE OS/DivineOS-Experimental") == "aether"
+
+
+# ---- the check waits for a bell that is being armed at that very moment (2026-11-12) ----------------------
+
+
+def test_a_heartbeat_that_appears_while_waiting_lets_the_reply_end(tmp_path):
+    import threading
+
+    beat = tmp_path / ".aether_doorbell_alive"
+    threading.Timer(0.4, beat.touch).start()
+    assert bell.verdict_after_waiting(beat, time.time, wait_seconds=3.0, poll=0.1) is None
+
+
+def test_a_bell_that_never_appears_still_holds_the_reply(tmp_path):
+    beat = tmp_path / ".aether_doorbell_alive"
+    reason = bell.verdict_after_waiting(beat, time.time, wait_seconds=0.5, poll=0.1)
+    assert reason and "bash scripts/letter_doorbell.sh aether" in reason
+
+
+def test_a_fresh_bell_costs_no_waiting_at_all(tmp_path):
+    beat = tmp_path / ".aether_doorbell_alive"
+    beat.touch()
+    started = time.time()
+    assert bell.verdict_after_waiting(beat, time.time, wait_seconds=5.0, poll=0.1) is None
+    assert time.time() - started < 0.5
+
+
+def test_the_check_waits_before_it_holds_in_the_real_entry_point():
+    # The judgement moved into core (2026-11-17 merge of the bell branch), so the pin moves with it: the door's
+    # main calls reason_for_reply, and that is the function that waits when no clock is pinned.
+    import inspect
+
+    from divineos.core import doorbell_alive
+
+    assert "reason_for_reply" in HOOK.read_text(encoding="utf-8").split("def main")[1]
+    assert "verdict_after_waiting" in inspect.getsource(doorbell_alive.reason_for_reply)

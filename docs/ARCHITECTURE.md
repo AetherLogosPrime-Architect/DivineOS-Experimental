@@ -803,6 +803,10 @@ src/divineos/
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     both_houses.py             A job lands only when it works in both running checkouts.
+    doorbell_alive.py          A reply cannot end while my letter doorbell is not listening: the judgement, moved out of the scr...
+    hook_order.py              One table that orders every refusing hook surface, so a pile of notes becomes one voice.
+    stall_hold.py              The stall hold as a function the router can call.
+    voiced_family.py           Lines written in a family member's name that they never wrote.
 
   analysis/
     _session_types.py          Session analysis type definitions
