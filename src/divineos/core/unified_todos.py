@@ -180,17 +180,25 @@ def _correction_todos(now: float | None = None) -> list[TodoItem]:
         except (TypeError, ValueError):
             ts = 0
         age = _safe_age_days(ts, now)
+        # A row proposed for his shelf comes back with no words (the tracker withholds them), but it
+        # stays on the belt: it is still open and counted. Its summary is the tracker's label, and its
+        # "text" is a per-row placeholder so two withheld rows are never read as one correction filed
+        # twice (an empty text would match another empty text).
+        withheld = bool(r.get("text_withheld"))
+        text_for_belt = f"[withheld #{r.get('id')}]" if withheld else str(r.get("text") or "")
         items.append(
             TodoItem(
                 source="correction",
                 item_id=str(r.get("id") or r.get("correction_id") or ""),
-                summary=str(r.get("text") or r.get("description") or "")[:200],
+                summary=str(
+                    r.get("label") if withheld else r.get("text") or r.get("description") or ""
+                )[:200],
                 age_days=age,
                 priority=int(-(age or 0) * 1000),  # oldest first
                 # The whole text rides along so the task belt can tell when
                 # two rows are one correction filed twice (raw, then again
                 # under "Andrew verbatim:") -- the 200-char summary cannot.
-                extra={"filed_at": ts, "text": str(r.get("text") or "")},
+                extra={"filed_at": ts, "text": text_for_belt},
             )
         )
     items.sort(key=lambda t: t.priority)

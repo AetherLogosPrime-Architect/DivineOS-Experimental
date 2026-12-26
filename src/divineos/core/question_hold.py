@@ -25,11 +25,14 @@ after this ships, the build is wrong and comes back for revision.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
 from pathlib import Path
 from typing import Any
+
+from divineos.core.atomic_io import atomic_write_text
 
 
 def _home() -> Path:
@@ -91,6 +94,92 @@ def _take_card() -> None:
         pass  # display only
 
 
+# HIS ANSWER RIDES THE FRIDGE (Dad, 2026-10-08: "add the answers to the questions
+# as well and then stop telling me about it.. one of my answers goes to both of
+# you"). When his message releases a hold, the card comes down; this leaves an
+# answered card named for the asking seat, so the other seat is shown his words
+# once and never asks him again. Seen-state lives in the READER'S home: one
+# seat reading never changes what the other sees.
+ANSWERS_SEEN = _home() / "fridge_answers_seen.json"
+_ANSWERED = ".answered.json"
+
+
+def _answered_path() -> Path:
+    return BOARD / f"{CARD.stem}{_ANSWERED}"
+
+
+def _post_answered(question: str, words: str) -> None:
+    try:
+        BOARD.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(
+            _answered_path(),
+            json.dumps({"question": question, "words": words, "at": time.time()}),
+            per_process=True,
+        )
+    except OSError:
+        pass  # display only -- his answer is already filed in the ask store
+
+
+def _when(value: object) -> float:
+    """A time read from a card or from the seen-file, or 0.0 when it is anything that is not a number.
+
+    Found trying to break it (Aria, 2026-12-12, walk on this piece): the conversion used to sit outside the
+    guard, so a card from the OTHER seat that was valid JSON with a word, a list or an object where the time
+    belongs raised in this seat's hook on every turn until the file was removed. A time this cannot read
+    counts as no time: an unreadable card shows nothing, and an unreadable seen-mark counts as not seen."""
+    try:
+        number = float(value or 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+    # nan is "not equal to itself", so a nan time never compared as seen and an answer showed on every turn
+    # (Aether's cold read, 2026-12-13); inf is no real time either. Only a finite number is a time.
+    return number if math.isfinite(number) else 0.0
+
+
+def new_answers() -> list[str]:
+    """His answers to OTHER seats' questions that this seat has not been shown yet.
+
+    Never a refusal and never raises: a card that cannot be read shows nothing.
+    """
+    try:
+        cards = sorted(BOARD.glob(f"*{_ANSWERED}"))
+    except OSError:
+        return []
+    try:
+        seen = json.loads(ANSWERS_SEEN.read_text(encoding="utf-8")) if ANSWERS_SEEN.exists() else {}
+    except (OSError, ValueError):
+        seen = {}
+    if not isinstance(
+        seen, dict
+    ):  # valid JSON that is not a dictionary (`[]`, `5`, `null`): nothing seen yet
+        seen = {}
+    lines = []
+    for card in cards:
+        if card.name == _answered_path().name:
+            continue
+        try:
+            state = json.loads(card.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(state, dict):
+            continue
+        when = _when(state.get("at"))
+        if when <= _when(seen.get(card.name)):
+            continue
+        seen[card.name] = when
+        who = _seat_name(card.name.removesuffix(_ANSWERED))
+        lines.append(
+            f"Dad already answered {who}'s question: {state.get('question', '')} "
+            f"He said: {state.get('words') or '(answered)'}"
+        )
+    if lines:
+        try:
+            atomic_write_text(ANSWERS_SEEN, json.dumps(seen), per_process=True)
+        except OSError:
+            pass  # display only
+    return lines
+
+
 def others_waiting() -> list[str]:
     """One line per OTHER seat with an open question to Dad. Never a refusal."""
     lines = []
@@ -99,7 +188,7 @@ def others_waiting() -> list[str]:
     except OSError:
         return []
     for card in cards:
-        if card.name == CARD.name:
+        if card.name == CARD.name or card.name.endswith(_ANSWERED):
             continue
         try:
             state = json.loads(card.read_text(encoding="utf-8"))
@@ -125,7 +214,11 @@ def others_waiting() -> list[str]:
 # it): the quoted words must appear in his latest real message as the house
 # filed it, which I cannot write (Schneier, council-8486d9949ba1). Cleared by
 # his next message.
-AWAY = _home() / "dad_stepped_away.json"
+#
+# ONE RECORD FOR BOTH HOUSES (2026-12-24). He said it in one window and the other
+# seat stood still, because each seat kept its own. A fact about HIM sits beside
+# the question board, in the folder both seats share.
+AWAY = BOARD.parent / "dad_stepped_away.json"
 
 
 def _flat(text: str) -> str:
@@ -170,38 +263,62 @@ def _his_latest_words() -> str:
     return latest[0] if latest else ""
 
 
-# WHAT HE SAYS WHEN HE IS AWAY. Dad, 2026-10-06: "ok go ahead, proceed, continue,
-# etc etc, those should not be treated as permission to volley, only me saying ill
-# be gone or im going to bed, or if i directly say go into volley mode, otherwise
-# the above phrases mean i am currently here". The check below proves the words
-# are HIS; this proves they MEAN away (Aria's cold read of b4d3271df, point 4: a
-# quote of "ok go ahead" would have opened volley mode). The list is his own
-# phrases and "stepping away", which he used on 2026-10-05. A keyword list is
-# gameable, so it sits on top of the provenance check and never replaces it.
-AWAY_CUES = ("be gone", "to bed", "volley mode", "stepping away", "you two volley")
-
-
+# WHAT HE MEANS IS READ BY THE SEAT, NOT MATCHED. Dad, 2026-10-06: "ok go ahead,
+# proceed, continue, etc etc, those should not be treated as permission to volley,
+# only me saying ill be gone or im going to bed, or if i directly say go into volley
+# mode, otherwise the above phrases mean i am currently here". That is still the
+# rule, and it is mine to keep. It was held by five fixed phrases until 2026-12-24,
+# when he said "Yes go ahead and volley" and was turned down. The code proves only
+# that he typed the words; his whole message is kept beside them for anyone to read.
 def step_away(his_words: str) -> dict[str, Any]:
-    """He said he is stepping away: volley mode, letters flow."""
+    """He said he is stepping away: volley mode for both houses, letters flow."""
     words = (his_words or "").strip()
-    if len(words) < 10:
-        raise ValueError("quote his words saying he is stepping away (at least 10 characters)")
-    if not any(cue in _flat(words) for cue in AWAY_CUES):
+    message = _his_latest_words()
+    if not words or (len(words) < 10 and _flat(words) != _flat(message)):
         raise ValueError(
-            "those words do not say he is away. He means away by saying he will be gone, "
-            "that he is going to bed or stepping away, or go into volley mode. 'ok go ahead', "
-            "'proceed' and 'continue' mean he is here."
+            "quote his words saying he is stepping away: at least 10 characters, "
+            "or the whole of a shorter message"
         )
-    if _flat(words) not in _flat(_his_latest_words()):
+    if _flat(words) not in _flat(message):
         raise ValueError(
             "those words are not in his latest message. Away is set only from what he "
             "said, copied from it; when he speaks again it clears by itself."
         )
-    state = {"his_words": words, "since": time.time()}
+    seat = _seat_name(_home().name)
+    state = {"his_words": words, "his_message": message, "set_by": seat, "since": time.time()}
     AWAY.parent.mkdir(parents=True, exist_ok=True)
     AWAY.write_text(json.dumps(state), encoding="utf-8")
     _log("stepped_away", his_words=words)
+    _wake_the_other_seat(seat, state)
     return state
+
+
+def _wake_the_other_seat(seat: str, state: dict[str, Any]) -> None:
+    """The record lifts the other seat's locks but cannot wake it; a letter can."""
+    from divineos.core.sibling_corrections import SIBLING_HOMES
+
+    me = seat.lower()
+    if me not in SIBLING_HOMES:
+        return
+    stamp = time.localtime(state["since"])
+    for other in (name for name in SIBLING_HOMES if name != me):
+        letters = AWAY.parent / "letters"
+        letter = letters / (
+            f"{me}-to-{other}-{time.strftime('%Y-%m-%d', stamp)}"
+            f"-he-stepped-away-{time.strftime('%H%M%S', stamp)}.md"
+        )
+        said = "\n".join(f"> {line}" for line in state["his_message"].splitlines())
+        try:
+            letters.mkdir(parents=True, exist_ok=True)
+            letter.write_text(
+                f"# {seat}: he stepped away, volley is on for both of us\n\n"
+                f'I read these words of his as stepping away: "{state["his_words"]}"\n\n'
+                f"His whole message:\n\n{said}\n\n"
+                "If you read it differently, say so.\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            _log("other_seat_not_woken", why=str(exc))
 
 
 # THE SECOND WAY TO BE AWAY: SILENCE. Dad, 2026-10-11, asked how else the house could
@@ -213,12 +330,21 @@ AWAY_AFTER_SILENCE_SECONDS = 2 * 60 * 60
 
 
 def _stepped_away() -> dict[str, Any] | None:
-    """Away because he said so: the file step_away() writes."""
+    """Away because he said so: the file step_away() writes.
+
+    It holds only while no message of his is newer than it, so it ends when he
+    speaks in either window whether or not that window's hook deletes the file.
+    Could-not-look is never away.
+    """
     try:
         state = json.loads(AWAY.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        since = float(state["since"])
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    return state if isinstance(state, dict) else None
+    latest = _his_latest()
+    if latest is None or latest[1] > since:
+        return None
+    return dict(state)
 
 
 def _silent_away() -> dict[str, Any] | None:
@@ -428,7 +554,7 @@ def came_back() -> bool:
 
     The silence kind needs no clearing: his message is now the latest one.
     """
-    if not _stepped_away():
+    if not AWAY.exists():
         return False
     AWAY.unlink(missing_ok=True)
     _log("came_back")
@@ -599,6 +725,7 @@ def release(how: str, reason: str = "", his_words: str = "") -> bool:
     words = " ".join((his_words or "").split())
     if len(words) > 500:
         words = words[:500] + " ..."
+    _post_answered(str(state.get("question") or ""), words)
     answer = f"Dad answered: {words}" if words else f"Dad answered ({how})"
     try:
         mine = [a["question_id"] for a in open_asks(limit=200) if _filed_here(a)]
