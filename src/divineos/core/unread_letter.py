@@ -48,6 +48,14 @@ def _shared() -> Path:
     return Path.home() / ".divineos-shared"
 
 
+def is_shared_letter(read_path: str) -> bool:
+    """Is this path a letter lying directly in the shared letters folder?"""
+    if not read_path:
+        return False
+    path = Path(read_path).resolve()
+    return path.suffix == ".md" and path.parent == (_shared() / "letters").resolve()
+
+
 def _announced(member: str, shared: Path) -> list[str]:
     path = shared / f".{member}_doorbell_announced"
     if not path.is_file():

@@ -395,6 +395,14 @@ def require_briefing_surface(payload: dict) -> SurfaceOutcome | None:
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
 
+    # Opening a shared letter is the only way out of the unread-letter hold, so
+    # refusing that Read here made the two checks wait on each other (2026-12-26).
+    if tool == "Read":
+        from divineos.core.unread_letter import is_shared_letter
+
+        if is_shared_letter(tool_input.get("file_path") or ""):
+            return None
+
     # Bootstrap commands are exempt: the gate's own remedy is `divineos
     # briefing`, and a gate that blocks its own remedy is a locked box.
     if tool == "Bash":
