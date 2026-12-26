@@ -29,6 +29,9 @@ family/letters/
 exploration/
 dreams/
 family/aria/explorations/
+# The mansion: rooms and keepsakes, untracked writing (2026-12-23, walk-1c2013551e6f).
+# A card for a card-game bank intern was held here as if it were construction.
+mansion/
 family/aletheia/audits/
 # memory/ holds one file, things_i_should_remember.md, written by Aria. Prose,
 # and nothing in the codebase reads it. Measured rather than assumed, because
