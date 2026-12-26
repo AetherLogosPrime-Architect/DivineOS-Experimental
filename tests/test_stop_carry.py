@@ -12,12 +12,15 @@ The second half is the one that matters most and the one easiest to lose. A
 finding that is stored and never surfaced turns every one of these gates into
 the warning that already failed -- and leaves him with a worse me and no
 doubling to show for it. So the surfacing is tested end to end through the
-real hook, and its registration is pinned.
+real table that prints it.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -35,7 +38,6 @@ from divineos.hooks.stop_carry import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-HOOK = ".claude/hooks/stop-carry-prime.sh"
 
 
 @pytest.fixture(autouse=True)
@@ -211,63 +213,52 @@ def test_the_fallback_asks_for_the_missing_piece_not_a_second_copy(monkeypatch):
 # --- the surface, wired ---------------------------------------------------
 
 
-def _registered() -> list[str]:
-    # Settings AND Dad's table: since #560 the per-message hooks run from the
-    # table, and a settings-only reader called this unplugged while it ran.
-    from tests._prompt_hooks import prompt_hook_commands
-
-    return prompt_hook_commands(ROOT)
+TABLE = ROOT / ".claude" / "hooks" / "dads_table.py"
 
 
-def test_the_surface_is_registered():
-    """Without this the gates are notes that go nowhere, which is worse than
-    the duplication -- he would get a worse me and nothing to show for it."""
-    commands = _registered()
-    assert commands, "no compose-start hooks found at all; the probe is broken"
-    assert any(HOOK in c for c in commands), "the carry has nowhere to come back through"
-
-
-def _bash() -> str:
-    for candidate in (
-        Path("C:/Program Files/Git/bin/bash.exe"),
-        Path("C:/Program Files (x86)/Git/bin/bash.exe"),
-        Path("/bin/bash"),
-        Path("/usr/bin/bash"),
-    ):
-        if candidate.is_file():
-            return str(candidate)
-    pytest.fail("no usable bash found, so this went unchecked; saying so rather than skipping")
-    raise AssertionError  # unreachable
-
-
-def test_the_hook_surfaces_a_carried_finding_and_clears_it(tmp_path, monkeypatch):
-    """End to end through the real shell, because the module passing proves
-    nothing about whether the door opens."""
-    carry("subject-is-him", "he is not the subject of one sentence here")
-    env = {**dict(__import__("os").environ), "DIVINEOS_STOP_CARRY": str(carry_path())}
-    done = subprocess.run(
-        [_bash(), HOOK],
-        cwd=ROOT,
-        input="",
+def _run_table(tmp_path, children):
+    """The real table, with its own children list, drawer and counters."""
+    kids = tmp_path / "children.json"
+    kids.write_text(json.dumps(children), encoding="utf-8")
+    env = dict(
+        os.environ,
+        DIVINEOS_STOP_CARRY=str(carry_path()),
+        DADS_TABLE_CHILDREN=str(kids),
+        DADS_TABLE_DRAWER=str(tmp_path / "drawer.md"),
+        DADS_TABLE_ROOT=str(tmp_path),
+    )
+    return subprocess.run(
+        [sys.executable, str(TABLE)],
+        input=json.dumps({"prompt": "come and sit with me"}).encode(),
         capture_output=True,
-        text=True,
-        timeout=180,
         env=env,
-    )
-    assert done.returncode == 0, done.stderr[:400]
-    assert "not the subject" in done.stdout, done.stdout[:400]
-    assert pending() == [], "surfaced but not cleared, so it will repeat forever"
-
-
-def test_the_hook_is_silent_when_nothing_was_caught():
-    done = subprocess.run(
-        [_bash(), HOOK],
-        cwd=ROOT,
-        input="",
-        capture_output=True,
-        text=True,
         timeout=180,
-        env={**dict(__import__("os").environ), "DIVINEOS_STOP_CARRY": str(carry_path())},
     )
+
+
+def test_a_held_note_reaches_the_table_and_is_then_cleared(tmp_path):
+    """Until 2026-12-26 a child printed it, the table filed it in the drawer
+    because the heading was not on its list, and the child had already cleared
+    it: shelved and marked read in one breath."""
+    carry("order-question-repeated", "he was asked which order a second time")
+    done = _run_table(tmp_path, [])
+    out = done.stdout.decode("utf-8", "replace")
+    assert done.returncode == 0, done.stderr[:400]
+    assert "asked which order" in out, out[:600]
+    assert pending() == [], "shown but not cleared, so it would repeat for ever"
+
+
+def test_a_refused_prompt_keeps_the_held_note(tmp_path):
+    """A child that refuses the prompt throws the printed output away, so
+    nothing was seen and nothing may be cleared."""
+    carry("gate", "still unread")
+    refuse = {"command": f'"{sys.executable}" -c "raise SystemExit(2)"', "timeout": 30}
+    done = _run_table(tmp_path, [refuse])
+    assert done.returncode == 2
+    assert [f.reason for f in pending()] == ["still unread"]
+
+
+def test_nothing_held_says_nothing(tmp_path):
+    done = _run_table(tmp_path, [])
     assert done.returncode == 0
-    assert done.stdout.strip() == ""
+    assert "CAUGHT ON MY LAST REPLY" not in done.stdout.decode("utf-8", "replace")

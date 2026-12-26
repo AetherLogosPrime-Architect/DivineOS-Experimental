@@ -561,6 +561,29 @@ def _room_for_this_turn(picture: str, payload: bytes) -> str:
     )
 
 
+def _show_held_notes() -> None:
+    """Print what the end-of-reply checks held, and only then call it read.
+
+    Printed here and not by a child: a child's output reaches the table only under a heading this file names, so
+    ``stop-carry-prime.sh`` had its note filed in the drawer and had already cleared it (seen 2026-12-26). The clear
+    comes after the flush, so a failure on the way keeps the note for the next turn.
+    """
+    # Under pytest the real held notes are never read or cleared unless a test names its own file.
+    if os.environ.get("PYTEST_CURRENT_TEST") and "DIVINEOS_STOP_CARRY" not in os.environ:
+        return
+    try:
+        sys.path.insert(0, str(HOOKS_DIR.parent.parent / "src"))
+        from divineos.hooks.stop_carry import clear, compose
+
+        block = compose()
+        if block:
+            print(f"\n{block}")
+            sys.stdout.flush()
+            clear()
+    except Exception as exc:  # noqa: BLE001 -- said, never swallowed, and nothing is cleared
+        print(f"[held notes] could not read them, so they are still held: {exc}")
+
+
 def _the_rest(payload: bytes) -> int:
     children = json.loads(CHILDREN_FILE.read_text(encoding="utf-8"))
 
@@ -630,6 +653,8 @@ def _the_rest(payload: bytes) -> int:
         sys.stdout.flush()
         print("\n".join(blocks), file=sys.stderr)
         return 2
+    # After the refusal check: a refused prompt's output is thrown away, so a note shown there was not seen.
+    _show_held_notes()
     return 0
 
 
