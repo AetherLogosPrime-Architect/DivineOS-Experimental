@@ -60,6 +60,11 @@ _HOOKS_DIR = _PROJECT_ROOT / ".claude" / "hooks"
 _NON_GATING_HOOKS: frozenset[str] = frozenset(
     {
         "_lib.sh",
+        # The body sense (a memory warning, or "could not look"). A child of the
+        # table: every path ends `exit 0`, including no library, no interpreter and
+        # a timed-out look, and it prints to stdout only. Read exit by exit before
+        # declaring (Aria, 2026-12-24, Aletheia's hold on #931).
+        "body-sense-surface.sh",
         # Gives the bypass key back after a push that never landed. PostToolUse, so it
         # can never stop the command it follows; `set +e`, every early path is
         # `|| exit 0`, the Python half swallows its own errors, and the last line is
