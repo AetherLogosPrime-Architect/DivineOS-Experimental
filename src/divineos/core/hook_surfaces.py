@@ -596,7 +596,7 @@ def refusal_stretch_surface(payload: dict) -> SurfaceOutcome | None:
     if not session:
         return None  # nothing to attribute; silence beats a stretch built on a guess
     try:
-        from divineos.core.refusal_stretches import describe, read_stretch
+        from divineos.core.refusal_stretches import describe, is_news, read_stretch
     except ImportError as exc:
         return SurfaceOutcome(name="refusal_stretch", error=f"cannot import: {exc}")
 
@@ -609,7 +609,9 @@ def refusal_stretch_surface(payload: dict) -> SurfaceOutcome | None:
     if worst is None or worst[1] < 2:
         return None
     block = describe(stretch)
-    return SurfaceOutcome(name="refusal_stretch", output=block) if block else None
+    if not block or not is_news(session, stretch, str(payload.get("agent_id") or "")):
+        return None
+    return SurfaceOutcome(name="refusal_stretch", output=block)
 
 
 def letter_claims_surface(payload: dict) -> SurfaceOutcome | None:
