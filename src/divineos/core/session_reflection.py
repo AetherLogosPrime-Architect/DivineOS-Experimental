@@ -143,12 +143,6 @@ def _extract_learnings(
             "I was moving too fast or misunderstanding requirements."
         )
 
-    if len(corrections) > 0 and len(corrections) <= 2 and len(encouragements) > 0:
-        learnings.append(
-            "Session had minor corrections followed by positive feedback -- "
-            "normal iteration, not a pattern problem."
-        )
-
     # Preference signals indicate calibration opportunities
     if preferences:
         pref_texts = [p.content[:60] for p in preferences[:3]]
