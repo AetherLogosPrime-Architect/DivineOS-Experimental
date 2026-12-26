@@ -465,16 +465,6 @@ class TestExtractLessonsFromReport:
         knowledge = get_knowledge(knowledge_type="PATTERN")
         assert len(knowledge) >= 1
 
-    def test_extract_from_tone_shifts(self):
-        checks = []
-        tone_shifts = [
-            {"direction": "negative", "trigger": "AI ignored user request"},
-        ]
-        ids = extract_lessons_from_report(checks, "session-tone", tone_shifts=tone_shifts)
-        assert len(ids) >= 1
-        knowledge = get_knowledge(knowledge_type="MISTAKE")
-        assert any("I upset my user" in k["content"] for k in knowledge)
-
     def test_extract_from_error_recovery(self):
         checks = []
         error_recovery = {"blind_retries": 3, "investigate_count": 1}

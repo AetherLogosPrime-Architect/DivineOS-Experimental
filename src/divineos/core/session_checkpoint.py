@@ -645,7 +645,6 @@ def run_mini_session_save() -> dict[str, Any]:
             extract_lessons_from_report(
                 checks_as_dicts,
                 analysis.session_id,
-                tone_shifts=getattr(analysis, "tone_shifts", None),
                 error_recovery=getattr(analysis, "error_recovery", None),
             )
         except _CP_ERRORS as e:

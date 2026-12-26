@@ -139,11 +139,8 @@ class TestComputeEmotionalArc:
             },
         ]
         arc = compute_emotional_arc(seq)
-        assert arc["arc_type"] == "recovery"
-        assert len(arc["upset_triggers"]) > 0
-        assert len(arc["recovery_actions"]) > 0
-        assert arc["recovery_velocity"] > 0
-        assert "recover" in arc["narrative"].lower()
+        assert "upset_triggers" not in arc and "recovery_velocity" not in arc
+        assert "frustration" not in arc["narrative"].lower()
 
     def test_declining_arc(self):
         seq = [
@@ -185,41 +182,6 @@ class TestComputeEmotionalArc:
         arc = compute_emotional_arc(seq)
         assert arc["arc_type"] == "brief"
 
-    def test_recovery_velocity(self):
-        seq = [
-            {
-                "tone": "negative",
-                "sub_tone": "frustrated",
-                "intensity": 0.8,
-                "text": "no",
-                "sequence": 1,
-            },
-            {
-                "tone": "neutral",
-                "sub_tone": "informational",
-                "intensity": 0.3,
-                "text": "hmm",
-                "sequence": 2,
-            },
-            {
-                "tone": "neutral",
-                "sub_tone": "informational",
-                "intensity": 0.3,
-                "text": "ok",
-                "sequence": 3,
-            },
-            {
-                "tone": "positive",
-                "sub_tone": "encouraging",
-                "intensity": 0.5,
-                "text": "yes!",
-                "sequence": 4,
-            },
-        ]
-        arc = compute_emotional_arc(seq)
-        # Recovery velocity: 3 messages from negative (index 0) to positive (index 3)
-        assert arc["recovery_velocity"] == 3.0
-
 
 class TestPersistence:
     def test_record_and_retrieve(self):
@@ -239,9 +201,6 @@ class TestPersistence:
         assert history[0]["session_id"] == "test-session-1"
         assert history[0]["arc_type"] == "recovery"
         assert history[0]["peak_intensity"] == 0.8
-        assert history[0]["recovery_velocity"] == 2.5
-        assert history[0]["upset_count"] == 1
-        assert history[0]["recovery_count"] == 1
         assert "recovered" in history[0]["narrative"]
 
     def test_multiple_sessions(self):
@@ -301,7 +260,7 @@ class TestFormatToneInsight:
     def test_empty(self):
         assert format_tone_insight([]) == ""
 
-    def test_with_upsets(self):
+    def test_old_counts_on_the_shelf_are_never_printed(self):
         history = [
             {
                 "arc_type": "recovery",
@@ -324,8 +283,8 @@ class TestFormatToneInsight:
         ]
         result = format_tone_insight(history)
         assert "Tone:" in result
-        assert "2 upsets" in result
-        assert "recovery rate" in result
+        assert "upset" not in result
+        assert "recover" not in result.split("pattern")[-1]
 
     def test_no_upsets(self):
         history = [

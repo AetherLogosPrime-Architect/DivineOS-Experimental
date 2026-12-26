@@ -35,9 +35,6 @@ class SessionReflection:
     # Dominant topics
     topics: list[str] = field(default_factory=list)
 
-    # Correction-to-recovery arcs: pairs of (what went wrong, how it was fixed)
-    recovery_arcs: list[tuple[str, str]] = field(default_factory=list)
-
     # Session stats for context
     user_messages: int = 0
     tool_calls: int = 0
@@ -53,8 +50,6 @@ class SessionReflection:
             parts.append(f"{len(self.went_wrong)} things went wrong")
         if self.learnings:
             parts.append(f"{len(self.learnings)} learnings")
-        if self.recovery_arcs:
-            parts.append(f"{len(self.recovery_arcs)} recovery arcs")
         return " | ".join(parts)
 
 
@@ -116,75 +111,6 @@ def _detect_character(
     return "mixed", evidence
 
 
-# ── Arc Detection ────────────────────────────────────────────────────
-
-
-def _detect_recovery_arcs(
-    analysis: Any,
-    records: list[dict[str, Any]],
-) -> list[tuple[str, str]]:
-    """Find correction-then-recovery arcs in the session.
-
-    A recovery arc is: user corrects something -> AI fixes it -> user confirms.
-    These are success stories, not just failures.
-    """
-    arcs: list[tuple[str, str]] = []
-    corrections = getattr(analysis, "corrections", [])
-    encouragements = getattr(analysis, "encouragements", [])
-
-    if not corrections or not encouragements:
-        return arcs
-
-    # Simple heuristic: if a correction is followed by an encouragement
-    # within a few messages, that's a recovery arc.
-    correction_texts = [c.content[:100] for c in corrections]
-    encouragement_texts = [e.content[:100] for e in encouragements]
-
-    # Build a timeline of user messages
-    user_timeline: list[tuple[str, str]] = []  # (type, text)
-    for rec in records:
-        if rec.get("type") != "user":
-            continue
-        msg = rec.get("message", {})
-        content = msg.get("content", "")
-        if isinstance(content, list):
-            parts = []
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "text":
-                    parts.append(block.get("text", ""))
-                elif isinstance(block, str):
-                    parts.append(block)
-            content = " ".join(parts)
-        if not isinstance(content, str):
-            content = str(content)
-        if "<system-reminder>" in content:
-            content = content[: content.index("<system-reminder>")]
-        content = content.strip()
-        if not content:
-            continue
-
-        # Classify this message
-        is_correction = any(content[:100] == ct for ct in correction_texts)
-        is_encouragement = any(content[:100] == et for et in encouragement_texts)
-        if is_correction:
-            user_timeline.append(("correction", content[:150]))
-        elif is_encouragement:
-            user_timeline.append(("encouragement", content[:150]))
-        else:
-            user_timeline.append(("other", content[:150]))
-
-    # Find correction -> encouragement pairs (within 5 messages)
-    for i, (msg_type, text) in enumerate(user_timeline):
-        if msg_type != "correction":
-            continue
-        for j in range(i + 1, min(i + 6, len(user_timeline))):
-            if user_timeline[j][0] == "encouragement":
-                arcs.append((text, user_timeline[j][1]))
-                break
-
-    return arcs
-
-
 # ── Learning Extraction ──────────────────────────────────────────────
 
 
@@ -192,7 +118,6 @@ def _extract_learnings(
     analysis: Any,
     records: list[dict[str, Any]],
     character: str,
-    recovery_arcs: list[tuple[str, str]],
 ) -> list[str]:
     """Extract learnings from the session as a whole, not individual signals.
 
@@ -205,14 +130,6 @@ def _extract_learnings(
     encouragements = getattr(analysis, "encouragements", [])
     preferences = getattr(analysis, "preferences", [])
 
-    # Recovery arcs are success stories
-    for correction_text, recovery_text in recovery_arcs:
-        learnings.append(
-            f"I was corrected ({_truncate(correction_text, 80)}) "
-            f"but recovered ({_truncate(recovery_text, 80)}). "
-            f"The recovery matters as much as the mistake."
-        )
-
     # Session-level patterns
     if len(corrections) == 0 and len(encouragements) > 2:
         learnings.append(
@@ -224,12 +141,6 @@ def _extract_learnings(
         learnings.append(
             f"Session had {len(corrections)} corrections during active building -- "
             "I was moving too fast or misunderstanding requirements."
-        )
-
-    if len(corrections) > 0 and len(corrections) <= 2 and len(encouragements) > 0:
-        learnings.append(
-            "Session had minor corrections followed by positive feedback -- "
-            "normal iteration, not a pattern problem."
         )
 
     # Preference signals indicate calibration opportunities
@@ -294,14 +205,10 @@ def _assess_went_wrong(
     """Identify what went wrong in the session."""
     wrong: list[str] = []
     corrections = getattr(analysis, "corrections", [])
-    frustrations = getattr(analysis, "frustrations", [])
 
     for correction in corrections:
         text = correction.content[:120].replace("\n", " ")
         wrong.append(f"Corrected: {text}")
-
-    if frustrations:
-        wrong.append(f"User showed frustration {len(frustrations)} time(s).")
 
     # Detect repeated file edits (sign of struggle).
     # High-traffic files (hud, cli init, pipeline, readme) are natural edit
@@ -359,7 +266,7 @@ def build_session_reflection(
     """Build a structured self-assessment of the session.
 
     This runs BEFORE regex-based extraction and provides context that
-    regex patterns cannot capture: session character, recovery arcs,
+    regex patterns cannot capture: session character,
     overall trajectory, and session-level learnings.
     """
     reflection = SessionReflection(
@@ -373,17 +280,12 @@ def build_session_reflection(
     # Character detection
     reflection.character, reflection.character_evidence = _detect_character(analysis, records)
 
-    # Recovery arcs (correction -> positive feedback)
-    reflection.recovery_arcs = _detect_recovery_arcs(analysis, records)
-
     # What went well / wrong
     reflection.went_well = _assess_went_well(analysis, records, reflection.character)
     reflection.went_wrong = _assess_went_wrong(analysis, records, reflection.character)
 
     # Learnings from the session arc
-    reflection.learnings = _extract_learnings(
-        analysis, records, reflection.character, reflection.recovery_arcs
-    )
+    reflection.learnings = _extract_learnings(analysis, records, reflection.character)
 
     # Topics
     reflection.topics = _extract_topics(analysis)
