@@ -19,7 +19,7 @@ Present, executable, invoked by nothing. This section is first on purpose. On 20
 | `log-session-end.sh` | 2026-08-20 | INTENTIONALLY UNWIRED (2026-12-12): this script does nothing but exit 0, so its registration in |
 | `no-verify-cost-escalation.sh` | 2026-08-31 | thin doorbell for the no-verify cost-escalation gate. |
 | `operator-asks-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
-| `parked-work-must-not-be-invisible.sh` | 2026-09-30 | Parking work produces a clean tree, so every other surface says all-clear. |
+| `parked-work-must-not-be-invisible.sh` | 2026-09-30 | SUPERSEDED 2026-12-26 by the router's `parked_work` surface (words in |
 | `self-demotion-prime.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `sibling-correction-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `still-owed-to-him-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |

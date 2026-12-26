@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# SUPERSEDED 2026-12-26 by the router's `parked_work` surface (words in
+# src/divineos/core/parked_work.py), so its registration in settings.json was
+# removed. It stays on disk: the record is append-only and the side by side
+# test still runs it.
+#
 # Parking work produces a clean tree, so every other surface says all-clear.
 #
 # MEASURED 2026-09-21, which is why this exists. Fifty-two parked change-sets
