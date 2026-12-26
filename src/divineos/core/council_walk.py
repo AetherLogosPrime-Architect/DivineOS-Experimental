@@ -516,13 +516,14 @@ def deliver_lens(lens: str, walk_id: str | None = None) -> str:
     """
     from divineos.core.council.lens_text import lens_plain
     from divineos.core.ledger import log_event
+    from divineos.core.sibling_audit_rounds import acting_seat
 
     wisdom = _expert_for(lens)
     text = lens_plain(wisdom)
     try:
         log_event(
             "COUNCIL_LENS_LOADED",
-            "aether",
+            acting_seat(),
             {
                 "expert_name": wisdom.expert_name.lower(),
                 "methodology_count": len(wisdom.core_methodologies),
@@ -633,7 +634,7 @@ def has_contact(finding: str, wisdom: Any, run_words: int = CONTACT_RUN_WORDS) -
     return contact_match(finding, wisdom, run_words) is not None
 
 
-def _no_contact_refusal(lens: str, finding: str, wisdom: Any) -> str:
+def _no_contact_advice(lens: str, finding: str, wisdom: Any) -> str:
     """Two different mistakes need two different messages: no methodology named, or one named with nothing quoted from
     under it. The methodologies are listed, a ready-made quote is not (a printed example is a paste)."""
     names = ", ".join(f"[{m.name}]" for m in wisdom.core_methodologies)
@@ -661,10 +662,11 @@ def _record_contact(
     counted by event after release (Bengio, Peirce). Never allowed to block a walk."""
     try:
         from divineos.core.ledger import log_event
+        from divineos.core.sibling_audit_rounds import acting_seat
 
         log_event(
             "COUNCIL_CONTACT",
-            "aether",
+            acting_seat(),
             {
                 "walk_id": walk_id,
                 "lens": lens.lower(),
@@ -754,8 +756,10 @@ def _check_contact(walk_id: str, lens: str, text: str, opened_at: float) -> str:
         return " [contact not verified: the lens text changed after it was delivered]"
     match = contact_match(text, wisdom)
     if match is None:
-        _record_contact(walk_id, lens, "refused", None)
-        raise WalkRefused(_no_contact_refusal(lens, text, wisdom))
+        # ADVICE, NOT A REFUSAL (2026-12-25, Aletheia's question on #861): this counts copied words, and Dad's rule is
+        # that matching words never judges or blocks. The finding is recorded, and the record says no quote was found.
+        _record_contact(walk_id, lens, "advised", None)
+        return f" [no quote from the named methodology was found; advice only: {_no_contact_advice(lens, text, wisdom)}]"
     _record_contact(walk_id, lens, "accepted", match)
     return f' [contact: [{match[0]}] unit {match[1]}: "{match[2]}"]'
 
@@ -903,7 +907,7 @@ def status(walk_id: str) -> dict[str, Any]:
         # after the rule are counted; an older walk has no contact to show and is not judged.
         "contact_rule": float(walk[1]) >= CONTACT_RULE_FROM,
         "contact_shown": sum(1 for row in settled if _has_generated_contact_marker(row["content"])),
-        "contact_refused": _contact_refusals(walk_id),
+        "contact_advised": _contact_advised(walk_id),
         "settled": len(settled),
     }
 
@@ -919,8 +923,8 @@ def _has_generated_contact_marker(content: str | None) -> bool:
     return bool(_GENERATED_CONTACT.match(str(content or "")))
 
 
-def _contact_refusals(walk_id: str) -> int | None:
-    """How many findings this walk had refused for no contact, from the events the check writes; None when the
+def _contact_advised(walk_id: str) -> int | None:
+    """How many findings this walk recorded with no quote found, from the events the check writes; None when the
     count could not be made, which is not zero (Hoare)."""
     try:
         import json
@@ -932,7 +936,7 @@ def _contact_refusals(walk_id: str) -> int | None:
             payload = ev.get("payload") or {}
             if isinstance(payload, str):
                 payload = json.loads(payload)
-            if payload.get("walk_id") == walk_id and payload.get("outcome") == "refused":
+            if payload.get("walk_id") == walk_id and payload.get("outcome") == "advised":
                 n += 1
         return n
     except Exception:  # noqa: BLE001 - could-not-count must read as unknown, never as zero
@@ -1029,7 +1033,109 @@ def close_walk(walk_id: str, repo: Path | None = None) -> dict[str, Any]:
     bound, bound_in = _bind_to_diff(walk_id, repo)
     result = status(walk_id)
     result["bound"], result["bound_in"] = bound, bound_in
+    result["walked_head"] = _walked_head_of(walk_id)
+    reason, fix = (None, None) if result["walked_head"] else _why_no_head(walk_id, bound_in)
+    result["no_head_reason"], result["no_head_fix"] = reason, fix
     return result
+
+
+# Said by `walk close` when it recorded no walked head, and by `walk amend` when it refuses for
+# the lack of one. One sentence so the two places cannot drift apart.
+NO_HEAD_RECOVERY = (
+    "To fix it: commit the change by exact path first, then close a new walk from the work "
+    "copy (or from another checkout with --repo <work copy>)."
+)
+
+
+def _walked_head_of(walk_id: str) -> str | None:
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT walked_head FROM walks WHERE id = ?", (walk_id,)).fetchone()
+    finally:
+        conn.close()
+    return row[0] if row and row[0] else None
+
+
+def _unquote_git_path(raw: str) -> str:
+    """Undo git's C-style quoting of a path ("a b.py", escapes, octal bytes); plain paths pass."""
+    if len(raw) < 2 or not (raw.startswith('"') and raw.endswith('"')):
+        return raw
+    body = raw[1:-1]
+    out = bytearray()
+    i = 0
+    simple = {"n": 10, "t": 9, "r": 13, "a": 7, "b": 8, "f": 12, "v": 11, '"': 34, "\\": 92}
+    while i < len(body):
+        ch = body[i]
+        if ch != "\\" or i + 1 >= len(body):
+            out += ch.encode("utf-8")
+            i += 1
+        elif body[i + 1] in simple:
+            out.append(simple[body[i + 1]])
+            i += 2
+        elif body[i + 1 : i + 4].isdigit():
+            out.append(int(body[i + 1 : i + 4], 8) & 0xFF)
+            i += 4
+        else:
+            out += body[i : i + 2].encode("utf-8")
+            i += 2
+    return out.decode("utf-8", errors="replace")
+
+
+def _why_no_head(walk_id: str, where: str) -> tuple[str, str]:
+    """The true reason a close recorded no walked head, and the ONE fix for that reason.
+
+    Reads only; decides nothing. Mirrors the conditions of ``_bind_to_diff`` so each reason is
+    the condition that actually stopped the binding, not a nearby one.
+    """
+    from divineos.core.council_required import push_choke
+
+    folder = Path(where)
+    scope = _scope_of(walk_id)
+    if not scope:
+        return (
+            "this walk has no scope: no files were named when it was opened",
+            "Open a new walk that names the files it covers with --scope, and close that one.",
+        )
+    inside = push_choke._git(folder, "rev-parse", "--is-inside-work-tree")
+    if not folder.is_dir() or (inside or "").strip() != "true":
+        return (
+            f"{folder} is not a git repository",
+            "Close a new walk by passing --repo <work copy>, the folder the change lives in.",
+        )
+    # -uall lists each untracked file, not just its new folder; git quotes names it considers
+    # unusual (a space, a quote, non-ASCII), so the quotes are undone before comparing to scope.
+    status_out = push_choke._git(folder, "status", "--porcelain", "-uall")
+    dirty = {
+        _unquote_git_path(part)
+        for line in (status_out or "").splitlines()
+        if len(line) > 3
+        for part in line[3:].strip().split(" -> ")[-1:]
+    }
+    uncommitted = sorted(dirty & scope)
+    changed = push_choke.changed_files(folder)
+    if changed is None:
+        return (
+            "git could not list this branch's changes against the base branch",
+            "Fetch the base branch (origin/main) in that folder, then close a new walk.",
+        )
+    outside = sorted(set(changed) - scope)
+    if outside:
+        first = ", ".join(outside[:3]) + (" and more" if len(outside) > 3 else "")
+        fix = f"Move {first} to its own branch, or open a new walk that names it in --scope"
+        if uncommitted:
+            fix += "; and commit the scoped files by exact path"
+        return (
+            f"the branch's commits change files outside this walk's scope ({first})",
+            fix + ", then close the new walk from the work copy.",
+        )
+    if uncommitted:
+        return (
+            "the scoped files have uncommitted changes: " + ", ".join(uncommitted[:3]),
+            NO_HEAD_RECOVERY,
+        )
+    if not changed:
+        return ("there is no commit ahead of the base branch in that folder", NO_HEAD_RECOVERY)
+    return ("git could not read the branch's head or diff in that folder", NO_HEAD_RECOVERY)
 
 
 def amend_walk(walk_id: str, finding: str, repo: Path | None = None) -> dict[str, Any]:
@@ -1068,12 +1174,13 @@ def amend_walk(walk_id: str, finding: str, repo: Path | None = None) -> dict[str
     # for a walk that lacks the origin: the fallback IS the stepwise route.
     origin = row[1] if row else None
     bound_head = row[2] if row else None
-    if not origin:
-        raise WalkRefused(
-            f"{walk_id} was not closed against a branch diff (no walked head), so there is no "
-            "fixed origin to measure from; walk again from inside the work copy"
-        )
     where = Path(repo) if repo is not None else Path.cwd()
+    if not origin:
+        reason, fix = _why_no_head(walk_id, str(where))
+        raise WalkRefused(
+            f"{walk_id} was not closed against a branch diff (no walked head): {reason}. There "
+            "is no fixed origin to measure from, and a closed walk cannot be closed again. " + fix
+        )
     measured = push_choke.change_between(where, origin)
     if measured is None:
         raise WalkRefused("could not compare the changes with the walk; walk again")

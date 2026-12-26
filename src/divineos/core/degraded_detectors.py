@@ -61,6 +61,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
 from divineos.core.paths import divineos_home
 
 # Deferrals expire by USE, not by clock — the next health check re-evaluates
@@ -128,9 +129,9 @@ def _save(state: dict[str, Degradation]) -> None:
     p = _path()
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(
-            json.dumps({k: asdict(v) for k, v in state.items()}, indent=2),
-            encoding="utf-8",
+        # Whole or not at all: a cut-off plain write read back as {}, which is "no detector is broken".
+        atomic_write_text(
+            p, json.dumps({k: asdict(v) for k, v in state.items()}, indent=2), per_process=True
         )
     except OSError:
         pass
@@ -173,12 +174,16 @@ def report_healthy(detector: str) -> bool:
     return True
 
 
-def defer(detector: str, reason: str, actor: str = "aether") -> Degradation:
+def defer(detector: str, reason: str, actor: str | None = None) -> Degradation:
     """Stop blocking on this detector, on the record.
 
     Requires a real reason. An escape that costs nothing is not an escape,
-    it is the hole.
+    it is the hole. The name stored with it is the seat that is acting, resolved here, never a typed default.
     """
+    if not actor:
+        from divineos.core.sibling_audit_rounds import acting_seat
+
+        actor = acting_seat()
     reason = (reason or "").strip()
     if len(reason) < 30:
         raise ValueError(

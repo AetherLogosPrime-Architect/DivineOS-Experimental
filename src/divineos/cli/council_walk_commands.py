@@ -33,15 +33,15 @@ from divineos.core.council_walk import (
 
 def _contact_line(st: dict, indent: str) -> str:
     """One report in words, not a score (Wittgenstein): how many settled findings quote the lens, how many were
-    refused first, what that does not prove, and who the independent measure is (Einstein). Empty for a walk opened
-    before the rule, which is read-only history and is not judged."""
+    recorded without a quote, what that does not prove, and who the independent measure is (Einstein). Empty for a
+    walk opened before the rule, which is read-only history and is not judged."""
     if not st.get("contact_rule"):
         return ""
-    refused = st.get("contact_refused")
+    advised = st.get("contact_advised")
     first = (
-        "refusals before acceptance: unknown (could not be counted)"
-        if refused is None
-        else f"{refused} refused first"
+        "recorded without a quote: unknown (could not be counted)"
+        if advised is None
+        else f"{advised} recorded without a quote"
     )
     return (
         f"{indent}{st['contact_shown']} of the {st['settled']} settled findings quote the lens's own text; {first}. "
@@ -240,14 +240,17 @@ def register(cli: click.Group) -> None:
         click.echo(_contact_line(st, indent="    "))
         if st.get("bound"):
             click.echo(f"    bound to the branch changes in {st['bound_in']}")
+        if st.get("walked_head"):
+            click.echo(f"    walked head recorded: {st['walked_head'][:9]}")
         else:
             click.secho(
-                f"    NOT bound to any branch changes (looked in {st['bound_in']}: its changes "
-                "are not a non-empty subset of this walk's scope). The push check will read this "
-                "walk the older, weaker way. To bind it, close it from inside the work copy "
-                "or pass --repo.",
+                f"    NO walked head recorded and NOT bound to any branch changes (looked in "
+                f"{st['bound_in']}): {st['no_head_reason']}. `walk amend` will refuse, and the "
+                f"push check will read this walk the older, weaker way. {st['no_head_fix']}",
                 fg="yellow",
             )
+        if st.get("bound"):
+            click.echo(f"    bound to the branch changes in {st['bound_in']}")
 
         # Distinctness prints HERE because closing is the only moment the
         # question "was that thinking or nine restatements?" is answerable and

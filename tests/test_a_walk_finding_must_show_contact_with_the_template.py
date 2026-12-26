@@ -67,31 +67,32 @@ def _row(w, lens):
     return next(r for r in cw.status(w["walk_id"])["lenses"] if r["lens"] == lens)
 
 
-def test_a_finding_with_no_run_from_the_lens_is_refused_after_the_lens_was_delivered():
+def test_a_finding_with_no_run_from_the_lens_is_recorded_and_says_so():
     w = cw.open_walk(PROBLEM)
     lens, _ = _delivered(w)
-    with pytest.raises(cw.WalkRefused, match="contact"):
-        cw.apply_lens(
-            w["walk_id"],
-            lens,
-            "a finding of plenty of length, written wholly from what I already knew about this thinker",
-            question=1,
-        )
-    assert _row(w, lens)["state"] == "OPEN"
+    cw.apply_lens(
+        w["walk_id"],
+        lens,
+        "a finding of plenty of length, written wholly from what I already knew about this thinker",
+        question=1,
+    )
+    assert "advice only" in _row(w, lens)["content"]
+    assert _row(w, lens)["state"] == "APPLIED"
 
 
-def test_the_refusal_names_the_methodologies_so_the_cheap_path_is_the_right_one():
+def test_the_advice_names_the_methodologies_so_the_cheap_path_is_the_right_one():
     w = cw.open_walk(PROBLEM)
     lens, wisdom = _delivered(w)
-    with pytest.raises(cw.WalkRefused) as refused:
-        cw.apply_lens(
-            w["walk_id"],
-            lens,
-            "a finding of plenty of length, written wholly from what I already knew about this thinker",
-            question=1,
-        )
+    cw.apply_lens(
+        w["walk_id"],
+        lens,
+        "a finding of plenty of length, written wholly from what I already knew about this thinker",
+        question=1,
+    )
+    advice = cw._no_contact_advice(lens, "no method named here", wisdom)
     for m in wisdom.core_methodologies:
-        assert f"[{m.name}]" in str(refused.value)
+        assert f"[{m.name}]" in advice
+    assert "advice only" in _row(w, lens)["content"]
 
 
 def test_four_words_from_a_named_methodology_are_accepted():
@@ -102,24 +103,17 @@ def test_four_words_from_a_named_methodology_are_accepted():
     assert _row(w, lens)["state"] == "APPLIED"
 
 
-def test_three_words_are_not_enough_and_five_are():
+def test_three_words_are_not_counted_and_five_are():
     """The boundary, from the data: a three-word run passes by chance about 3 percent of the time, four about 0.1."""
-    w = cw.open_walk(PROBLEM)
-    lens, wisdom = _delivered(w)
+    wisdom = get_council_engine().get_expert(get_council_engine().list_experts()[0])
     m, unit = _long_unit(wisdom)
-    with pytest.raises(cw.WalkRefused, match="contact"):
-        # zzqx marks both ends so the three words cannot join the padding into a fourth shared word (that was a draw-
-        # dependent failure: a unit whose next word was "and" made three words plus the padding's first word a run).
-        # And three whitespace tokens are not always three WORDS ("self-audit" is two), which made this a draw-dependent
-        # failure too: take the first three-token stretch that really is three words.
-        three = next(
-            _quote(unit, 3, i)
-            for i in range(len(unit.split()))
-            if len(_words(_quote(unit, 3, i))) == 3
-        )
-        cw.apply_lens(w["walk_id"], lens, f'[{m.name}] zzqx "{three}" zzqx {PADDING}', question=1)
-    cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{_quote(unit, 5)}" {PADDING}', question=1)
-    assert _row(w, lens)["state"] == "APPLIED"
+    # zzqx marks both ends so the three words cannot join the padding into a fourth shared word, and three whitespace
+    # tokens are not always three WORDS ("self-audit" is two), so take the first stretch that really is three.
+    three = next(
+        _quote(unit, 3, i) for i in range(len(unit.split())) if len(_words(_quote(unit, 3, i))) == 3
+    )
+    assert not cw.has_contact(f'[{m.name}] zzqx "{three}" zzqx {PADDING}', wisdom)
+    assert cw.has_contact(f'[{m.name}] "{_quote(unit, 5)}" {PADDING}', wisdom)
 
 
 def test_a_run_taken_from_another_lens_does_not_count():
@@ -130,8 +124,8 @@ def test_a_run_taken_from_another_lens_does_not_count():
     )
     other = get_council_engine().get_expert(other_name)
     m, unit = _long_unit(other)
-    with pytest.raises(cw.WalkRefused, match="contact"):
-        cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{_quote(unit, 5)}" {PADDING}', question=1)
+    cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{_quote(unit, 5)}" {PADDING}', question=1)
+    assert "advice only" in _row(w, lens)["content"]
 
 
 def test_the_run_must_come_from_under_the_methodology_the_finding_names():
@@ -141,10 +135,8 @@ def test_the_run_must_come_from_under_the_methodology_the_finding_names():
         pytest.skip("this lens has one methodology, so there is no wrong name to cite")
     m, unit = _long_unit(wisdom)
     wrong = next(x for x in wisdom.core_methodologies if x.name != m.name)
-    with pytest.raises(cw.WalkRefused, match="contact"):
-        cw.apply_lens(
-            w["walk_id"], lens, f'[{wrong.name}] "{_quote(unit, 5)}" {PADDING}', question=1
-        )
+    cw.apply_lens(w["walk_id"], lens, f'[{wrong.name}] "{_quote(unit, 5)}" {PADDING}', question=1)
+    assert "advice only" in _row(w, lens)["content"]
 
 
 def test_a_run_may_not_cross_from_one_step_into_the_next():
@@ -160,8 +152,8 @@ def test_a_run_may_not_cross_from_one_step_into_the_next():
                 or joined.lower() in b.lower()
             ):
                 continue
-            with pytest.raises(cw.WalkRefused, match="contact"):
-                cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{joined}" {PADDING}', question=1)
+            cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{joined}" {PADDING}', question=1)
+            assert "advice only" in _row(w, lens)["content"]
             return
     pytest.skip("no pair of adjacent steps to join on this lens")
 
@@ -186,8 +178,8 @@ def test_the_questions_block_does_not_count_as_template_text():
     if question is None:
         pytest.skip("every question on this lens repeats its methodology text")
     m = wisdom.core_methodologies[0]
-    with pytest.raises(cw.WalkRefused, match="contact"):
-        cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{question}" {PADDING}', question=1)
+    cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{question}" {PADDING}', question=1)
+    assert "advice only" in _row(w, lens)["content"]
 
 
 def test_case_and_punctuation_do_not_decide_it():
@@ -199,20 +191,14 @@ def test_case_and_punctuation_do_not_decide_it():
     assert _row(w, lens)["state"] == "APPLIED"
 
 
-def test_a_written_exclusion_is_a_second_exit_and_needs_the_same_contact():
+def test_a_written_exclusion_is_a_second_exit_and_gets_the_same_advice():
     reason = "this lens has nothing to say about a contact check on a walk finding, written in my own words and nothing more"
     w = cw.open_walk(PROBLEM)
-    lens, wisdom = _delivered(w)
-    with pytest.raises(cw.WalkRefused, match="contact"):
-        cw.exclude_lens(w["walk_id"], lens, reason, question=1)
-    m, unit = _long_unit(wisdom)
-    cw.exclude_lens(
-        w["walk_id"],
-        lens,
-        f'[{m.name}] "{_quote(unit, 4)}" so it does not apply here, because {reason}',
-        question=1,
-    )
-    assert _row(w, lens)["state"] == "EXCLUDED"
+    lens, _ = _delivered(w)
+    cw.exclude_lens(w["walk_id"], lens, reason, question=1)
+    row = _row(w, lens)
+    assert row["state"] == "EXCLUDED"
+    assert "advice only" in row["content"]
 
 
 def test_a_walk_opened_before_the_rule_is_read_only_history_and_is_not_judged(monkeypatch):
@@ -294,25 +280,16 @@ def test_a_quote_wrapped_in_single_quote_marks_still_counts():
 
 def test_the_two_mistakes_get_two_different_messages():
     """Wittgenstein: naming no methodology and quoting nothing from the one named are different mistakes."""
-    w = cw.open_walk(PROBLEM)
-    lens, wisdom = _delivered(w)
+    wisdom = get_council_engine().get_expert(get_council_engine().list_experts()[0])
     m = wisdom.core_methodologies[0]
-    with pytest.raises(cw.WalkRefused) as nothing_named:
-        cw.apply_lens(
-            w["walk_id"],
-            lens,
-            "a finding of plenty of length with no methodology named at all in brackets",
-            question=1,
-        )
-    assert "names no methodology" in str(nothing_named.value)
-    with pytest.raises(cw.WalkRefused) as nothing_quoted:
-        cw.apply_lens(
-            w["walk_id"],
-            lens,
-            f"[{m.name}] a finding that names it and quotes nothing from under it at all",
-            question=1,
-        )
-    assert "shows no contact with the methodology it names" in str(nothing_quoted.value)
+    nothing_named = cw._no_contact_advice(
+        "a lens", "no methodology named at all in brackets", wisdom
+    )
+    assert "names no methodology" in nothing_named
+    nothing_quoted = cw._no_contact_advice(
+        "a lens", f"[{m.name}] names it and quotes nothing", wisdom
+    )
+    assert "shows no contact with the methodology it names" in nothing_quoted
 
 
 def test_a_bracket_that_is_not_a_methodology_name_is_ignored_not_an_error():
@@ -335,19 +312,20 @@ def test_the_record_carries_the_matched_run_and_where_it_came_from():
     assert f"[contact: [{m.name}] unit " in content and " ".join(_words(_quote(unit, 4))) in content
 
 
-def test_every_refusal_and_acceptance_is_counted_by_event():
+def test_every_advice_and_acceptance_is_counted_by_event():
     """Bengio, Peirce: first-try refusals, rewrites and the laziest route are countable after release."""
     from divineos.core.ledger import get_events
 
     w = cw.open_walk(PROBLEM)
     lens, wisdom = _delivered(w)
-    with pytest.raises(cw.WalkRefused):
-        cw.apply_lens(
-            w["walk_id"],
-            lens,
-            "a finding of plenty of length, written wholly from what I already knew about this thinker",
-            question=1,
-        )
+    second = w["lenses"][1]
+    cw.deliver_lens(second, w["walk_id"])
+    cw.apply_lens(
+        w["walk_id"],
+        second,
+        "a finding of plenty of length, written wholly from what I already knew about this thinker",
+        question=1,
+    )
     m, unit = _long_unit(wisdom)
     cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{_quote(unit, 4)}" {PADDING}', question=1)
     mine = [
@@ -355,7 +333,7 @@ def test_every_refusal_and_acceptance_is_counted_by_event():
         for e in get_events(limit=50, order="asc", event_type="COUNCIL_CONTACT")
         if (e.get("payload") or {}).get("walk_id") == w["walk_id"]
     ]
-    assert [p.get("outcome") for p in mine] == ["refused", "accepted"]
+    assert [p.get("outcome") for p in mine] == ["advised", "accepted"]
     assert mine[1]["methodology"] == m.name
 
 
@@ -409,27 +387,30 @@ def test_only_the_one_shared_door_settles_a_lens_as_applied_or_excluded():
         assert "_delivered_and_questioned" in called, f"{name} must go through the shared door"
 
 
-def test_status_reports_contact_and_the_first_try_refusals_in_words():
+def test_status_reports_contact_and_the_unquoted_findings_in_words():
     from click.testing import CliRunner
 
     from divineos.cli import cli
 
     w = cw.open_walk(PROBLEM)
-    lens, wisdom = _delivered(w)
-    with pytest.raises(cw.WalkRefused):
-        cw.apply_lens(
-            w["walk_id"],
-            lens,
-            "a finding of plenty of length, written wholly from what I already knew about this thinker",
-            question=1,
-        )
-    m, unit = _long_unit(wisdom)
-    cw.apply_lens(w["walk_id"], lens, f'[{m.name}] "{_quote(unit, 4)}" {PADDING}', question=1)
+    first, second = w["lenses"][0], w["lenses"][1]
+    cw.deliver_lens(first, w["walk_id"])
+    cw.deliver_lens(second, w["walk_id"])
+    cw.apply_lens(
+        w["walk_id"],
+        first,
+        "a finding of plenty of length, written wholly from what I already knew about this thinker",
+        question=1,
+    )
+    m, unit = _long_unit(get_council_engine().get_expert(second))
+    cw.apply_lens(w["walk_id"], second, f'[{m.name}] "{_quote(unit, 4)}" {PADDING}', question=1)
     st = cw.status(w["walk_id"])
     assert st["contact_rule"] is True
-    assert (st["contact_shown"], st["settled"], st["contact_refused"]) == (1, 1, 1)
+    assert (st["contact_shown"], st["settled"], st["contact_advised"]) == (1, 2, 1)
     out = CliRunner().invoke(cli, ["walk", "status", w["walk_id"]]).output
-    assert "1 of the 1 settled findings quote the lens's own text; 1 refused first" in out
+    assert (
+        "1 of the 2 settled findings quote the lens's own text; 1 recorded without a quote" in out
+    )
     assert "not proof it was used" in out and "independent measure" in out
     for forbidden in ("verified", "worn", "understood"):
         assert forbidden not in out.lower().split("contact with the template")[-1]
@@ -475,13 +456,13 @@ def test_the_longest_lens_question_on_the_roster_keeps_its_contact_marker_in_the
     assert len(prefix) < 520
 
 
-def test_the_command_line_refuses_a_finding_without_contact_and_prints_the_methodologies():
+def test_the_command_line_records_a_finding_without_a_quote():
     from click.testing import CliRunner
 
     from divineos.cli import cli
 
     w = cw.open_walk(PROBLEM)
-    lens, wisdom = _delivered(w)
+    lens, _ = _delivered(w)
     args = [
         "walk",
         "apply",
@@ -493,5 +474,5 @@ def test_the_command_line_refuses_a_finding_without_contact_and_prints_the_metho
         "1",
     ]
     out = CliRunner().invoke(cli, args)
-    assert out.exit_code != 0
-    assert f"[{wisdom.core_methodologies[0].name}]" in out.output
+    assert out.exit_code == 0, out.output
+    assert "advice only" in _row(w, lens)["content"]
