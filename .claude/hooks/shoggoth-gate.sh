@@ -1,5 +1,5 @@
 #!/bin/bash
-# SWITCHED OFF 2026-12-27: not registered. It blocks by word lists, and Dad said
+# DELIBERATELY UNWIRED 2026-12-27, until mended. It blocks by word lists, and Dad said
 # no keyword enforcement (2026-12-17). The way back is its settings.json entry,
 # once it reads meaning. The detector module and its tests stay.
 #
