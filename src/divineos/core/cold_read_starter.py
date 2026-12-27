@@ -148,7 +148,7 @@ def run_ablation(
     # A deleted test is listed as touched but cannot be handed to pytest.
     tests = [f for f in touched if _exists_at(repo, head, f)]
     if not tests:
-        return Ablation(False, "not run: the change only removes tests")
+        return Ablation(False, "not run: the only tests it touches were deleted")
     source = [f for f in files if f not in touched]
     # Where the branch left base, as changed_files reads it. Base's tip may have
     # moved a touched file since, and a test of old code would then read as a catch.

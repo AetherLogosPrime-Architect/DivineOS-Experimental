@@ -209,9 +209,10 @@ def test_a_branch_that_only_deletes_a_test_says_not_run(tmp_path):
     repo = _fresh(tmp_path)
     _git(repo, "checkout", "-q", "-b", "feat")
     _git(repo, "rm", "-q", "tests/test_old.py")
-    _commit(repo, {"mod.py": "def f():\n    return 1  # same\n"}, "drop a test")
+    _commit(repo, {"mod.py": "def f():\n    return 3\n"}, "change code, drop its test")
     line = _line(crs.build_starter(repo, "feat", base="main"), CHANGED_LINE)
-    assert "not run" in line
+    assert "not run: the only tests it touches were deleted" in line
+    assert "only removes tests" not in line
     assert "cannot catch the change" not in line
 
 
