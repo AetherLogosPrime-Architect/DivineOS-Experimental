@@ -274,6 +274,32 @@ def test_a_note_on_a_big_turn_is_near_the_top_and_stays_held(tmp_path):
     assert [f.reason for f in pending()] == ["he was asked which order a second time"]
 
 
+def test_only_what_was_shown_is_cleared(tmp_path):
+    """Aria 2026-12-27: six are shown and the whole file was deleted, so a
+    seventh and eighth were marked read without ever being printed."""
+    for n in range(8):
+        carry(f"gate-{n}", f"finding number {n}")
+    done = _run_table(tmp_path, [])
+    assert done.returncode == 0, done.stderr[:400]
+    out = done.stdout.decode("utf-8", "replace")
+    assert "finding number 7" in out and "finding number 1" not in out, out[:2000]
+    assert [f.reason for f in pending()] == ["finding number 0", "finding number 1"]
+
+
+def test_a_note_too_big_to_fit_is_shown_in_part_saved_whole_and_cleared(tmp_path):
+    """Aletheia 2026-12-27: a note that cannot fit by itself never cleared, so
+    every turn after it was over the cap and filed away."""
+    long = "start " + "y" * 12_000 + " the very end"
+    carry("gate", long)
+    done = _run_table(tmp_path, [])
+    out = done.stdout.decode("utf-8", "replace")
+    assert done.returncode == 0, done.stderr[:400]
+    assert len(out) < 9_500, len(out)
+    whole = carry_path().with_name("held_notes_in_full.md")
+    assert str(whole) in out and "the very end" in whole.read_text(encoding="utf-8")
+    assert pending() == []
+
+
 def test_nothing_held_says_nothing(tmp_path):
     done = _run_table(tmp_path, [])
     assert done.returncode == 0

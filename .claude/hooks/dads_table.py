@@ -310,17 +310,17 @@ def main() -> int:
     # the heading. Caught by the first test run.
     sys.stdout.reconfigure(encoding="utf-8")
     counted = _Counted(sys.stdout)
-    note_printed: list[bool] = []
+    note_printed: list = []
     with contextlib.redirect_stdout(counted):
         code = _set_table(note_printed)
     # A refused prompt's output is thrown away, and an oversized one is filed
     # away: in both, the note was not seen and stays held.
-    if code == 0 and any(note_printed) and counted.seen <= SEEN_CAP:
-        _clear_held_notes()
+    if code == 0 and note_printed and counted.seen <= SEEN_CAP:
+        _clear_held_notes(note_printed)
     return code
 
 
-def _set_table(note_printed: list[bool]) -> int:
+def _set_table(note_printed: list) -> int:
     payload = sys.stdin.buffer.read()
     try:
         data = json.loads(payload or b"{}")
@@ -387,7 +387,7 @@ def _set_table(note_printed: list[bool]) -> int:
     sys.stdout.flush()
 
     # Near the top, so a turn too big to arrive whole still shows it.
-    note_printed.append(_show_held_notes())
+    note_printed.extend(_show_held_notes())
 
     # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
     # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
@@ -597,8 +597,8 @@ def _room_for_this_turn(picture: str, payload: bytes) -> str:
     )
 
 
-def _show_held_notes() -> bool:
-    """Print what the end-of-reply checks held. True when something was printed.
+def _show_held_notes() -> list:
+    """Print what the end-of-reply checks held. Returns the findings it printed.
 
     Printed here and not by a child: a child's output reaches the table only under a heading this file names, so
     ``stop-carry-prime.sh`` had its note filed in the drawer and had already cleared it (seen 2026-12-26). Printing
@@ -606,26 +606,26 @@ def _show_held_notes() -> bool:
     """
     # Under pytest the real held notes are never read or cleared unless a test names its own file.
     if os.environ.get("PYTEST_CURRENT_TEST") and "DIVINEOS_STOP_CARRY" not in os.environ:
-        return False
+        return []
     try:
         sys.path.insert(0, str(HOOKS_DIR.parent.parent / "src"))
-        from divineos.hooks.stop_carry import compose
+        from divineos.hooks.stop_carry import compose_within
 
-        block = compose()
+        block, shown = compose_within()
         if block:
             print(f"{block}\n")
             sys.stdout.flush()
-        return bool(block)
+        return shown
     except Exception as exc:  # noqa: BLE001 -- said, never swallowed, and nothing is cleared
         print(f"[held notes] could not read them, so they are still held: {exc}")
-        return False
+        return []
 
 
-def _clear_held_notes() -> None:
+def _clear_held_notes(shown: list) -> None:
     try:
         from divineos.hooks.stop_carry import clear
 
-        clear()
+        clear(shown)
     except Exception as exc:  # noqa: BLE001 -- an uncleared note only shows twice
         print(f"[held notes] shown but not cleared: {exc}", file=sys.stderr)
 
