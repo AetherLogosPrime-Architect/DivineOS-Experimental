@@ -33,7 +33,8 @@ if [ "$STATUS" -eq 2 ]; then
     {
         printf '%s\n\n' "$REASON"
         echo "Remedy: answer him in a reply with no tool call and end the turn."
-        echo "Before you stop, make sure your letter doorbell is listening: bash scripts/letter_doorbell.sh <seat>, in the background"
+        grep -q "letter_bell_rearm_stop.sh" "$REPO_ROOT/.claude/settings.json" 2>/dev/null || \
+            echo "Before you stop, make sure your letter doorbell is listening: bash scripts/letter_doorbell.sh <seat>, in the background"  # quiet where the bell arms itself at Stop; could not look means ask
     } >&2
     hook_say_nothing_ran_for "$INPUT"
     exit 2

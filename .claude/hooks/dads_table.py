@@ -266,6 +266,15 @@ def _clock_line(now: datetime.datetime | None = None) -> str:
     )
 
 
+def _bell_arms_itself() -> bool:
+    """True when this house's settings arm the letter bell at Stop (nothing to ask of me then)."""
+    try:
+        text = (ROOT / ".claude" / "settings.json").read_text(encoding="utf-8")
+    except OSError:
+        return False  # could not look: keep asking, the safe side
+    return "letter_bell_rearm_stop.sh" in text
+
+
 def _bell_that_rang(prompt: str) -> str:
     """The seat whose letter doorbell this finished-task notice is about, else "".
 
@@ -328,7 +337,7 @@ def main() -> int:
         shown = prompt.strip()[:600]
         print(shown)
         seat = _bell_that_rang(shown)
-        if seat:
+        if seat and not _bell_arms_itself():
             print(
                 "\nTHE BELL RANG -- re-arm it NOW, before answering anything: "
                 f"bash scripts/letter_doorbell.sh {seat} (run_in_background). "
