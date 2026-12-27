@@ -795,6 +795,7 @@ src/divineos/
     hold_log.py                A record of each time the room hold and the follow-through hold stopped a reply or let one pass.
     stall_on_promise.py        A promise to act is followed by the act, when no one is there to push.
     memory_linkage_own_words.py The memory link, read through what I said last turn, apart from what he said.
+    folder_registry.py         The registry of the folders that are ours.
     memory_saved_warm.py       A saved memory is made findable by the house, not by me remembering.
     my_posts_since_his_last.py A count of my own posts since his last real message, put in front of me at the start of every turn.
     memory_floor.py            The memory floor card: how my memory works, printed at every session start.
@@ -803,6 +804,7 @@ src/divineos/
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
+    both_houses.py             A job lands only when it works in both running checkouts.
 
   analysis/
     _session_types.py          Session analysis type definitions
