@@ -1158,6 +1158,11 @@ _TRANSCRIPT_AUDITS: tuple[tuple[str, str, str], ...] = (
     # script to come inside. A failure here now says could-not-run; the shell version
     # swallowed every error.
     ("retrieval_tally", "divineos.core.retrieval_tally", "run_retrieval_tally"),
+    (
+        "continuity_frame_detector",
+        "divineos.core.operating_loop.continuity_frame_detector",
+        "run_continuity_audit",
+    ),
 )
 
 
