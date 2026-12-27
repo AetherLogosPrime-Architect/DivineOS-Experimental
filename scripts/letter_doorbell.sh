@@ -133,6 +133,9 @@ START=$(date +%s)
 OWNER="$HOME/.divineos-shared/.${MEMBER}_doorbell_owner"
 ME="$$-$START-$RANDOM"
 echo "$ME" > "$OWNER"
+# Which window this bell will wake. A live heartbeat alone cannot say: on 2026-12-27 an older window's bell kept
+# the watch and rang into that window while the one in use skipped arming.
+echo "${CLAUDE_CODE_SESSION_ID:-}" > "$HOME/.divineos-shared/.${MEMBER}_doorbell_window"
 # A BELL WITH NO ONE TO WAKE ADMITS IT (Aria 2026-09-29, walk-243e60e8fecb).
 # After an app restart the old bell kept running with its parent gone, kept
 # touching the heartbeat, and fooled the alive-guard: alive, but its ring

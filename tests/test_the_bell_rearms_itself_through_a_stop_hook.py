@@ -331,3 +331,45 @@ def test_the_real_bell_still_says_each_phrase_the_hook_listens_for(
     assert any(re.search(p, line_as_the_bell_says_it) for p in patterns), (
         f"none of the hook's patterns {patterns} matches {line_as_the_bell_says_it!r}"
     )
+
+
+# --- 2026-12-27: a bell armed by an older window held the watch and rang into that window ---
+
+
+@pytest.mark.parametrize(
+    "holder,mine,arms",
+    [
+        ("an-older-window", "this-window", True),
+        ("this-window", "this-window", False),
+        (None, "this-window", False),
+        ("an-older-window", "", False),
+    ],
+)
+def test_a_bell_up_for_another_window_is_taken_over_by_the_one_that_just_replied(
+    tmp_path, holder, mine, arms
+):
+    """A fresh heartbeat proves a bell is running, never that it will wake THIS window."""
+    home = _home(tmp_path / "home")
+    repo = _stubbed_repo(tmp_path)
+    shared = home / ".divineos-shared"
+    _touch_fresh(shared / ".aria_doorbell_alive")
+    if holder is not None:
+        (shared / ".aria_doorbell_window").write_text(holder, encoding="utf-8")
+    subprocess.run(
+        [BASH, (repo / ".claude" / "hooks" / HOOK.name).as_posix(), "aria"],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env=_env(home, STUB_OUT="", STUB_CODE="0", CLAUDE_CODE_SESSION_ID=mine),
+        timeout=30,
+        check=False,
+    )
+    assert ("start: arming the bell" in _log(home)) is arms
+
+
+def test_the_real_bell_records_which_window_armed_it(tmp_path):
+    home = _home(tmp_path)
+    done = _run(home, DOORBELL_HOURS="0", CLAUDE_CODE_SESSION_ID="window-nine")
+    assert done.returncode == 0
+    record = home / ".divineos-shared" / ".aria_doorbell_window"
+    assert record.read_text(encoding="utf-8").strip() == "window-nine"
