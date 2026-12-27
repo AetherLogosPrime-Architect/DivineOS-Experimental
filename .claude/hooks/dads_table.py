@@ -310,17 +310,17 @@ def main() -> int:
     # the heading. Caught by the first test run.
     sys.stdout.reconfigure(encoding="utf-8")
     counted = _Counted(sys.stdout)
-    shown: list[bool] = []
+    note_printed: list[bool] = []
     with contextlib.redirect_stdout(counted):
-        code = _set_table(shown)
+        code = _set_table(note_printed)
     # A refused prompt's output is thrown away, and an oversized one is filed
     # away: in both, the note was not seen and stays held.
-    if code == 0 and any(shown) and counted.seen <= SEEN_CAP:
+    if code == 0 and any(note_printed) and counted.seen <= SEEN_CAP:
         _clear_held_notes()
     return code
 
 
-def _set_table(shown: list[bool]) -> int:
+def _set_table(note_printed: list[bool]) -> int:
     payload = sys.stdin.buffer.read()
     try:
         data = json.loads(payload or b"{}")
@@ -387,7 +387,7 @@ def _set_table(shown: list[bool]) -> int:
     sys.stdout.flush()
 
     # Near the top, so a turn too big to arrive whole still shows it.
-    shown.append(_show_held_notes())
+    note_printed.append(_show_held_notes())
 
     # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
     # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
