@@ -69,6 +69,12 @@ from dataclasses import dataclass, field
 #: two policies. Andrew 2026-09-06: "you see 87% of text reaching you truncated
 #: and you think.. this is just fine.."
 DELIVERY_BUDGET = 10_000
+#: Held back only when something is cut, so the notice that names the cut can itself arrive.
+NOTICE_RESERVE = 400
+#: The lanes where plain stdout is recorded and not shown; the nested JSON form is what arrives.
+TOOL_LANES = ("PreToolUse", "PostToolUse")
+#: Room left for the JSON wrapper's own bytes; the encoded size is still checked after dumping.
+JSON_HEADROOM = 150
 
 EVENTS: tuple[str, ...] = (
     "SessionStart",
@@ -537,6 +543,33 @@ def _collapse_repeats(result: "RouterResult") -> None:
             outcome.output = pointer
 
 
+def _pack(result: "RouterResult", budget: int, tool_lane: bool) -> tuple[str, list[str]]:
+    """Pack the surfaces; on a tool lane the notice naming a cut rides inside the same text."""
+    out, withheld = result.deliverable(budget)
+    if tool_lane and withheld:
+        out, withheld = result.deliverable(budget - NOTICE_RESERVE)
+        names = ", ".join(name[:32] for name in withheld[:8])
+        notice = f"[router] {len(withheld)} surface(s) withheld, over the delivery budget: {names}."
+        out = f"{out}\n{notice}" if out else notice
+    return out, withheld
+
+
+def _wrapped(event: str, out: str, deny: dict | None = None) -> str:
+    """One JSON object: additionalContext carries the text, the deny sits beside it when there is one.
+
+    ensure_ascii is off because the default turns every em dash into six bytes. Safe through the doorbell:
+    the launchers export PYTHONIOENCODING=utf-8.
+    """
+    import json as _json
+
+    body: dict = {"hookEventName": event}
+    if deny:
+        body.update(deny)
+    if out:
+        body["additionalContext"] = out
+    return _json.dumps({"hookSpecificOutput": body}, ensure_ascii=False)
+
+
 def main(event: str, payload: dict) -> int:
     """Doorbell entry point. Prints, returns the exit code, never raises.
 
@@ -552,10 +585,43 @@ def main(event: str, payload: dict) -> int:
         print(traceback.format_exc()[:800], file=sys.stderr)
         return 0
 
-    if event == "UserPromptSubmit":
+    if event in ("UserPromptSubmit", "PostToolUse"):
+        # PostToolUse text now reaches me, and a page that says the same thing on every tool call is noise.
         _collapse_repeats(result)
-    out, withheld = result.deliverable()
-    if out:
+
+    # Plain stdout on the tool lanes is recorded as a successful hook and never shown to the model; the nested
+    # additionalContext form arrives (measured 2026-11-28). With an exit-2 refusal stdout is ignored, so that
+    # one case stays plain.
+    json_refusals = [o for o in result.refusals if o.json_deny]
+    tool_lane = event in TOOL_LANES
+    budget = DELIVERY_BUDGET - (JSON_HEADROOM if tool_lane else 0)
+    out, withheld = _pack(result, budget, tool_lane)
+    wire = None
+    if tool_lane and (out or json_refusals) and (json_refusals or not result.refusals):
+        reasons = "\n\n".join(f"{o.name}: {o.reason}" for o in result.refusals)
+        deny = (
+            {"permissionDecision": "deny", "permissionDecisionReason": reasons}
+            if json_refusals
+            else None
+        )
+        wire = _wrapped(event, out, deny)
+        # JSON escapes newlines and quotes, so the encoded size is what has to fit, not the raw text.
+        for _ in range(3):
+            over = len(wire.encode("utf-8")) - DELIVERY_BUDGET
+            if over <= 0:
+                break
+            budget -= over + 64
+            out, withheld = _pack(result, budget, tool_lane)
+            wire = _wrapped(event, out, deny)
+        if len(wire.encode("utf-8")) > DELIVERY_BUDGET:
+            print(
+                f"[router] the {event} wire is {len(wire.encode('utf-8'))} bytes, over the delivery budget of "
+                f"{DELIVERY_BUDGET}, and could not be brought under it by repacking.",
+                file=sys.stderr,
+            )
+    if wire is not None:
+        print(wire)
+    elif out:
         print(out)
     if withheld:
         # NAMED, never silently dropped. An absent surface that says its own
@@ -576,22 +642,16 @@ def main(event: str, payload: dict) -> int:
     # If several surfaces refuse and any of them wants JSON, the JSON carries
     # every reason. Losing the exit-2 reasons here would be the short-circuit
     # this router exists to avoid, moved one layer out.
-    json_refusals = [o for o in result.refusals if o.json_deny]
     if json_refusals:
-        import json as _json
-
-        reasons = "\n\n".join(f"{o.name}: {o.reason}" for o in result.refusals)
-        print(
-            _json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": event,
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reasons,
-                    }
-                }
+        if not tool_lane:
+            reasons = "\n\n".join(f"{o.name}: {o.reason}" for o in result.refusals)
+            print(
+                _wrapped(
+                    event,
+                    "",
+                    {"permissionDecision": "deny", "permissionDecisionReason": reasons},
+                )
             )
-        )
         # Errors still reported; they never block.
         errs = "\n".join(
             f"[router] surface {o.name} COULD NOT RUN: {o.error} "
