@@ -258,6 +258,22 @@ def test_a_refused_prompt_keeps_the_held_note(tmp_path):
     assert [f.reason for f in pending()] == ["still unread"]
 
 
+def test_a_note_on_a_big_turn_is_near_the_top_and_stays_held(tmp_path):
+    """Aletheia 2026-12-27: past 10,000 characters the harness files the output
+    away and shows only the first 2,000. A note printed last and then cleared was
+    shelved and marked read in one breath again."""
+    carry("order-question-repeated", "he was asked which order a second time")
+    script = tmp_path / "loud.py"
+    script.write_text("print('## HE HAS SAID THIS BEFORE')\nprint('x' * 11000)\n", encoding="utf-8")
+    loud = {"command": f'"{sys.executable}" "{script}"', "timeout": 30}
+    done = _run_table(tmp_path, [loud])
+    out = done.stdout.decode("utf-8", "replace")
+    assert done.returncode == 0, done.stderr[:400]
+    assert len(out) > 10_000, "the control did not make a big turn"
+    assert "asked which order" in out[:2000], "not inside what the preview shows"
+    assert [f.reason for f in pending()] == ["he was asked which order a second time"]
+
+
 def test_nothing_held_says_nothing(tmp_path):
     done = _run_table(tmp_path, [])
     assert done.returncode == 0
