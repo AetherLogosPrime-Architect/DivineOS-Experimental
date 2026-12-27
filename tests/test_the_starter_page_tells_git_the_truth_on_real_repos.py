@@ -203,6 +203,35 @@ def test_a_skipped_test_is_not_counted_as_a_pass(tmp_path):
     assert "with the change: 0 passed, 0 failed" in line
 
 
+def test_a_branch_that_only_deletes_a_test_says_not_run(tmp_path):
+    """Aletheia 2026-12-24: it read "0 passed, 0 failed ... these tests pass without the
+    change" when nothing had run."""
+    repo = _fresh(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feat")
+    _git(repo, "rm", "-q", "tests/test_old.py")
+    _commit(repo, {"mod.py": "def f():\n    return 1  # same\n"}, "drop a test")
+    line = _line(crs.build_starter(repo, "feat", base="main"), CHANGED_LINE)
+    assert "not run" in line
+    assert "cannot catch the change" not in line
+
+
+def test_the_without_run_takes_the_branch_point_not_mains_later_tip(tmp_path):
+    """Aletheia 2026-12-24: main moved a touched file, so a test of old code failed in the
+    "without" run and read as though it had caught the change."""
+    repo = _fresh(tmp_path)
+    _feature(
+        repo,
+        {
+            "mod.py": "def f():\n    return 1\n\n\ndef added():\n    return 3\n",
+            "tests/test_old_again.py": "import mod\n\n\ndef test_old():\n    assert mod.f() == 1\n",
+        },
+    )
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, {"mod.py": "def f():\n    return 50\n"}, "main changes f")
+    line = _line(crs.build_starter(repo, "feat", base="main"), CHANGED_LINE)
+    assert "with the change removed: 1 passed, 0 failed" in line
+
+
 def test_the_symbols_named_are_the_branchs_own_not_a_change_main_made_later(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

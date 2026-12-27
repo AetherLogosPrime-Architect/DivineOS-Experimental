@@ -47,6 +47,13 @@ def changed_files(repo: Path, base: str, head: str) -> list[str]:
     return sorted(line for line in out.splitlines() if line.strip())
 
 
+def _exists_at(repo: Path, ref: str, path: str) -> bool:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "-e", f"{ref}:{path}"], capture_output=True
+    )
+    return done.returncode == 0
+
+
 def _added_line_ranges(repo: Path, base: str, head: str, path: str) -> list[tuple[int, int]]:
     out = _git(repo, "diff", "-U0", f"{base}...{head}", "--", path)
     ranges: list[tuple[int, int]] = []
@@ -135,25 +142,25 @@ def run_ablation(
     repo: Path, base: str, head: str, files: list[str], timeout: int = 900
 ) -> Ablation:
     """Run the changed tests with the change in place, then with the non-test change removed."""
-    tests = [f for f in files if f.startswith("tests/") and f.endswith(".py")]
-    if not tests:
+    touched = [f for f in files if f.startswith("tests/") and f.endswith(".py")]
+    if not touched:
         return Ablation(False, "not run: the change touches no tests")
-    source = [f for f in files if f not in tests]
+    # A deleted test is listed as touched but cannot be handed to pytest.
+    tests = [f for f in touched if _exists_at(repo, head, f)]
+    if not tests:
+        return Ablation(False, "not run: the change only removes tests")
+    source = [f for f in files if f not in touched]
+    # Where the branch left base, as changed_files reads it. Base's tip may have
+    # moved a touched file since, and a test of old code would then read as a catch.
+    fork = _git(repo, "merge-base", base, head).strip()
     with tempfile.TemporaryDirectory() as tmp:
         worktree = Path(tmp) / "wt"
         _git(repo, "worktree", "add", "--detach", str(worktree), head)
         try:
             with_passed, with_failed = _run_tests(worktree, tests, "with.xml", timeout)
             for path in source:
-                at_base = (
-                    subprocess.run(
-                        ["git", "-C", str(repo), "cat-file", "-e", f"{base}:{path}"],
-                        capture_output=True,
-                    ).returncode
-                    == 0
-                )
-                if at_base:
-                    _git(worktree, "checkout", base, "--", path)
+                if _exists_at(repo, fork, path):
+                    _git(worktree, "checkout", fork, "--", path)
                 else:
                     (worktree / path).unlink(missing_ok=True)
             without_passed, without_failed = _run_tests(worktree, tests, "without.xml", timeout)
@@ -164,6 +171,11 @@ def run_ablation(
                 ["git", "-C", str(repo), "worktree", "remove", "--force", str(worktree)],
                 capture_output=True,
             )
+    if with_passed + with_failed == 0:
+        return Ablation(
+            False,
+            f"not run: no test ran (with the change: {with_passed} passed, {with_failed} failed)",
+        )
     detail = (
         f"with the change: {with_passed} passed, {with_failed} failed; "
         f"with the change removed: {without_passed} passed, {without_failed} failed "
