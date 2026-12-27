@@ -49,6 +49,8 @@ import sys
 import time
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 _HOME = Path.home() / ".divineos"
 _SURFACED_MARKER = _HOME / "past_writing_surfaced.json"
 _TALLY_LOG = _HOME / "retrieval_tally.jsonl"
@@ -66,7 +68,7 @@ def record_surfaced(paths: list[str]) -> None:
     try:
         _HOME.mkdir(parents=True, exist_ok=True)
         payload = {"ts": time.time(), "paths": [str(p) for p in paths]}
-        _SURFACED_MARKER.write_text(json.dumps(payload), encoding="utf-8")
+        atomic_write_text(_SURFACED_MARKER, json.dumps(payload), per_process=True)
     except OSError:
         pass
 
