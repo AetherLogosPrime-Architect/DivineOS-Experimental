@@ -1,4 +1,8 @@
 #!/bin/bash
+# SWITCHED OFF 2026-12-27: not registered. It blocks by regular expressions, and
+# Dad said no keyword enforcement (2026-12-17). The way back is its settings.json
+# entry, once it reads meaning. The detector module and its tests stay.
+#
 # Stop hook — thin doorman for DistancingIntercept.
 # Aletheia cold-audit finding #1 (2026-07-16): closes the dark-node
 # irony where the concrete instance of the class-closer inherited the
