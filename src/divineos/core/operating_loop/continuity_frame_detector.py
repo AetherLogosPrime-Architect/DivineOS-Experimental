@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 __guardrail_required__ = True
 
 
@@ -246,8 +248,8 @@ def run_from_stop_payload(payload_json: str, marker_dir: Path) -> int:
             "detected_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
         }
         try:
-            marker_path.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            atomic_write_text(
+                marker_path, json.dumps(payload, ensure_ascii=False, indent=2), per_process=True
             )
         except OSError:
             continue
