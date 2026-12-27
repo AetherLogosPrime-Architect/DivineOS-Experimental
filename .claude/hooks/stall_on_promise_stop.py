@@ -1,4 +1,4 @@
-"""Stop hook: a reply that ends on "I will do X next" is held once and told to do X.
+"""DELIBERATELY UNWIRED (Dad, 2026-11-18, until a better design). Stop hook: a reply that ends on "I will do X next" is held once and told to do X.
 
 Dad, 2026-10-22: words must be followed by action when he is not here, or I sit in stasis and nothing is
 completed. The judgement lives in core/stall_on_promise.py so a test can argue with it; this is the thin door.
