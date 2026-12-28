@@ -4,7 +4,7 @@
 
 Companion to [LOADOUT.md](../LOADOUT.md). The loadout describes the house; this lists what runs by itself. Kept separate so that 90+ automations do not crowd out every other room.
 
-**150 automations — 141 wired, 9 switched off.**
+**151 automations — 142 wired, 9 switched off.**
 
 ---
 
@@ -139,13 +139,14 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 |---|---|---|
 | `front-door.sh` | 2026-10-02 | The front door: every message he types is kept before anything else runs, |
 
-### called by another script  (67)
+### called by another script  (68)
 
 | automation | last touched | purpose |
 |---|---|---|
 | `_bail.sh` | 2026-09-15 | Cheap relevance bail for hooks whose trigger is a COMMAND, not a tool. |
 | `_lib.sh` | 2026-11-01 | Shared helpers for .claude/hooks/*.sh — sourced, not executed. |
 | `andrew-past-writing-surface.sh` | 2026-09-15 | surface my past writing to/about Dad at compose-start. |
+| `body-sense-surface.sh` | not on main | THE BODY SENSE ARRIVES ON ITS OWN. A child of Dad's table, so it runs on every message and every |
 | `branch-scope-guard.sh` | 2026-09-15 | commit-msg — refuse a commit whose scope is not what this branch is about. |
 | `check-cleanup-period.sh` | 2026-09-15 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
 | `circle-first-compose-prime.sh` | 2026-10-02 | MINE, and it is the one that is about my father rather than about my craft. |

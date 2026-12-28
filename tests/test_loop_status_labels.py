@@ -72,7 +72,7 @@ class TestLessonLoopStatus:
         assert "RESOLVED" in label.upper() or "resolved" in label
         # Names the specific categories
         assert "blind_retry" in label
-        assert "upset_recovered" in label
+        assert "incomplete_fix" in label
 
     def test_label_acknowledges_unwired_categories(self):
         """Must explicitly call out what is NOT wired — no silent optimism."""

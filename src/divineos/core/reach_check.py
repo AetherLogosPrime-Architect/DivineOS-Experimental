@@ -587,8 +587,23 @@ def satisfied_recently(now: float | None = None) -> tuple[bool, str]:
     )
 
 
-def _active_transcript_including_worktrees() -> Path | None:
-    """Newest transcript for this project OR any of its worktrees.
+def _active_transcript_including_worktrees(
+    projects_dir: Path | None = None, session_id: str | None = None
+) -> Path | None:
+    """THIS session's transcript; failing that, the newest for this project or its worktrees.
+
+    IDENTITY FIRST (2026-10-08). The guess described below picked the newest file
+    among every folder sharing this project's name, which includes the other
+    seat's workspace, so a disposition was judged against HER commands: `rate`
+    was refused though I had run it three times, and `council`, `walk` and `list`
+    passed because hers happened to mention them. It failed in both directions.
+    The harness publishes this session's id and names the transcript by it, and
+    the shared resolver already pins on it; this asks that resolver first. When an
+    id is published but no file carries it, the answer is NOTHING, never a
+    neighbour's: the gate already reports a missing transcript as a different
+    finding from opening nothing, and a gate that judges by evidence cannot
+    answer about somebody else. Only when no id is published at all does the guess
+    below apply, unchanged.
 
     `context_tokens._find_active_transcript` encodes the cwd into one project
     directory and takes the newest file inside it. Run from a worktree that is
@@ -610,11 +625,19 @@ def _active_transcript_including_worktrees() -> Path | None:
     and changing a shared resolver from inside a gate repair is how one fix
     becomes three regressions. Scoped here, with the wider issue named.
     """
-    from divineos.core.context_tokens import _encode_cwd_for_claude
+    from divineos.core.context_tokens import (
+        _encode_cwd_for_claude,
+        _session_id_from_env,
+        find_active_transcript,
+    )
 
-    root = Path.home() / ".claude" / "projects"
+    root = projects_dir if projects_dir is not None else Path.home() / ".claude" / "projects"
     if not root.is_dir():
         return None
+    published = session_id if session_id is not None else _session_id_from_env()
+    if published:
+        mine, pinned = find_active_transcript(projects_dir=root, session_id=published)
+        return mine if pinned else None
     encoded = _encode_cwd_for_claude()
     candidates: list[Path] = []
     for d in root.iterdir():
@@ -623,6 +646,46 @@ def _active_transcript_including_worktrees() -> Path | None:
     if not candidates:
         return None
     return max(candidates, key=lambda p: p.stat().st_mtime)
+
+
+#: Bytes read from the end of the session record: first, then wider, then widest.
+TRANSCRIPT_WINDOWS = (16 * 1024 * 1024, 64 * 1024 * 1024, 256 * 1024 * 1024)
+
+
+def _end_of_record(path: Path, cutoff: float) -> str:
+    """The end of the record, back far enough to hold everything since ``cutoff``.
+
+    The whole file is never asked for past the widest window: a 2.4 GB record
+    died with MemoryError (2026-12-25) and no hit could be disposed. If the
+    widest window does not reach back, the reader sees less, which can only
+    refuse more. It cannot pass something that was not opened.
+    """
+    from divineos.core.operating_loop.transcript_tail import tail_windows
+
+    first, _, widest = TRANSCRIPT_WINDOWS
+    text = ""
+    for seen, (text, whole) in enumerate(
+        tail_windows(path, start_bytes=first, max_bytes=widest), start=1
+    ):
+        if whole or seen == len(TRANSCRIPT_WINDOWS) or _starts_before(text, cutoff):
+            break
+    return text
+
+
+def _starts_before(text: str, cutoff: float) -> bool:
+    """Is the oldest readable stamp in ``text`` older than ``cutoff``?"""
+    from datetime import datetime
+
+    start = 0
+    while start < len(text):
+        end = text.find("\n", start)
+        end = len(text) if end < 0 else end
+        try:
+            stamp = json.loads(text[start:end])["timestamp"]
+            return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() < cutoff
+        except (ValueError, KeyError, TypeError, AttributeError):
+            start = end + 1
+    return False
 
 
 def action_stream_from_transcript(
@@ -657,12 +720,12 @@ def action_stream_from_transcript(
     path = _active_transcript_including_worktrees()
     if path is None:
         return (), "no transcript found for this project or its worktrees"
+    cutoff = time.time() - window_seconds
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = _end_of_record(path, cutoff)
     except OSError as exc:
         return (), f"transcript unreadable: {exc}"
 
-    cutoff = time.time() - window_seconds
     calls: list[tuple[str, str]] = []
     for line in raw.splitlines():
         if '"tool_use"' not in line:
