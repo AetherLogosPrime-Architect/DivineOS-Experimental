@@ -275,6 +275,53 @@ _MAINS_ONLY = {
 }
 
 
+def test_a_data_file_under_tests_is_not_handed_to_pytest_as_a_test(tmp_path: Path):
+    """2026-12-27: golden .json files under tests/ went to pytest as test paths, it answered "not found"
+    with exit 4, and a merge was refused with nothing tested."""
+    repo = _two_sided(
+        tmp_path,
+        base={**_MINE_MOD, **_MAINS_ONLY},
+        mine={
+            "mine_mod.py": "V = 2\n",
+            "tests/test_mine_mod.py": "from mine_mod import V\n\n\ndef test_v():\n    assert V == 2\n",
+            "tests/golden/plain.json": "{}\n",
+        },
+        theirs={"other.py": "X = 2\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "running 1 test file" in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "reader",
+    [
+        # named whole (Aletheia's case, 2026-12-27)
+        'PATH = Path(__file__).parent / "golden" / "cases" / "plain.json"',
+        # built from the folder and a name, as the letter golden tests do
+        'PATH = Path(__file__).parent / "golden" / "cases" / f"{\'plain\'}.json"',
+    ],
+)
+def test_a_changed_data_file_runs_the_test_that_reads_it(tmp_path: Path, reader: str):
+    """A change to nothing but a golden file under tests/ fell out of the search and passed untested."""
+    body = (
+        "from pathlib import Path\n\n"
+        + reader
+        + "\n\n\ndef test_v():\n    assert PATH.read_text() == '1'\n"
+    )
+    repo = _two_sided(
+        tmp_path,
+        base={"tests/golden/cases/plain.json": "1", "tests/test_reads.py": body, **_MAINS_ONLY},
+        mine={"tests/golden/cases/plain.json": "2"},
+        theirs={"other.py": "X = 2\n"},
+    )
+
+    result = _run_guard(repo)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "running 1 test file" in result.stderr, result.stderr
+
+
 def test_a_catch_up_does_not_run_tests_that_name_only_files_main_changed(tmp_path: Path):
     """The point of the change. Main changed other.py; my side changed only mine_mod.py. The test that names
     only other.py fails, and the old rule ran it and refused a merge that had nothing to do with it."""

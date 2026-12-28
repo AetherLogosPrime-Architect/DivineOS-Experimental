@@ -39,26 +39,14 @@ def _git(project: Path, *args: str) -> None:
     )
 
 
-def _link_src(project: Path) -> None:
+def _copy_src(project: Path) -> None:
     """The shell resolves its python from the project it runs in, which accepts the importable divineos only when
-    that project's own src is the one imported; point it at this checkout's src."""
-    link = project / "src"
-    if os.name == "nt":
-        subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(link), str(ROOT / "src")],
-            check=True,
-            capture_output=True,
-        )
-    else:
-        link.symlink_to(ROOT / "src", target_is_directory=True)
-
-
-def _unlink_src(project: Path) -> None:
-    link = project / "src"
-    if os.name == "nt":
-        subprocess.run(["cmd", "/c", "rmdir", str(link)], capture_output=True)
-    elif link.is_symlink():
-        link.unlink()
+    that project's own src is the one imported; give the sandbox its own copy (a link would lead out of it)."""
+    shutil.copytree(
+        ROOT / "src" / "divineos",
+        project / "src" / "divineos",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
 
 
 @pytest.fixture
@@ -74,9 +62,8 @@ def project(tmp_path):
     _git(project, "init", "-q")
     _git(project, "add", "-A")
     _git(project, "commit", "-q", "-m", "history")
-    _link_src(project)
-    yield project
-    _unlink_src(project)
+    _copy_src(project)
+    return project
 
 
 def _run(tmp_path: Path, project: Path, with_shared: bool = True):
