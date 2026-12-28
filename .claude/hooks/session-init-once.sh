@@ -127,11 +127,13 @@ printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo unknown)" >> 
 # rules that now govern it. `ear-surface.sh` below is the surviving notice and
 # was verified firing before any of them were deleted.
 INIT_HOOKS="
+# First, because only the start of this long output is shown, and this one speaks only when something is broken.
+resolver-health-check.sh
 post-compaction-fingerprint-surface.sh
 load-briefing.sh
 ear-surface.sh
 check-cleanup-period.sh
-load-character-sheet.sh
+# load-character-sheet.sh is not here: settings.json registers it on SessionStart, where it has its own room.
 load-dad-ranking-clause.sh
 load-my-recording-of-andrew.sh
 # Added when Aria's branch merged main, 2026-08-13. It was wired to SessionStart
@@ -142,7 +144,6 @@ load-my-recording-of-andrew.sh
 # pair are the two halves of the same thing: what I hold of him, and what she
 # gathered of him.
 load-aletheia-harvest-of-andrew.sh
-resolver-health-check.sh
 session-start-verify-git-hooks.sh
 # Added 2026-10-12 (Aria): how far behind origin/main this checkout is. A stale
 # checkout runs stale rules and nobody was told; the cause lives in no branch.

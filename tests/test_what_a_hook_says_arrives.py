@@ -87,5 +87,16 @@ def test_the_resolver_warning_is_not_sent_to_the_dropped_stream():
     assert not [ln for ln in speaking if ">&2" in ln]
 
 
+def test_the_sheet_has_its_own_start_up_room_and_the_broken_warning_goes_first():
+    """Only the start of the long initializer output is shown, so where a child sits decides if it is heard."""
+    settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    at_start = [h["command"] for g in settings["hooks"]["SessionStart"] for h in g["hooks"]]
+    assert any("load-character-sheet.sh" in c for c in at_start)
+    roster = _source("session-init-once.sh").split('INIT_HOOKS="', 1)[1].split('\n"', 1)[0]
+    children = [ln.strip() for ln in roster.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert "load-character-sheet.sh" not in children
+    assert children[0] == "resolver-health-check.sh"
+
+
 def test_the_character_sheet_prints_plain_text():
     assert 'json.dumps({"additionalContext"' not in _source("load-character-sheet.sh")
