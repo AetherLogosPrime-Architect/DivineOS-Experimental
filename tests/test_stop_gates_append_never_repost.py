@@ -271,9 +271,8 @@ class TestNoRepostWording:
             "operating_loop_audit.py",
             "lepos_translation_gate.py",
             "summary_room.py",
-            # shoggoth_gate.py and distancing_intercept.py left this list
-            # 2026-12-27: not registered (word lists). Discovery reads the
-            # wiring, so re-registering them brings them back under the lint.
+            "shoggoth_gate.py",
+            "distancing_intercept.py",
             "response_scope_intercept.py",
         ):
             assert expected in names, f"{expected} not reached from the Stop wiring"
