@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import re
+import sys
+import subprocess
+import os
 import time
 from datetime import date, datetime
 from pathlib import Path
@@ -518,3 +521,34 @@ def test_the_same_race_loses_a_section_when_the_file_is_written_whole(tmp_path):
     assert len(kept) < len(SEATS), (
         "the naive writer lost nothing, so this harness cannot see a loss"
     )
+
+
+def test_piped_words_arrive_unchanged(tmp_path):
+    """A dash, an accent and an owl through the real command, with no encoding override.
+
+    A Windows code page read them wrong while every other test stayed green.
+    """
+    words = "Dad \u2014 caf\u00e9 and an owl \U0001f989"
+    child = (
+        "from divineos.core import sibling_audit_rounds as s\n"
+        "s.this_seat = lambda: 'aether'\n"
+        "import click\n"
+        "from divineos.cli import night_letter_commands as c\n"
+        "g = click.Group()\n"
+        "c.register(g)\n"
+        "g()\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    folder = tmp_path / "letters"
+    folder.mkdir()
+    done = subprocess.run(
+        [sys.executable, "-c", child, "night-letter", "add", "--folder", str(folder)],
+        input=words.encode("utf-8"),
+        env=env,
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout + done.stderr).decode("utf-8", "replace")[-1500:]
+    written = "".join(f.read_text(encoding="utf-8") for f in folder.glob("*.md"))
+    assert words in written
