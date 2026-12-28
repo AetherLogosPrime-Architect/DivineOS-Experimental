@@ -26,6 +26,8 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 # Aria's starting guesses, 2026-10-11, from one machine and one night. Her spec carries
 # their falsifiers: if the body warns twice and the cause is a boot scan or a cache, the
 # controls failed; if the gap stays under the floor for a week of real work, the floor is
@@ -68,6 +70,11 @@ class Reading:
 class Note:
     level: str  # ok | warn | stale | note
     text: str
+    # What KIND of warning this is, set where the warning is made. The standing count in
+    # surface() compares kinds, because the text carries numbers that change every reading
+    # and a comparison of words would reset the count each time (and would be a text match
+    # judging, which this house does not do).
+    kind: str = ""
 
 
 def _pool_totals_gb() -> tuple[float, float] | None:
@@ -184,7 +191,7 @@ def _assess_tags(tags: dict, now: float) -> list[Note]:
                 "so this is not a finding yet.",
             )
         ]
-    return [Note("warn", f"Pool tag counts grew while the machine sat idle: {names}.")]
+    return [Note("warn", f"Pool tag counts grew while the machine sat idle: {names}.", "tags")]
 
 
 def assess(readings: list[Reading], now: float, tags: dict | None = None) -> list[Note]:
@@ -220,6 +227,7 @@ def assess(readings: list[Reading], now: float, tags: dict | None = None) -> lis
                 f"{gaps[-1]:.1f} GB of memory is held by no program and it has risen "
                 f"across the last {RISING_READINGS} readings ({trail} GB). "
                 "Something is borrowing memory and not giving it back.",
+                kind="gap",
             )
         )
     if latest.nonpaged_gb > NONPAGED_WARN_GB:
@@ -228,6 +236,7 @@ def assess(readings: list[Reading], now: float, tags: dict | None = None) -> lis
                 "warn",
                 f"Memory the system keeps for drivers is {latest.nonpaged_gb:.1f} GB "
                 "(a clean machine here sat near 0.8 GB). A driver may be keeping things open.",
+                kind="pool",
             )
         )
     if tags is not None:
@@ -281,3 +290,128 @@ def memory_sense_report(path: Path | None = None, tags_path: Path | None = None)
     for note in assess(load_readings(path), reading.ts, _load_tags(tags_path)):
         lines.append(f"    [{note.level}] {note.text}")
     return "\n".join(lines)
+
+
+# -- Arrival: the sense reaches me without my asking (2026-12-21) ----------------------
+#
+# Everything above is a sensor I must remember to read, which is a chart and not a signal.
+# surface() is the one function the per-turn table calls (via .claude/hooks/body-sense-surface.sh,
+# listed in .claude/hooks/dads_table_children.json). Design and the nine-lens walk:
+# docs/drafts/the_body_sense_arrives_on_its_own_draft_2026-12-21.md.
+
+HEADING = (
+    "## BODY SENSE"  # must match RELEVANT_SECTIONS in .claude/hooks/dads_table.py (a test pins it)
+)
+REUSE_SECONDS = 10 * 60  # a reading younger than this is reused: a look walks every process
+# ONE counter for the whole machine, on purpose (Aletheia asked, 2026-12-21): the memory being measured is shared by
+# both seats and by Dad's own programs, so "the same warning has stood for N turns" counts every seat's turns, not one
+# seat's. A warning that stands is standing for all of us, and either seat's turn is a chance to act on it.
+STANDING_PATH = _DIVINEOS_HOME / "body_sense_standing.json"
+# How loudly a warning speaks by how many turns it has stood (a signal that never grows is wallpaper).
+STANDING_COST_AT = 3
+STANDING_LOUD_AT = 10
+
+
+def _read_standing(path: Path) -> dict:
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _write_standing(path: Path, state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, json.dumps(state), per_process=True)
+
+
+def unavailable_line(reason: str) -> str:
+    """The could-not-look answer. It always begins with the same word, so it can never be mistaken for found-nothing."""
+    # The leading "## " is how the per-turn table decides a section reaches me and not the drawer
+    # (RELEVANT_SECTIONS in .claude/hooks/dads_table.py names "## BODY SENSE"). Without it this
+    # line would be filed as a note about me and never seen: a shelf.
+    return (
+        f"{HEADING} unavailable: {reason}. This is not an all-clear: nothing was measured, "
+        "so a leak or a short memory would not show here."
+    )
+
+
+def surface(
+    now: float | None = None,
+    path: Path | None = None,
+    standing_path: Path | None = None,
+    tags_path: Path | None = None,
+    take=None,
+) -> str | None:
+    """What the body has to say to me this turn, or None when it has nothing.
+
+    Three answers kept apart (found / found-nothing / could-not-look):
+    None is found-nothing (an ok or note verdict); a line is a warning; a line that begins
+    with ``BODY SENSE unavailable`` is could-not-look. A reading younger than ten minutes is
+    reused, because taking one walks every process and cost 25 to 35 seconds on a starved
+    machine; the stored history is judged by the same ``assess`` and the same controls as
+    the command. A warning that stands across turns speaks louder each time, and the count
+    clears the moment the warning does.
+    """
+    now = time.time() if now is None else now
+    sensor = take or take_reading
+    readings = load_readings(path)
+    newest = readings[-1].ts if readings else None
+    # A reading stamped in the future (a clock that went backwards) is not fresh: age is negative.
+    if newest is None or not 0 <= now - newest < REUSE_SECONDS:
+        reading = sensor(now)
+        if reading is None:
+            return unavailable_line("this system cannot give the kernel memory numbers")
+        append_reading(reading, path)
+        readings = load_readings(path)
+    target = standing_path or STANDING_PATH
+    notes = assess(readings, now, _load_tags(tags_path))
+    warns = [n for n in notes if n.level == "warn"]
+    if not warns:
+        if target.exists():
+            _write_standing(target, {})  # the warning cleared: the next one starts from one
+        stale = [n for n in notes if n.level == "stale"]
+        if stale:
+            return unavailable_line(stale[0].text.rstrip("."))
+        return None
+    kinds = sorted(n.kind for n in warns)
+    state = _read_standing(target)
+    if state.get("kinds") == kinds:
+        count, since = int(state.get("count", 0)) + 1, float(state.get("since", now))
+    else:
+        count, since = 1, now
+    _write_standing(target, {"kinds": kinds, "count": count, "since": since})
+    latest = readings[-1]
+    lines = [f"{HEADING} (a measurement, shared with the other seat and with Dad's own programs):"]
+    lines.extend(f"  {n.text}" for n in warns)
+    lines.append(
+        f"  Free memory now: {latest.available_gb:.1f} of {latest.total_gb:.1f} GB, system-wide."
+    )
+    if count >= STANDING_COST_AT:
+        lines.append(
+            f"  The same warning has stood for {count} turns. Before starting anything heavy, "
+            "look at what else is running on this machine."
+        )
+    if count >= STANDING_LOUD_AT:
+        minutes = max(0, int((now - since) / 60))
+        lines.append(
+            f"  STILL STANDING after {count} turns, about {minutes} minutes since it first showed. "
+            "Nothing has changed it; it is not going away on its own."
+        )
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m divineos.core.body_memory --surface``: what the per-turn hook runs."""
+    args = sys.argv[1:] if argv is None else argv
+    if args != ["--surface"]:
+        print("usage: python -m divineos.core.body_memory --surface", file=sys.stderr)
+        return 2
+    line = surface()
+    if line:
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

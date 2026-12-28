@@ -97,7 +97,10 @@ def merge_base(base_ref: str) -> str | None:
 
 def changed_test_files(base: str) -> list[str]:
     """Test files added or modified against the base."""
-    out = _git("diff", "--name-only", f"{base}...HEAD")
+    # ACMR = added, copied, modified, renamed. A deleted file is named by a plain name-only diff, and the
+    # reader that follows opens each listed path, so a path the branch removed ended the whole check in
+    # a traceback (seen on #899, 2026-12-22). A deleted test has nothing new to pin.
+    out = _git("diff", "--name-only", "--diff-filter=ACMR", f"{base}...HEAD")
     if out is None:
         return []
     return [

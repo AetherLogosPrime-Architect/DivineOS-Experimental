@@ -202,6 +202,10 @@ def _isolated_db(tmp_path):
     # The journal's readable pages (2026-10-25), per test. Unset, every test that saved a journal
     # entry wrote a real page under the checkout's journal/ folder, which Dad opens as mine.
     os.environ["DIVINEOS_JOURNAL_DIR"] = str(tmp_path / "journal_pages")
+    # The shared folder both seats read (registry of our folders, the hurt-words sidecar), per test
+    # (2026-11-23). Unset, the writing lane read the REAL registry and warm() embedded 314 real
+    # dreams and nights into a test that expects two: found by the push gate, not by me.
+    os.environ["DIVINEOS_SHARED_DIR"] = str(tmp_path / "shared_home")
 
     from divineos.core.ledger import init_db
 
@@ -213,6 +217,7 @@ def _isolated_db(tmp_path):
     os.environ.pop("DIVINEOS_HIS_ASKS_DB", None)
     os.environ.pop("DIVINEOS_NIGHT_HOURS", None)
     os.environ.pop("DIVINEOS_JOURNAL_DIR", None)
+    os.environ.pop("DIVINEOS_SHARED_DIR", None)
     os.environ.pop("DIVINEOS_DISABLE_AUTO_REMEDIATE", None)
     os.environ.pop("DIVINEOS_SESSION_ID", None)
     # monkeypatch.setattr on the ledger base module's DB_PATH reads the old value through
@@ -224,6 +229,30 @@ def _isolated_db(tmp_path):
     import divineos.core._ledger_base as _ledger_base
 
     vars(_ledger_base).pop("DB_PATH", None)
+
+
+@pytest.fixture(autouse=True)
+def _his_stepping_away_is_the_tests_own(_isolated_db, tmp_path, monkeypatch):
+    """No test can read or clear the live note that Dad stepped away.
+
+    ``question_hold.AWAY`` is resolved when the module loads, before DIVINEOS_HOME is
+    redirected, so with that note on disk the suite ran as "he is away" and tests
+    failed in a push made during the volley he had asked for (Aria, 2026-12-24).
+    """
+    import divineos.core.question_hold as question_hold
+
+    monkeypatch.setattr(question_hold, "AWAY", tmp_path / "dad_stepped_away.json")
+
+
+@pytest.fixture(autouse=True)
+def _no_test_asks_the_live_windows(request, monkeypatch):
+    """The landing hold runs a job's tests in the two real running checkouts. No other
+    test may reach them; the hold has its own tests over real temporary ones."""
+    if request.module.__name__.endswith("test_both_houses"):
+        return
+    from divineos.core import both_houses
+
+    monkeypatch.setattr(both_houses, "hold", lambda *a, **k: "")
 
 
 @pytest.fixture(autouse=True)

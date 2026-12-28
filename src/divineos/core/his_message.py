@@ -438,6 +438,26 @@ def opener_of_prompt(transcript_path: object, prompt: str) -> str:
     return UNKNOWN
 
 
+def typed_by_him(record: dict) -> tuple[str, str] | None:
+    """(when, what he typed) for a record the app stamped as a person, else None.
+
+    The positive question, for anything that acts on his authority: no stamp, no
+    authority. A notice, another session's message, hook text and a continuation
+    all answer None, and so does a message kind this code has never seen
+    (Aletheia, 2026-12-23: a machine notice could pass as his yes).
+    """
+    if not isinstance(record, dict) or continues_a_turn(record):
+        return None
+    got = arrival(record)
+    if got is None or got.kind != "human":
+        return None
+    slip = record.get("attachment")
+    if isinstance(slip, dict) and slip.get("commandMode") not in (None, "prompt"):
+        return None
+    text = typed_part(got.text)
+    return (got.when, text) if text else None
+
+
 def may_carry_arrival(line: str) -> bool:
     """A cheap pre-check on a raw transcript line, before parsing it as JSON."""
     return '"origin"' in line or '"queued_command"' in line
