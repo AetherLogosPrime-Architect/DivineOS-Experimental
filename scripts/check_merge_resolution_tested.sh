@@ -332,7 +332,10 @@ declare -A TESTS=()
 for path in "${CHANGED[@]}"; do
     case "$path" in
         tests/_archive/*) continue ;;  # retired tests; collecting them clashes with the live conftest
-        tests/*) [[ -f "$REPO_ROOT/$path" ]] && TESTS["$path"]=1 ; continue ;;  # a moved or deleted test is not run
+        # Only real test files are run by their own path. A data file under tests/ (golden .json) given
+        # to pytest answers "not found", exit 4, and refused a merge with nothing tested (2026-12-27). A
+        # helper .py there falls through to the search by name below, like any other source file.
+        tests/test_*.py|tests/*/test_*.py) [[ -f "$REPO_ROOT/$path" ]] && TESTS["$path"]=1 ; continue ;;  # a moved or deleted test is not run
         *.py|*.sh) ;;
         *) continue ;;
     esac
