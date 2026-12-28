@@ -290,7 +290,7 @@ def create_watts_wisdom() -> ExpertWisdom:
                 "Describe what happens when the detector fires",
                 "Ask: does the act of firing exhibit the thing it's looking for?",
                 "Ask: does anticipating the detector change the behavior in "
-                "ways that will now trip or evade the detector?",
+                "ways the check would now miss or misfire?",
                 "If either — do not build the detector; find a structural fix",
             ],
             what_it_optimizes_for=("Not creating new problems in the shape of old ones"),
