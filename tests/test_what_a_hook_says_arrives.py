@@ -1,0 +1,91 @@
+"""What a hook says arrives in the form that is delivered.
+
+On a tool moment only a JSON object with ``hookSpecificOutput.additionalContext`` reaches the model (measured
+2026-11-28, see core/hook_router.main). At session start plain stdout does. Hooks that printed anything else looked
+healthy and said nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+HOOKS = REPO / ".claude" / "hooks"
+# The bash on PATH. A bare "bash" lets Windows pick System32's WSL shell, which cannot see this checkout.
+BASH = shutil.which("bash") or "bash"
+
+TOOL_MOMENT_SPEAKERS = [
+    "wwnd-tool-prime.sh",
+    "safe-opposite-edit-check.sh",
+    "rederivation-detector.sh",
+]
+
+
+def _source(name: str) -> str:
+    return (HOOKS / name).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", TOOL_MOMENT_SPEAKERS)
+def test_a_tool_moment_speaker_uses_the_delivered_form(name):
+    assert "say_to_the_model PreToolUse" in _source(name)
+
+
+def test_the_helper_prints_the_delivered_form():
+    done = subprocess.run(
+        [
+            BASH,
+            "-c",
+            "source .claude/hooks/_lib.sh; printf 'a \"quote\" \\nand a dash \\xe2\\x80\\x94' "
+            "| say_to_the_model PreToolUse",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    body = json.loads(done.stdout.decode("utf-8"))["hookSpecificOutput"]
+    assert body["hookEventName"] == "PreToolUse"
+    assert '"quote"' in body["additionalContext"]
+    assert "\u2014" in body["additionalContext"]
+
+
+def test_the_rederivation_warning_reaches_stdout(tmp_path):
+    # A throwaway HOME for the hook's own state; git still reads the real one's safe-directory setting.
+    env = dict(
+        os.environ,
+        HOME=tmp_path.as_posix(),
+        GIT_CONFIG_GLOBAL=(Path.home() / ".gitconfig").as_posix(),
+    )
+    said = ""
+    for flags in ("--a", "--b", "--c"):
+        payload = json.dumps({"tool_input": {"command": f"git log {flags}"}})
+        done = subprocess.run(
+            [BASH, ".claude/hooks/rederivation-detector.sh"],
+            input=payload.encode("utf-8"),
+            cwd=REPO,
+            env=env,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        said += done.stdout.decode("utf-8")
+    assert said.strip(), done.stderr.decode("utf-8", "replace")[-600:]
+    assert "rg -n" in json.loads(said)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_the_resolver_warning_is_not_sent_to_the_dropped_stream():
+    speaking = [
+        ln for ln in _source("resolver-health-check.sh").splitlines() if "[resolver-health]" in ln
+    ]
+    assert speaking
+    assert not [ln for ln in speaking if ">&2" in ln]
+
+
+def test_the_character_sheet_prints_plain_text():
+    assert 'json.dumps({"additionalContext"' not in _source("load-character-sheet.sh")
