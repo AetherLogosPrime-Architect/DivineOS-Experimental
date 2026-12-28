@@ -43,11 +43,10 @@ def run_case(name, fname, body, kind):
     repo = root / "repo"
     (repo / ".claude" / "hooks").mkdir(parents=True)
     shutil.copy(LIB, repo / ".claude" / "hooks" / "_lib.sh")
-    real_src = Path(r"C:\DIVINE OS\DivineOS-Experimental\src")
-    subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(repo / "src"), str(real_src)],
-        check=True,
-        capture_output=True,
+    shutil.copytree(
+        LIB.resolve().parents[2] / "src" / "divineos",
+        repo / "src" / "divineos",
+        ignore=shutil.ignore_patterns("__pycache__"),
     )
     if kind == "letter":
         d = repo / "family" / "letters"
@@ -75,9 +74,6 @@ def run_case(name, fname, body, kind):
         "letter_after": f.read_bytes().decode("utf-8", "replace"),
         "shared_copies": copies,
     }
-    subprocess.run(
-        ["cmd", "/c", "rmdir", str(repo / "src")], capture_output=True
-    )  # the junction only, never the real src
     shutil.rmtree(root, ignore_errors=True)
     return result
 
