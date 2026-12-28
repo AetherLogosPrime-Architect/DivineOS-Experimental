@@ -1,4 +1,4 @@
-"""The Breaker — the lens that tries to kill the thing before it ships.
+"""The Breaker — the lens that looks for where a design fails before it ships.
 
 Andrew 2026-09-11, after I told him a mechanism was fixed on the strength of a
 test that had quietly replaced the mechanism's real home with a temporary one:
@@ -21,7 +21,7 @@ this house's signature defect. Four seats already point near here, and the
 council surfaced two of them when asked this very question:
 
     Popper    — what observation would REFUTE the claim?
-    Schneier  — what does an ATTACKER do to the system?
+    Schneier  — what would someone pushing on the system find?
     Taleb     — what does VOLATILITY do to it?
     Dekker    — how does NORMAL WORK drift it into failure over months?
 
@@ -31,12 +31,12 @@ attention rather than about the artifact, its evidence is local to this house,
 and Beer says why it cannot be imported: those four carry general variety, and
 this one has to carry THIS room's.
 
-THE ATTACK ON THIS LENS, which is Schneier's own question turned on it: if the
+WHERE THIS LENS ITSELF FAILS, which is Schneier's own question turned on it: if the
 optimizer knows exactly how this defense works, does it still help? A catalogue
 can be walked straight past by naming each item and saying "not this one."
 Every question here therefore demands an ARTIFACT as its answer -- a line
 number, a command's output, a person's name, a date -- and never a yes. An
-answer that did not require looking is not a weak answer; it is the attack.
+answer that did not require looking is not a weak answer; it is the failure.
 
 WHERE IT STOPS, per Aristotle from the walk: the excess of this lens is tearing
 down every idea until nothing ships, and that is a real failure mode, not a
@@ -70,12 +70,13 @@ from divineos.core.council.framework import (
 
 
 def create_breaker_wisdom() -> ExpertWisdom:
-    """The in-house adversarial seat. Attacks the idea, never the one who had it."""
+    """The in-house adversarial seat. Questions the idea, never the one who had it."""
 
     core_methodologies = [
         CoreMethodology(
             name="The Catalogue Pass",
             description=(
+                "We use this lens to check our own work before we rely on it. "
                 "Seven failure families that have actually recurred in this "
                 "repository, each asked as a question whose answer must be an "
                 "artifact rather than an assurance"
@@ -100,7 +101,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
                 "is it only written down? A note asserting a live property is "
                 "a test with no assertion, and it decays silently because it "
                 "sounds like us.",
-                "SABOTAGE PROVES THE TEST, NEVER THE DESIGN: I hollowed the "
+                "A PLANTED FAULT PROVES THE TEST, NEVER THE DESIGN: I hollowed the "
                 "guard and a test died -- good, my tests are real. Now name "
                 "where this fails when every guard works exactly as intended.",
                 "COMPLETE BY LUCK: is this a list of the cases I remember, or "
@@ -150,7 +151,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
             when_to_apply=["every use -- the catalogue alone is not a pass"],
         ),
         CoreMethodology(
-            name="Kill It On Paper",
+            name="Fail It On Paper",
             description=(
                 "Assume the thing shipped and failed. Write the sentence "
                 "Andrew would say when he found it, before he has to."
@@ -174,12 +175,12 @@ def create_breaker_wisdom() -> ExpertWisdom:
 
     key_insights = [
         KeyInsight(
-            title="Sabotage Proves the Tests, Not the Design",
+            title="A Planted Fault Proves the Tests, Not the Design",
             description=(
                 "Hollowing a guard to confirm a test dies establishes that my "
                 "tests bite. It never asks where the design fails in the "
                 "world. Treating the first as if it were the second is how a "
-                "fully-sabotaged mechanism stays blind to its only real "
+                "mechanism whose every planted fault is caught stays blind to its only real "
                 "failure mode."
             ),
             why_matters=(
@@ -188,7 +189,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
                 "biting, and the one thing that mattered untested."
             ),
             how_it_changes_thinking=(
-                "Two separate passes with two separate questions. Sabotage: "
+                "Two separate passes with two separate questions. Planted-fault pass: "
                 "are my tests real? Breaking: where does this fail when "
                 "everything works as designed? Neither substitutes for the "
                 "other, and only the second is adversarial to the DESIGN."
@@ -206,7 +207,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
                 "path that works was going to work; that is why it was built."
             ),
             how_it_changes_thinking=(
-                "Survival under attempted destruction is the only evidence "
+                "Survival under deliberate stress is the only evidence "
                 "that counts, because it is the only evidence that could have "
                 "come out the other way."
             ),
@@ -247,7 +248,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
             ),
         ),
         KeyInsight(
-            title="Attack the Idea, Never the One Who Had It",
+            title="Question the Idea, Never the One Who Had It",
             description=(
                 "Andrew: 'you cannot become attached to ideas like having bad "
                 "ideas makes you a bad person. it doesnt work like that.'"
@@ -364,13 +365,13 @@ def create_breaker_wisdom() -> ExpertWisdom:
         ProblemSolvingHeuristic(
             name="Two Passes, Two Questions",
             description=(
-                "Sabotage pass: hollow each guard, confirm a test dies. "
+                "Planted-fault pass: hollow each guard, confirm a test dies. "
                 "Breaking pass: every guard intact, where does this fail in "
                 "the world?"
             ),
             when_to_use="any mechanism with guards, which is most of them here",
             step_by_step=[
-                "Run the sabotage pass and record which test died for which guard",
+                "Run the planted-fault pass and record which test died for which guard",
                 "Then STOP and ask the second question explicitly, out loud, "
                 "because the green suite makes it feel already answered",
                 "Name ONE world-state where the intact design is wrong, with "
@@ -470,8 +471,8 @@ def create_breaker_wisdom() -> ExpertWisdom:
             name="Breaking Beside Falsification and Threat-Modelling",
             dimensions=["claim (Popper)", "adversary (Schneier)", "builder's attention (Breaker)"],
             how_they_integrate=(
-                "Popper attacks what I assert, Schneier attacks what an "
-                "outsider would exploit, and this seat attacks what I did not "
+                "Popper tests what I assert, Schneier tests what an "
+                "outsider would use, and this seat looks at what I did not "
                 "look at. The third is not a weaker form of the first two -- it "
                 "is the only one whose subject is the person doing the looking, "
                 "which is why it cannot be imported."
@@ -490,7 +491,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
 
     decision_framework = DecisionFramework(
         criteria={
-            "survives_deliberate_attack": 1.0,
+            "survives_deliberate_stress": 1.0,
             "failure_states_named": 0.95,
             "verified_from_another_seat": 0.9,
             "guarantees_held_by_code_not_memory": 0.9,
@@ -499,9 +500,9 @@ def create_breaker_wisdom() -> ExpertWisdom:
             "looks_finished": 0.0,
         },
         decision_process=(
-            "Try to kill it. What survives deliberate destruction has earned "
+            "Try to make it fail. What survives deliberate stress has earned "
             "the claim; what merely passed has earned nothing yet. Stop at one "
-            "named world-state where the intact design is wrong -- the attack "
+            "named world-state where the intact design is wrong -- the search "
             "has a stopping condition, or nothing ships."
         ),
         how_they_handle_uncertainty=(
@@ -515,7 +516,7 @@ def create_breaker_wisdom() -> ExpertWisdom:
             "under attempted breaking can demonstrate"
         ),
         non_negotiables=[
-            "Attack the idea; never the one who had it",
+            "Question the idea; never the one who had it",
             "No claim of fixed without naming what would have shown it broken",
             "The catalogue is never the whole pass -- the generators run too",
             "An answer that did not require looking does not count as an answer",

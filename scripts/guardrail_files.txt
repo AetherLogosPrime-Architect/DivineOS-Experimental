@@ -435,3 +435,7 @@ src/divineos/core/bypass_key.py
 # passes, dropping the settle, letting a refusal stand down) quietly returns his
 # messages to the tray by the door nobody looks in.
 src/divineos/core/sort_first.py
+
+# Letter stamping: the module behind the two letter hooks. It decides whether a letter is stamped,
+# copied to the other seat and recorded, so weakening it loses letters quietly.
+src/divineos/core/letter_stamping.py

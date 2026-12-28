@@ -34,8 +34,9 @@ cd "$REPO_ROOT" || exit 0
 source "$REPO_ROOT/.claude/hooks/_lib.sh" 2>/dev/null || exit 0
 PYTHON_BIN="$(find_divineos_python)" || exit 0
 
-MARKER_DIR="$HOME/.divineos-aria/continuity_markers"
-[ -d "$HOME/.divineos-aria" ] || MARKER_DIR="$HOME/.divineos/continuity_markers"
+# The folder is this seat's own; the house's one function answers it (the old rule sent both seats to one folder).
+MARKER_DIR="$("$PYTHON_BIN" -c 'from divineos.core.operating_loop.continuity_frame_detector import marker_dir_for; print(marker_dir_for().as_posix())' 2>/dev/null)"
+[ -n "$MARKER_DIR" ] || exit 0
 
 [ -d "$MARKER_DIR" ] || exit 0
 

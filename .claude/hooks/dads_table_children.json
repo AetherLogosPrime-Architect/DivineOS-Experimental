@@ -43,9 +43,6 @@
   "command": "bash .claude/hooks/register-awareness-surface.sh"
  },
  {
-  "command": "bash .claude/hooks/promise-anchor-surface.sh"
- },
- {
   "command": "bash .claude/hooks/continuity-frame-prime.sh"
  },
  {

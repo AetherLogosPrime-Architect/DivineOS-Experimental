@@ -295,9 +295,10 @@ def _stop_commands() -> list[str]:
     return out
 
 
-def test_the_hook_runs_when_a_reply_ends_and_fails_loud_when_missing():
-    wired = [c for c in _stop_commands() if "stall_on_promise_stop.py" in c]
-    assert wired and all("NOT RUNNING" in c for c in wired)
+def test_the_promise_reminder_is_off_until_a_better_design_exists():
+    """Dad, 2026-11-18: "the promises idea is not working well and causing more issues than helping so
+    we can remove it for now until we can come up with a better solution". The code and its tests stay."""
+    assert not [c for c in _stop_commands() if "stall_on_promise_stop.py" in c]
 
 
 def test_the_reader_can_see_a_hook_that_is_not_wired():

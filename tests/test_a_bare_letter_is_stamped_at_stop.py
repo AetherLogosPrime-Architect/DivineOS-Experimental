@@ -1,34 +1,33 @@
 """A letter that left with neither its place in the thread nor the notice is caught at Stop.
 
-2026-10-19: the stamper and its own "could not be counted" notice live in one hook, so when that hook
-did not run, both were absent and the silence read as a clean result. The Stop hook asks the one
-question the stamper cannot ask of itself. These tests run the real script against a throwaway git
-project, from a folder that is not the project, with a stand-in stamper so the script's own
-detection, invocation and re-check are what is under test.
+2026-10-19: the stamper and its own "could not be counted" notice lived in one hook, so when that hook did not run,
+both were absent and the silence read as a clean result. The Stop hook asks the one question the stamper cannot ask
+of itself.
+
+2026-11-17: the logic moved into `divineos.core.letter_stamping` (`tests/test_letter_stamping_stop.py` carries the
+ten original cases at module level). This file keeps the pin on the CALL: it runs the real shell against a throwaway
+git project, from a folder that is not the project, with the real module reached through a junction to this
+checkout's src, so a shell that does not reach the module, or swallows its answer, fails here.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from tests._bash_resolver import bash_executable
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".claude" / "hooks" / "stamp-bare-letters-stop.sh"
+LIB = ROOT / ".claude" / "hooks" / "_lib.sh"
 BASH = bash_executable()
-
-STAMPER = """#!/bin/bash
-p=$(cat | sed -E 's/.*"file_path":"([^"]*)".*/\\1/')
-[ -n "${STUB_FAIL:-}" ] && exit 0
-printf '\\n— the thread so far —\\n' >> "$p"
-"""
 
 OLD = "aether-to-aria-2026-09-03-an-old-bare-letter.md"
 NEW = "aether-to-aria-2026-10-19-a-new-bare-letter.md"
-NOTICED = "aether-to-aria-2026-10-19-already-announced-itself.md"
-BOARD = "aether-to-andrew-volley-board.md"
 
 
 def _git(project: Path, *args: str) -> None:
@@ -40,27 +39,47 @@ def _git(project: Path, *args: str) -> None:
     )
 
 
-def _project(tmp_path: Path) -> Path:
+def _copy_src(project: Path) -> None:
+    """The shell resolves its python from the project it runs in, which accepts the importable divineos only when
+    that project's own src is the one imported; give the sandbox its own copy (a link would lead out of it)."""
+    shutil.copytree(
+        ROOT / "src" / "divineos",
+        project / "src" / "divineos",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+
+
+@pytest.fixture
+def project(tmp_path):
     project = tmp_path / "project"
     letters = project / "family" / "letters"
     hooks = project / ".claude" / "hooks"
     letters.mkdir(parents=True)
     hooks.mkdir(parents=True)
-    (hooks / "mirror-letters-to-shared.sh").write_text(STAMPER, encoding="utf-8", newline="\n")
+    shutil.copy(LIB, hooks / "_lib.sh")
     (hooks / "stamp-bare-letters-stop.sh").write_bytes(SCRIPT.read_bytes())
     (letters / OLD).write_text("# an old letter, bare, already committed\n", encoding="utf-8")
     _git(project, "init", "-q")
     _git(project, "add", "-A")
     _git(project, "commit", "-q", "-m", "history")
+    _copy_src(project)
     return project
 
 
-def _run(tmp_path: Path, project: Path, **extra: str):
+def _run(tmp_path: Path, project: Path, with_shared: bool = True):
+    home = tmp_path / "home"
+    (home / ".divineos").mkdir(parents=True, exist_ok=True)
+    if with_shared:
+        (home / ".divineos-shared" / "letters").mkdir(parents=True, exist_ok=True)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
     env["CLAUDE_PROJECT_DIR"] = project.as_posix()
-    env.update(extra)
+    env["HOME"] = home.as_posix()
+    env["USERPROFILE"] = str(
+        home
+    )  # so "~/.divineos" in the seat table resolves here and the seat is told
+    env["DIVINEOS_HOME"] = str(home / ".divineos")
     return subprocess.run(
         [BASH, str(project / ".claude" / "hooks" / "stamp-bare-letters-stop.sh")],
         cwd=elsewhere,
@@ -85,8 +104,7 @@ def test_the_backstop_is_registered_as_a_stop_hook():
     assert any("stamp-bare-letters-stop.sh" in c for c in commands)
 
 
-def test_a_new_bare_letter_is_stamped_and_named(tmp_path):
-    project = _project(tmp_path)
+def test_a_new_bare_letter_is_stamped_and_named_through_the_real_module(tmp_path, project):
     (project / "family" / "letters" / NEW).write_text("# new\n\nBody.\n", encoding="utf-8")
     out = _run(tmp_path, project)
     assert out.returncode == 0, out.stderr
@@ -94,70 +112,33 @@ def test_a_new_bare_letter_is_stamped_and_named(tmp_path):
     assert NEW in out.stdout
 
 
-def test_a_clean_turn_prints_nothing(tmp_path):
-    project = _project(tmp_path)
+def test_a_clean_turn_prints_nothing(tmp_path, project):
     out = _run(tmp_path, project)
     assert out.returncode == 0 and out.stdout == "" and out.stderr == ""
 
 
-def test_old_committed_history_is_never_reached_back_into(tmp_path):
-    project = _project(tmp_path)
+def test_old_committed_history_is_never_reached_back_into(tmp_path, project):
     before = _text(project, OLD)
     _run(tmp_path, project)
     assert _text(project, OLD) == before
 
 
-def test_a_letter_that_already_announced_itself_is_left_alone(tmp_path):
-    project = _project(tmp_path)
-    body = "# x\n\n— the thread could not be counted —\n"
-    (project / "family" / "letters" / NOTICED).write_text(body, encoding="utf-8")
-    out = _run(tmp_path, project)
-    assert out.stdout == "" and _text(project, NOTICED) == body
-
-
-def test_a_letter_that_only_talks_about_the_thread_is_still_stamped(tmp_path):
-    """The letters about this very fault quote the marker's words in prose; a loose substring check
-    would have read them as already placed and left them bare."""
-    project = _project(tmp_path)
-    body = (
-        'The footer ends with the line "— the thread so far —" and sometimes '
-        '"— the thread could not be counted —" instead.\n'
-    )
-    (project / "family" / "letters" / NEW).write_text(body, encoding="utf-8")
-    out = _run(tmp_path, project)
-    assert out.returncode == 0, out.stderr
-    assert NEW in out.stdout
-    assert "\n— the thread so far —\n" in _text(project, NEW)
-
-
-def test_a_letter_with_windows_line_endings_that_carries_the_block_is_left_alone(tmp_path):
-    """A CRLF letter reads as placed or bare the same way an LF letter does, on any grep."""
-    project = _project(tmp_path)
-    body = "# x\r\n\r\n— the thread so far —\r\n\r\nThis is letter 1.\r\n"
-    path = project / "family" / "letters" / NEW
-    path.write_bytes(body.encode("utf-8"))
-    out = _run(tmp_path, project)
-    assert out.stdout == "" and path.read_bytes() == body.encode("utf-8")
-
-
-def test_a_file_that_is_not_a_dated_letter_is_ignored(tmp_path):
-    project = _project(tmp_path)
-    (project / "family" / "letters" / BOARD).write_text("# board\n", encoding="utf-8")
-    out = _run(tmp_path, project)
-    assert out.stdout == "" and "thread" not in _text(project, BOARD)
-
-
-def test_a_letter_that_cannot_be_stamped_blocks_the_stop_and_is_named(tmp_path):
-    project = _project(tmp_path)
+def test_a_letter_that_cannot_travel_blocks_the_stop_and_is_named_with_its_reason(
+    tmp_path, project
+):
+    """No shared folder: the module cannot mirror, so the letter is named with the reason and the Stop is held.
+    The old shell passed this silently."""
     (project / "family" / "letters" / NEW).write_text("# new\n", encoding="utf-8")
-    out = _run(tmp_path, project, STUB_FAIL="1")
+    out = _run(tmp_path, project, with_shared=False)
     assert out.returncode == 2, (out.returncode, out.stdout, out.stderr)
-    assert NEW in out.stderr and "COULD NOT STAMP" in out.stderr
+    assert (
+        NEW in out.stderr and "COULD NOT STAMP" in out.stderr and "no_shared_folder" in out.stderr
+    )
 
 
-def test_a_missing_stamper_is_said_not_swallowed(tmp_path):
-    project = _project(tmp_path)
-    (project / ".claude" / "hooks" / "mirror-letters-to-shared.sh").unlink()
+def test_a_shell_that_cannot_find_python_says_so_not_swallowed(tmp_path, project):
+    (project / ".claude" / "hooks" / "_lib.sh").unlink()
     (project / "family" / "letters" / NEW).write_text("# new\n", encoding="utf-8")
     out = _run(tmp_path, project)
+    assert out.returncode == 0
     assert "NOT CHECKING" in out.stderr

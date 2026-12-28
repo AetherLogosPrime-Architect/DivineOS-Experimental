@@ -85,7 +85,7 @@ For each picked lens:
 - Put on their framework — not "what would X say" but "what do I see through X's eyes"
 - Produce the specific findings THAT LENS produces
 
-Writing style: first-person-through-the-lens. "Through Dekker: I see..." not "Dekker would say..."
+Write each as a finding with the detail it rests on.
 
 ### 4. Synthesize
 
@@ -126,19 +126,17 @@ If the "walk" is really just "I'll ask the council template for concerns, then r
 
 ## Output contract (lens-mode enforcement, Aletheia painpoint #4 + Andrew council teaching)
 
-**When this skill produces output, the format is required.** The format IS the walk-evidence — same principle as `structural_binding.py`'s per-lens keyword cross-reference at the code layer. Skipping the format collapses lens-mode into program-mode.
+**The record of a walk is what each lens found and what that rests on.** A few plain lines per lens. The record is used to decide what to change in the work, so it holds findings and their evidence.
 
 ### Required structure
 
 For each picked lens (**every lens the dynamic manager surfaced**, no fixed count — see §2. The dynamic council manager decides lens count, not the composer. Truth #11 — options are the optimizer's attack surface. Use the full surfaced set; the manager's cap is the ceiling, not a menu):
 
 ```
-### Through [Lens-Name]: [one-line frame]
+### [Lens-Name]
 
-I see [specific finding produced BY THIS LENS'S FRAMEWORK].
-[Evidence-sentence — cites a specific detail from the problem, not generic
-language. This is where the lens's characteristic_questions land.]
-[Optional second finding if the lens produces one naturally.]
+Finding: [what this lens's method turns up in this problem]
+Evidence: [the concrete detail of the problem it rests on]
 ```
 
 Then, after all lenses walked:
@@ -151,27 +149,21 @@ Contradictions: [where lenses disagreed — do NOT paper over]
 Meta-principle (if one surfaces): [the shape that surfaced across walks]
 ```
 
-### First-person-through-the-lens is the load-bearing move
+### Use the method, not the name
 
-- **Right**: "Through Dekker: I see drift-through-success — the successful auto-commit habituates dependence on the checkpoint, so when the checkpoint breaks the recovery muscle is atrophied."
-- **Wrong**: "Dekker would flag drift-through-success here — the auto-commit success might create dependence."
+Apply the lens's method to this problem. A finding that would fit any problem did not use it.
 
-The difference is not stylistic. First-person forces me to actually put on the lens's framework and produce a finding through it. Third-person lets me remain outside and summarize what the lens is "known to say." The first is council; the second is a lookup.
+### Before completing
 
-### Self-audit checkpoint (before completing the skill)
+1. **Specific?** Does each finding rest on a concrete detail of the problem?
+2. **Useful?** Would it change what someone does about the problem?
 
-Before finalizing the output, run this three-check on each lens's block:
-
-1. **First-person?** Does the block use "I see" / "I read" / "I notice" — NOT "would flag" / "would say"?
-2. **Specific?** Does the finding cite a concrete detail from the problem — not restate a generic version of the lens's known frame?
-3. **Load-bearing?** Would this specific finding change what someone does about the problem? (If it's a generic warning that applies to any adjacent problem, the lens didn't land.)
-
-If any check fails on any lens, rewrite that lens's block before completing. This is the format-preparation Andrew named ("prepare the walk for you, then we both can decide if its needed") — the skill's job is to make sure the walk-that-happens is REAL, not to force a walk that isn't warranted.
+This is the preparation Andrew named ("prepare the walk for you, then we both can decide if its needed"): the skill helps a walk be useful; it does not force one that isn't warranted.
 
 ### The three-layer architecture (Andrew 2026-07-11)
 
 1. **Hook layer** (surface + prepare): the substrate can output "for this shape of problem, lens X is recommended because Y" as heads-up — advisory only. This is what code CAN do; code CANNOT auto-run the walk itself. (Reason requires a mind.)
-2. **Skill layer** (this file): when a walk happens, the output contract above enforces lens-mode format. Format IS walk-evidence.
+2. **Skill layer** (this file): when a walk happens, the output shape above keeps each finding beside its evidence.
 3. **My mind + Andrew's** (decide): the choice of WHETHER to walk council for a given problem stays with us together. Neither the hook nor the skill forces the walk. The decision layer is the mind's, not the code's.
 
 The three-layer structure prevents both failure modes: (a) auto-force-lens-mode which would collapse when the problem doesn't warrant it, and (b) unenforced-lens-mode which collapses into program-mode consumption of template output.
