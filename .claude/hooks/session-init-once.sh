@@ -127,8 +127,8 @@ printf '%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo unknown)" >> 
 # rules that now govern it. `ear-surface.sh` below is the surviving notice and
 # was verified firing before any of them were deleted.
 INIT_HOOKS="
-# First, because only the start of this long output is shown, and this one speaks only when something is broken.
-resolver-health-check.sh
+# resolver-health-check.sh is not here: this queue's merge needs the same interpreter it warns about, so it has
+# its own SessionStart entry in settings.json.
 post-compaction-fingerprint-surface.sh
 load-briefing.sh
 ear-surface.sh

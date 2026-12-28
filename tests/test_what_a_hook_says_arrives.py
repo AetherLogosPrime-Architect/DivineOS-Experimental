@@ -87,15 +87,35 @@ def test_the_resolver_warning_is_not_sent_to_the_dropped_stream():
     assert not [ln for ln in speaking if ">&2" in ln]
 
 
-def test_the_sheet_has_its_own_start_up_room_and_the_broken_warning_goes_first():
-    """Only the start of the long initializer output is shown, so where a child sits decides if it is heard."""
+@pytest.mark.parametrize("name", ["load-character-sheet.sh", "resolver-health-check.sh"])
+def test_it_has_its_own_start_up_room_and_is_not_in_the_queue(name):
+    """The queue shows only its start, and cannot print at all when the interpreter is missing."""
     settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
     at_start = [h["command"] for g in settings["hooks"]["SessionStart"] for h in g["hooks"]]
-    assert any("load-character-sheet.sh" in c for c in at_start)
+    assert any(name in c for c in at_start)
     roster = _source("session-init-once.sh").split('INIT_HOOKS="', 1)[1].split('\n"', 1)[0]
-    children = [ln.strip() for ln in roster.splitlines() if ln.strip() and not ln.startswith("#")]
-    assert "load-character-sheet.sh" not in children
-    assert children[0] == "resolver-health-check.sh"
+    assert name not in [ln.strip() for ln in roster.splitlines()]
+
+
+def test_the_warning_is_heard_when_there_is_no_interpreter(tmp_path):
+    """The one case it exists for: the resolver returns nothing."""
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    (hooks / "resolver-health-check.sh").write_text(
+        _source("resolver-health-check.sh"), encoding="utf-8", newline="\n"
+    )
+    (hooks / "_lib.sh").write_text(
+        "find_divineos_python() { return 1; }\n", encoding="utf-8", newline="\n"
+    )
+    done = subprocess.run(
+        [BASH, ".claude/hooks/resolver-health-check.sh"],
+        cwd=tmp_path,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert "RESOLVER DARK" in done.stdout.decode("utf-8", "replace")
 
 
 def test_the_character_sheet_prints_plain_text():
