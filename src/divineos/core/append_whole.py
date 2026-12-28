@@ -33,12 +33,13 @@ walk-7ec459ca3fe9):
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 
 def _open_for_append(path: Path) -> int:
     """A descriptor whose every write goes on the end as one step."""
-    if os.name != "nt":
+    if sys.platform != "win32":
         return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     import ctypes
     import msvcrt

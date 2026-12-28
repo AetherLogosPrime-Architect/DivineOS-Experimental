@@ -58,11 +58,7 @@ def register(cli: click.Group) -> None:
                 err=True,
             )
             sys.exit(2)
-        text = (
-            from_file.read_text(encoding="utf-8")
-            if from_file is not None
-            else click.get_text_stream("stdin").read()
-        )
+        text = from_file.read_text(encoding="utf-8") if from_file is not None else sys.stdin.read()
         now = datetime.now()
         try:
             which = date.fromisoformat(day) if day else now.date()
