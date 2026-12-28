@@ -1,17 +1,17 @@
-"""VOID engine — TRAP / ATTACK / EXTRACT / SEAL / SHRED orchestrator.
+"""VOID engine — OPEN / TEST / RECORD / SEAL / CLOSE orchestrator.
 
 Per design brief §7 (merged PR #208).
 
 The engine is the only module callers should use to run an adversarial
 invocation. It enforces the lifecycle:
 
-* TRAP    — set mode_marker active, log VOID_INVOCATION_STARTED
-* ATTACK  — produce persona-attack text against a target
-* EXTRACT — turn attack text into a Finding (caller-supplied callback;
+* OPEN    — set mode_marker active, log VOID_INVOCATION_STARTED
+* TEST    — run one persona's review against a target
+* RECORD  — write that review down as a Finding (caller-supplied callback;
             the engine validates structure and severity)
 * SEAL    — append VOID_FINDING to void_ledger, write one-way pointer
             to main event_ledger
-* SHRED   — clear mode_marker, log VOID_SHRED. Always runs (loud SHRED
+* CLOSE   — clear mode_marker, log VOID_SHRED. Always runs (loud SHRED
             for nyarlathotep; SHRED is bounded — frame-residue is real
             but the marker clears regardless)
 
