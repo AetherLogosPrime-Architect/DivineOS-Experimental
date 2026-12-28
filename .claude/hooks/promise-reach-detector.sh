@@ -1,4 +1,7 @@
 #!/bin/bash
+# DELIBERATELY UNWIRED 2026-12-27, until a better design: part of the promise idea Dad
+# set aside on 2026-11-18. The detector module and its tests stay.
+#
 # Stop hook — scan last assistant reply for promise-shape phrases and
 # write one marker file per detected promise.
 #
