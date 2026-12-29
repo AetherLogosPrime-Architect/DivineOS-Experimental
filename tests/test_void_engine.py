@@ -1,4 +1,4 @@
-"""Tests for VOID engine — TRAP / ATTACK / EXTRACT / SEAL / SHRED."""
+"""Tests for VOID engine — OPEN / TEST / RECORD / SEAL / CLOSE."""
 
 from __future__ import annotations
 
