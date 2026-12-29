@@ -807,6 +807,7 @@ src/divineos/
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
     both_houses.py             A job lands only when it works in both running checkouts.
+    retrieval_tally.py         Retrieval-tally: measure whether surfaced past-writing actually gets read.
 
   analysis/
     _session_types.py          Session analysis type definitions
@@ -883,7 +884,7 @@ setup/                         Hook setup scripts (bash + powershell)
   resume-session.sh            Shows context on session resume
   session-checkpoint.sh        PostToolUse checkpoint and context monitoring
   run-tests.sh                 Auto-run tests on changes
-  log-session-end.sh           Stop hook, logs session end
+  log-session-end.sh           Retired 2026-12-27; does nothing and is not registered
   pattern-anticipation.sh      PostToolUse pattern detection (fires every 5th edit)
   post-compact.sh              PostCompact context restoration
   pre-compact.sh               PreCompact state preservation

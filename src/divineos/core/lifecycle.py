@@ -69,7 +69,6 @@ def _run_session_end() -> None:
     heavy analysis-extract-consolidate pipeline. That pipeline only
     runs when explicitly invoked via:
       - `divineos emit SESSION_END` (user/hook command)
-      - `.claude/hooks/log-session-end.sh` (Claude Code Stop hook)
       - `.claude/hooks/pre-compact.sh` (before context compaction)
       - `.claude/hooks/session-checkpoint.sh` (high tool-call threshold)
 
