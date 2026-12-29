@@ -63,11 +63,27 @@ def _git(repo: Path, *args: str) -> bytes:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True).stdout
 
 
+def _runs_nowhere(name: str) -> bool:
+    """A test, or a document outside the program's own folders. A persona or skill
+    written in .md under src/ or .claude/ is read while the program runs."""
+    if name.startswith("tests/"):
+        return True
+    if name.startswith(("src/", "scripts/", ".claude/")):
+        return False
+    return PurePosixPath(name).suffix.lower() in _DOCUMENTS
+
+
 def job_files(source: Path, ref: str, base: str = "origin/main") -> tuple[list[str], list[str]]:
     """(files the job changes, the test files among them that still exist on it)."""
-    names = _git(source, "diff", "--name-only", f"{base}...{ref}").decode("utf-8").splitlines()
+    # --no-renames: a moved file must show its old path too, or code moved into
+    # tests/ (or renamed to .md) would look like nothing that runs.
+    names = (
+        _git(source, "diff", "--no-renames", "--name-only", f"{base}...{ref}")
+        .decode("utf-8")
+        .splitlines()
+    )
     alive = set(
-        _git(source, "diff", "--name-only", "--diff-filter=d", f"{base}...{ref}")
+        _git(source, "diff", "--no-renames", "--name-only", "--diff-filter=d", f"{base}...{ref}")
         .decode("utf-8")
         .splitlines()
     )
@@ -194,6 +210,8 @@ def hold(source: Path, ref: str, base: str = "origin/main") -> str:
         names, tests = job_files(source, ref, base)
         if all(PurePosixPath(n).suffix.lower() in _DOCUMENTS for n in names):
             return ""  # documents only, or nothing new: there is nothing to run
+        if all(_runs_nowhere(n) for n in names):
+            return ""  # tests and outside documents: nothing here runs in a window
         if not tests:
             return "the job changes code and brings no test, so nothing can show it works"
         found = houses()
