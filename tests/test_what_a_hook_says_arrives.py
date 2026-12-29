@@ -33,6 +33,15 @@ def _source(name: str) -> str:
 
 @pytest.mark.parametrize("name", TOOL_MOMENT_SPEAKERS)
 def test_a_tool_moment_speaker_uses_the_delivered_form(name):
+    # In a window where the edit reminder has already moved into the house (2026-11-15), there is no shell file:
+    # the same words must then be a registered tool-moment surface, which delivers them in that form.
+    if not (HOOKS / name).exists() and name == "wwnd-tool-prime.sh":
+        core = REPO / "src" / "divineos" / "core"
+        assert (core / "wwnd_tool_prime.py").is_file()
+        assert 'register("PreToolUse", "wwnd_tool_prime"' in (core / "hook_surfaces.py").read_text(
+            encoding="utf-8"
+        )
+        return
     assert "say_to_the_model PreToolUse" in _source(name)
 
 
