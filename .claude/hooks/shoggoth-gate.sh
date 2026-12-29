@@ -1,4 +1,8 @@
 #!/bin/bash
+# DELIBERATELY UNWIRED 2026-12-27, until mended. It blocks by word lists, and Dad said
+# no keyword enforcement (2026-12-17). The way back is its settings.json entry,
+# once it reads meaning. The detector module and its tests stay.
+#
 # Stop hook — shoggoth gate.
 #
 # Blocks the reply-send when action-claim words appear in the reply
