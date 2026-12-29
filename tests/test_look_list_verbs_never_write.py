@@ -194,6 +194,10 @@ _EXCUSED_FUNCTIONS: dict[tuple[str, str], tuple[str, frozenset[str]]] = {
 # (rename the command, drop the word from the list, or accept it). Listed so the
 # test passes on main today and goes red the moment a NEW writer appears.
 _ALLOWED_WRITES: dict[tuple[str, str], str] = {
+    ("show_hit_commands.py::cli.show", "sql-write"): (
+        "FINDING: showing one of his open rows counts it as read (read_one), on purpose"
+    ),
+    ("show_hit_commands.py::cli.show", ".commit("): ("FINDING: the same read count is committed"),
     ("emergency_completion_commands.py::ec_group.status", "log_event("): (
         "FINDING: status on an expired arm appends EMERGENCY_COMPLETION_EXPIRED to the ledger"
     ),
