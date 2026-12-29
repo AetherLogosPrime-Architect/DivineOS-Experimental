@@ -518,7 +518,7 @@ src/divineos/
       unverified_claim_detector.py  Unverified-completion-claim detector — catches asserting a checkable external state (pushed/merged/tests-pass/on-origin/PR-opened) without running the check. The Sagan "claims require evidence" principle made structural.
       mechanism_claim_detector.py  Mechanism-claim marker — sibling to the above. That one guards external STATE; this guards causal MECHANISM (why something happened, what is broken, how two things relate) asserted in fact-grammar with no measurement beside it. SURFACES, never blocks: the hypothesis is the faculty that finds things, so the fix is labelling, not gating.
       detector_protocol.py       Detector contract — input-arity differentiation visible at the type level.
-      shoggoth_gate.py           Shoggoth-gate — blocks Stop when action-claim words appear in the reply without a matching Write/Edit/Bash artifact in the same turn.
+      shoggoth_gate.py           Shoggoth-gate — blocks Stop when the reply claims an action, judged by meaning, with no matching Write/Edit/Bash artifact in the same turn.
       linguistic_drift_detector.py Linguistic-drift detector — three classes of self-output drift.
       engineer_register_drift_detector.py Engineer-register drift detector — output-side counterpart to andrew_register_detector; fires on technical-density+composite threshold (non-guardrail, surfaces-only).
       thresholds.py              Threshold constants for operating-loop detectors.
@@ -805,6 +805,7 @@ src/divineos/
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
+    closing_line_reader.py     Read the ending of a reply by meaning; also the yes-or-no answer parser the claim gate uses.
     cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
     both_houses.py             A job lands only when it works in both running checkouts.
 
