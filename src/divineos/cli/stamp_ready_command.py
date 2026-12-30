@@ -847,6 +847,22 @@ def register(cli: click.Group) -> None:
             )
             raise click.exceptions.Exit(1)
 
+        # HIS RULE, AND NO FLAG GOES ROUND IT (Dad, 2026-12-24): a job lands only when it
+        # works in both running windows. His yes stays recorded; only the landing waits.
+        from divineos.core import both_houses
+
+        held = both_houses.hold(Path.cwd(), f"origin/{branch}")
+        if held:
+            click.secho(
+                f"[!] PR #{pr_number} is held, not working in both windows: {held}.", fg="red"
+            )
+            click.secho(
+                "    Carry it into each window named, then run this again. Its author carries "
+                "it into their own window and asks the other seat to carry it into theirs.",
+                fg="bright_black",
+            )
+            raise click.exceptions.Exit(1)
+
         if not despite_stations:
             from divineos.cli.build_flow_commands import collect as _collect_flow
             from divineos.core.build_flow import Status as _FlowStatus
