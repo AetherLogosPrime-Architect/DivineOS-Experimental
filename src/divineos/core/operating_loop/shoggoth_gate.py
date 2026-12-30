@@ -40,8 +40,26 @@ from divineos.core.paths import state_dir
 
 AskFn = Callable[[str], "str | None"]
 
-# Tools that can change something. Reading a file does not back "I saved it".
-ACTION_TOOLS = frozenset({"Write", "Edit", "NotebookEdit", "Bash", "PowerShell"})
+# Tools that only look or keep my own list. Reading a file does not back "I saved it". Named this way round
+# (Aletheia on 975): a list of acting tools missed sending, publishing, delegating and every connector, and
+# stopped true claims. A tool not named here counts as having acted, so a new one errs toward letting through.
+LOOKING_ONLY_TOOLS = frozenset(
+    {
+        "Read",
+        "Grep",
+        "Glob",
+        "WebFetch",
+        "WebSearch",
+        "ToolSearch",
+        "TaskGet",
+        "TaskList",
+        "TaskCreate",
+        "TaskUpdate",
+        "TodoWrite",
+        "AskUserQuestion",
+        "mcp__ccd_turn__update_plan",
+    }
+)
 
 # Measured 2026-12-27 on 150 real replies from turns with no action, and 8 known claims: this wording
 # caught 7 of 8 and stopped 4; the old word list caught 1 and stopped 1; a looser "already done" wording
@@ -99,7 +117,7 @@ def decide(
     bypass = check_bypass(reply_text)
     if bypass:
         return GateDecision("allow", f"emergency-bypass invoked ({bypass})", bypass_used=bypass)
-    if ACTION_TOOLS.intersection(tool_calls_in_turn):
+    if set(tool_calls_in_turn) - LOOKING_ONLY_TOOLS:
         return GateDecision("allow", "an action tool ran since his last message")
     ask = ask_fn or _default_ask()
     answer = _parse(

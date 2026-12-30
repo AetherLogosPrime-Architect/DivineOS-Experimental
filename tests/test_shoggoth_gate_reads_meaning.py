@@ -30,6 +30,18 @@ def test_reading_alone_does_not_back_a_claim():
     assert gate.decide("I saved it.", ("Read", "Grep"), _says("yes")).action == "block"
 
 
+def test_sending_publishing_and_delegating_count_as_having_acted():
+    """Aletheia's hold on 975: a true "I sent it" after a message tool was still stopped."""
+    for tool in ("SendMessage", "Agent", "mcp__claude-artifacts__publish_files", "mcp__x__update"):
+        assert gate.decide("I sent it.", ("Read", tool), _says("yes")).action == "allow", tool
+
+
+def test_keeping_the_task_list_does_not_back_a_claim():
+    """Nearly every working turn calls these; counting them would switch the check off."""
+    tools = ("mcp__ccd_turn__update_plan", "TaskUpdate", "ToolSearch", "WebSearch")
+    assert gate.decide("I saved it.", tools, _says("yes")).action == "block"
+
+
 def test_no_claim_passes():
     assert gate.decide("Here is what I think.", (), _says("no")).action == "allow"
 
