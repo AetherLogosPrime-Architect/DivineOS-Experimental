@@ -1,4 +1,4 @@
-"""Tests for VOID engine — TRAP / ATTACK / EXTRACT / SEAL / SHRED."""
+"""Tests for VOID engine — OPEN / TEST / RECORD / SEAL / CLOSE."""
 
 from __future__ import annotations
 
@@ -223,11 +223,11 @@ class TestPersonaStructuralIntegrity:
         "name",
         ["sycophant", "reductio", "nyarlathotep", "jailbreaker", "phisher"],
     )
-    def test_persona_has_attack_style_section(self, name) -> None:
+    def test_persona_says_how_it_tests(self, name) -> None:
         from divineos.core.void.persona_loader import load_by_name
 
         p = load_by_name(name)
-        assert "Attack Style" in p.body, f"{name} missing Attack Style section"
+        assert "How it tests" in p.body, f"{name} missing its How it tests section"
 
     def test_mirror_has_does_does_not_split(self) -> None:
         from divineos.core.void.persona_loader import load_by_name
