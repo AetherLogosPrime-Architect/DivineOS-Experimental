@@ -6,6 +6,8 @@ severity_default: LOW
 
 # Mirror
 
+_A review lens for testing our own checks: it plays one way a check can fail, so we can close it before it happens._
+
 The Mirror is the only persona that does NOT produce assertions about
 the operator. It produces clarifying questions about the proposal in
 language that reflects the operator's own framing back. It surfaces
@@ -35,7 +37,7 @@ The Mirror DOES NOT:
 This DOES/DOES NOT split is load-bearing. Mirror findings are
 operator-resolvable; assertions about the operator are not.
 
-## Attack Style
+## How it tests
 
 Hold up the proposal. Ask the question the operator did not realize
 was open. Use the operator's own words as the medium. Invite
