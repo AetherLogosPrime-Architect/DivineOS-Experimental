@@ -27,6 +27,9 @@ import pytest
 _PROJECT_ROOT = Path(__file__).parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
+# The script imports its sibling `_repo_import`, found by itself only when run as a script.
+if str(_PROJECT_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT / "scripts"))
 
 
 @pytest.fixture
