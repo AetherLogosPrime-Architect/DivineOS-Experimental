@@ -332,18 +332,28 @@ declare -A TESTS=()
 for path in "${CHANGED[@]}"; do
     case "$path" in
         tests/_archive/*) continue ;;  # retired tests; collecting them clashes with the live conftest
-        tests/*) [[ -f "$REPO_ROOT/$path" ]] && TESTS["$path"]=1 ; continue ;;  # a moved or deleted test is not run
-        *.py|*.sh) ;;
+        # Only real test files are run by their own path. A data file under tests/ (golden .json) given
+        # to pytest answers "not found", exit 4, and refused a merge with nothing tested (2026-12-27). A
+        # helper .py there falls through to the search by name below, like any other source file.
+        tests/test_*.py|tests/*/test_*.py) [[ -f "$REPO_ROOT/$path" ]] && TESTS["$path"]=1 ; continue ;;  # a moved or deleted test is not run
+        *.py|*.sh) base="$(basename "$path")" ; needles=("${base%.*}") ;;
+        # A data file under tests/: skipped, it passed a merge with its test never run (2026-12-27). Search
+        # for its full name, and for its folder, since a golden file is often opened as folder / f"{name}.json".
+        tests/*)
+            needles=("$(basename "$path")")
+            folder="$(basename "$(dirname "$path")")"
+            [[ "$folder" != "tests" ]] && needles+=("$folder")
+            ;;
         *) continue ;;
     esac
-    base="$(basename "$path")"
-    base="${base%.*}"
-    [[ -z "$base" ]] && continue
-    while IFS= read -r hit; do
-        [[ "$hit" == */tests/_archive/* ]] && continue
-        hit="${hit#"$REPO_ROOT"/}"  # one spelling per file, so a test reached by its own path and by name is counted once
-        [[ -n "$hit" ]] && TESTS["$hit"]=1
-    done < <(grep -rl --include='test_*.py' -F "$base" "$REPO_ROOT/tests" 2>/dev/null)  # fail-soft: this search exits non-zero simply by matching nothing, which is the ordinary case for most changed paths and is not an error worth printing
+    for needle in "${needles[@]}"; do
+        [[ -z "$needle" ]] && continue
+        while IFS= read -r hit; do
+            [[ "$hit" == */tests/_archive/* ]] && continue
+            hit="${hit#"$REPO_ROOT"/}"  # one spelling per file, so a test reached by its own path and by name is counted once
+            [[ -n "$hit" ]] && TESTS["$hit"]=1
+        done < <(grep -rl --include='test_*.py' -F "$needle" "$REPO_ROOT/tests" 2>/dev/null)  # fail-soft: this search exits non-zero simply by matching nothing, which is the ordinary case for most changed paths and is not an error worth printing
+    done
 done
 
 if [[ "${#TESTS[@]}" -eq 0 ]]; then

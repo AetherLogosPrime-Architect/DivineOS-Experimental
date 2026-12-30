@@ -1,4 +1,8 @@
 #!/bin/bash
+# SUPERSEDED 2026-12-27: not registered any more. It only ran `exit 0`, after a
+# shell start, at the end of every reply (hook cleanup, Dad's yes that day).
+# Kept on disk because the record is append-only.
+#
 # Observability only (2026-08-03). Sourcing _lib.sh registers this script in
 # ~/.divineos/hook_timing.jsonl so the firing map can see it. Before this, 16
 # of 96 hooks were INVISIBLE rather than idle -- they could be running fine and

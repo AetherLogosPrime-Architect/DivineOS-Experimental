@@ -297,13 +297,25 @@ def _arm_must_read_for_errors(result: "RouterResult", event: str) -> None:
 _REGISTRY: dict[str, list[tuple[str, _Surface]]] = {e: [] for e in EVENTS}
 
 
+#: Surfaces that run BEFORE every other surface of their event, whatever order they were registered in.
+#: One doorbell runs its surfaces one after another inside one time limit, so only the first is sure to have
+#: run when the harness cuts it. ``front_door_settle`` is here because it confirms Dad's words onto his record.
+#: A name here that no real install registers guards nothing, and a test pins that every name is registered.
+RUN_FIRST: dict[str, tuple[str, ...]] = {"Stop": ("front_door_settle",)}
+
+
 def register(event: str, name: str, fn: _Surface) -> None:
-    """Attach a surface to an event. Order of registration is order of run."""
+    """Attach a surface to an event. Order of registration is order of run, except for ``RUN_FIRST``."""
     if event not in _REGISTRY:
         raise ValueError(f"unknown hook event {event!r}; known: {', '.join(EVENTS)}")
     if any(n == name for n, _ in _REGISTRY[event]):
         raise ValueError(f"surface {name!r} already registered for {event}")
-    _REGISTRY[event].append((name, fn))
+    first = RUN_FIRST.get(event, ())
+    if name in first:
+        ahead = sum(1 for n, _ in _REGISTRY[event] if n in first[: first.index(name)])
+        _REGISTRY[event].insert(ahead, (name, fn))
+    else:
+        _REGISTRY[event].append((name, fn))
 
 
 def registered(event: str) -> list[str]:

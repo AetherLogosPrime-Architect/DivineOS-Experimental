@@ -268,7 +268,24 @@ def let_through(tool_name: str, tool_input: dict, transcript_path: str | None = 
     return runs_only(str((tool_input or {}).get("command") or ""), _REMEDIES)
 
 
+def _bell_arms_itself() -> bool:
+    """True when this house's settings arm the letter bell at Stop, so nothing need be asked of me."""
+    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".")
+    try:
+        text = (root / ".claude" / "settings.json").read_text(encoding="utf-8")
+    except OSError:
+        return False  # could not look: keep asking, the safe side
+    return "letter_bell_rearm_stop.sh" in text
+
+
 def refusal(his_words: str) -> str:
+    bell = (
+        "letter through your doorbell, which arms itself when the reply ends.\n\n"
+        if _bell_arms_itself()
+        else "letter through your doorbell, so make sure it is listening before you stop: "
+        "bash scripts/letter_doorbell.sh <seat>, started with the tool's "
+        "run_in_background setting, never with a shell '&' (that form is refused)\n\n"
+    )
     return (
         "HE SPOKE TO YOU WHILE YOU WERE WORKING. Nothing more runs until this turn ends.\n\n"
         f'His words: "{his_words.strip()}"\n\n'
@@ -280,10 +297,8 @@ def refusal(his_words: str) -> str:
         "call was kept word for word.\n\n"
         "If he asked for work too, it is not lost: it stays in his message, and the "
         "next turn carries it. That next turn comes from his next prompt or from a "
-        "letter through your doorbell, so make sure it is listening before you stop: "
-        "bash scripts/letter_doorbell.sh <seat>, started with the tool's "
-        "run_in_background setting, never with a shell '&' (that form is refused)\n\n"
-        "Reading is allowed (Read, Grep, Glob), so a waiting letter can be opened "
+        + bell
+        + "Reading is allowed (Read, Grep, Glob), so a waiting letter can be opened "
         "while he is mid-sentence; writing back, building and pushing wait until you "
         "have answered him.\n\n"
         "Also allowed: Edit or Write of a .md note in your own memory folder, to "
