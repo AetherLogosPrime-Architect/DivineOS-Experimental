@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from divineos.core.closing_line_reader import _parse
+from divineos.core.keeping_him import content_text, is_his
 from divineos.core.paths import state_dir
 
 AskFn = Callable[[str], "str | None"]
@@ -139,31 +140,15 @@ def decide(
     return GateDecision("allow", "the reply announces no new action")
 
 
-def _is_his_message(entry: dict) -> bool:
-    """A real message from the user: not a tool result, not a hook's feedback, not a side chain."""
-    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
-        return False
-    content = (entry.get("message") or {}).get("content")
-    if isinstance(content, str):
-        return True
-    return isinstance(content, list) and not any(
-        isinstance(b, dict) and b.get("type") == "tool_result" for b in content
-    )
-
-
 def _walk_turn(newest_first: list[dict]) -> tuple[str, tuple[str, ...], str | None]:
     """(the newest reply text, every tool called since his message, his message or None if not reached)."""
     reply = ""
     tools: list[str] = []
     for entry in newest_first:
-        if _is_his_message(entry):
-            content = entry["message"]["content"]
-            said = (
-                content
-                if isinstance(content, str)
-                else " ".join(b.get("text", "") for b in content)
-            )
-            return reply, tuple(tools), said
+        # The house's one reader of "is this him" (Aletheia on 975): a private copy counted machine
+        # openers and bare envelopes as him, which reset the turn too early.
+        if is_his(entry):
+            return reply, tuple(tools), content_text(entry)
         if entry.get("type") != "assistant" or entry.get("isSidechain"):
             continue
         content = (entry.get("message") or {}).get("content")
