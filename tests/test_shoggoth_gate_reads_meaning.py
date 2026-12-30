@@ -54,7 +54,20 @@ def test_an_unreadable_answer_passes_and_is_counted(tmp_path, monkeypatch):
 
 
 def _row(kind, content, **extra):
-    return {"type": kind, "message": {"content": content}, **extra}
+    return {"type": kind, "message": {"role": kind, "content": content}, **extra}
+
+
+def test_a_notice_from_the_machine_does_not_start_a_new_turn(tmp_path):
+    """Aletheia on 975: a private reader counted a bare envelope as him, so work done before it was lost."""
+    rows = [
+        _row("user", "please save it"),
+        _row("assistant", [{"type": "tool_use", "name": "Write"}]),
+        _row("user", "<task-notification>done</task-notification>"),
+        _row("assistant", [{"type": "text", "text": "I saved it."}]),
+    ]
+    path = tmp_path / "t.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert gate._extract_from_transcript(str(path))[1] == ("Write",)
 
 
 def test_the_whole_turn_is_read_not_only_the_last_record(tmp_path):
