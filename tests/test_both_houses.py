@@ -189,6 +189,37 @@ def test_code_with_no_test_is_held_and_documents_are_not(world):
     assert bh.hold(source, "words", base="main") == ""
 
 
+@pytest.mark.parametrize(
+    ("changed", "passes"),
+    [
+        (["tests/test_slow.py", "docs/note.md"], True),
+        (["tests/test_slow.py", "src/thing.py"], False),
+        (["tests/test_slow.py", "src/persona.md"], False),
+        (["tests/test_slow.py", ".claude/settings.json"], False),
+    ],
+)
+def test_only_tests_and_outside_documents_run_nowhere(world, changed, passes):
+    """957 gave two slow tests more time; no test of it can fail without it."""
+    source, houses = world
+    _git(source, "checkout", "-qb", "slow", "main")
+    for name in changed:
+        _save(source, name, "def test_ok():\n    pass\n" if name.endswith(".py") else "x\n")
+    for seat, house in houses.items():
+        bh.record_house(house, seat)
+    assert (bh.hold(source, "slow", base="main") == "") is passes
+
+
+def test_code_moved_into_tests_is_still_held(world):
+    source, houses = world
+    _git(source, "checkout", "-qb", "moved", "main")
+    (source / "tests").mkdir(exist_ok=True)
+    _git(source, "mv", "src/thing.py", "tests/thing.py")
+    _git(source, "commit", "-qm", "moved")
+    for seat, house in houses.items():
+        bh.record_house(house, seat)
+    assert bh.hold(source, "moved", base="main") != ""
+
+
 def test_a_work_copy_is_not_a_running_house(tmp_path, monkeypatch):
     monkeypatch.setenv("DIVINEOS_SHARED_DIR", str(tmp_path / "shared"))
     (tmp_path / "copy").mkdir()
