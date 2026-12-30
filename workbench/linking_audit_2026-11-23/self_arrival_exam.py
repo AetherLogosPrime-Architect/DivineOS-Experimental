@@ -103,19 +103,10 @@ def collected_texts() -> list[str]:
     A file whose text is here but absent from the cache was asked about and had no vector."""
     from divineos.core import memory_linkage_retriever as r
 
-    loaders = (
-        r._load_corrections,
-        r._load_knowledge,
-        r._load_wall,
-        r._load_exploration,
-        r._load_letters,
-        r._load_worklist,
-        r._load_moments,
-    )
     r._COLLECTED.clear()
     r._MODE = "collect"
     try:
-        for loader in loaders:
+        for loader in r.shelf_loaders():
             loader()
     finally:
         r._MODE = "drawer"

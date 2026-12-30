@@ -252,6 +252,10 @@ def challenge_message(current_tool_count: int) -> str:
         "BRIEFING-ID CHALLENGE — prove your context is fresh. State your current "
         "briefing-ID from memory (do NOT look it up) via:\n"
         "  divineos briefing-id <id>\n"
+        "Run it bare, as the whole command on its own line. The gate lets a leading `cd <folder> &&` and a "
+        "trailing `| tail`, `| head` or `| grep` through; any other pipe (`cut`, for one), a `;` or `&&` after "
+        "it, or anything chained before it makes the gate treat the line as ordinary work and challenge you "
+        "again.\n"
         "If you cannot recall it, the briefing has faded from your context — "
         "reload it: divineos briefing (issues a new ID)."
     )

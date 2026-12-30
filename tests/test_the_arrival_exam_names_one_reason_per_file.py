@@ -146,3 +146,11 @@ def test_the_file_a_lane_item_names_is_found_by_its_whole_stem_only(exam):
     itself = SimpleNamespace(id="exploration:05_x", title="05_x", content="")
     assert not exam.is_this_file(neighbour, "05_x", "")
     assert exam.is_this_file(itself, "05_x", "")
+
+
+def test_the_exam_asks_the_lane_for_its_shelves(exam, monkeypatch):
+    """A shelf added to the lane is read by the exam too, so it is never reported as never indexed."""
+    from divineos.core import memory_linkage_retriever as r
+
+    monkeypatch.setattr(r, "shelf_loaders", lambda: (lambda: r._COLLECTED.append("new shelf"),))
+    assert "new shelf" in exam.collected_texts()

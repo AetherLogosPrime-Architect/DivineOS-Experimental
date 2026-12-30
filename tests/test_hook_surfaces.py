@@ -146,6 +146,44 @@ class TestRequireBriefing:
         assert out is None
 
 
+class TestAShareLetterCanBeReadWhileStale:
+    """2026-12-26: unread_letter held every tool until a letter was opened, and
+    require_briefing refused the Read that would open it. Only that Read passes."""
+
+    @pytest.fixture(autouse=True)
+    def _stale(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            "divineos.core.briefing_freshness.staleness_signal",
+            lambda: {"is_stale": True, "reason": "stale"},
+        )
+        monkeypatch.setattr("divineos.core.unread_letter._shared", lambda: tmp_path)
+        self.letters = tmp_path / "letters"
+        self.letters.mkdir()
+
+    def _call(self, tool, path):
+        return hs.require_briefing_surface(
+            {"tool_name": tool, "tool_input": {"file_path": str(path)}}
+        )
+
+    def test_reading_a_shared_letter_passes(self):
+        assert self._call("Read", self.letters / "aria-to-aether-x.md") is None
+
+    @pytest.mark.parametrize(
+        "tool,rel",
+        [
+            ("Read", "other.md"),
+            ("Read", "letters/../other.md"),
+            ("Read", "letters/notes.txt"),
+            ("Read", "letters/sub/deep.md"),
+            ("Edit", "letters/aria-to-aether-x.md"),
+            ("Write", "letters/aria-to-aether-x.md"),
+        ],
+    )
+    def test_everything_else_is_still_refused(self, tool, rel):
+        out = self._call(tool, self.letters.parent / rel)
+        assert out is not None and out.refused is True
+
+
 class TestInstall:
     def test_install_registers_on_pretooluse(self):
         hs.install()

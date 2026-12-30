@@ -9,9 +9,11 @@ tests/test_the_push_wrapper_reads_both_halves_of_a_refspec.py. The long form
 `HEAD:refs/heads/branch` is not: the wrapper keeps `refs/heads/branch` as the
 branch name and then asks the remote for `refs/heads/refs/heads/branch`.
 
-Marked ``xfail(strict=True)``: it passes quietly as an expected failure today and
-turns into a real failure the day the helper is repaired, which forces the marker
-out. Nothing here changes the helper.
+REPAIRED 2026-12-12: the wrapper now drops a leading ``refs/heads/`` from the
+destination before asking the remote for it. This test was marked
+``xfail(strict=True)`` so that it would turn into a real failure the day the helper
+was repaired and force the marker out; the repair turned it red, as designed, and
+the marker is now removed so it is an ordinary passing test that guards the fix.
 
 What would make the reproduction test wrong: it runs the real wrapper against a
 local bare repository, so it proves nothing about a network remote or a
@@ -91,11 +93,6 @@ def _remote_has(repo: Path, ref: str) -> bool:
     return bool(out.strip())
 
 
-@pytest.mark.xfail(
-    raises=AssertionError,
-    strict=True,
-    reason="reproduces: a push named by its full path lands, and the helper reports it as PUSH_FAILED_silently (exit 22)",
-)
 def test_a_full_path_refspec_that_landed_is_reported_as_landed(repo: Path):
     result = _wrapper(repo, f"HEAD:refs/heads/{DEST}")
     assert _remote_has(repo, f"refs/heads/{DEST}"), (

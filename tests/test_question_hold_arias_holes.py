@@ -11,7 +11,15 @@ Each test below failed against b4d3271df first.
 
 from __future__ import annotations
 
+import time
+
 import pytest
+
+
+def _his(qh, monkeypatch, said):
+    """His latest real message is ``said``, filed a moment ago."""
+    filed = time.time() - 5
+    monkeypatch.setattr(qh, "_his_latest", lambda: (said, filed))
 
 
 @pytest.fixture
@@ -39,15 +47,14 @@ LETTER = "family/letters/aria-to-aether-x.md"
 # 3. Away needs his own away words ---------------------------------------------
 
 
-@pytest.mark.parametrize("said", ["ok go ahead", "proceed", "continue, etc etc", "yes go ahead"])
-def test_go_ahead_and_proceed_are_not_away(qh, monkeypatch, said):
-    # Dad, 2026-10-06: "ok go ahead, proceed, continue ... should not be treated
-    # as permission to volley ... otherwise the above phrases mean i am currently
-    # here". They are his words, so provenance alone would have let them through.
-    monkeypatch.setattr(qh, "_his_latest_words", lambda: said + " and keep building the thing")
-    with pytest.raises(ValueError, match="stepping away|going to bed|volley"):
-        qh.step_away(said + " and keep building the thing")
-    assert qh.is_away() is None
+# Whether his words MEAN away is read by the seat, never matched by the code (the
+# fixed phrases turned down his own "Yes go ahead and volley", 2026-12-24). What
+# the code holds is that he typed them, and that his whole message is kept.
+def test_the_whole_message_is_kept_beside_a_quote_cut_from_it(qh, monkeypatch, tmp_path):
+    said = "dont go into volley mode, i am right here"
+    _his(qh, monkeypatch, said)
+    state = qh.step_away("go into volley mode")
+    assert state["his_message"] == said
 
 
 @pytest.mark.parametrize(
@@ -58,9 +65,33 @@ def test_go_ahead_and_proceed_are_not_away(qh, monkeypatch, said):
         "go into volley mode",
         "heading to bed",
         "i am stepping away for dinner",
+        "Yes go ahead and volley",
     ],
 )
 def test_his_own_away_words_open_volley_mode(qh, monkeypatch, said):
-    monkeypatch.setattr(qh, "_his_latest_words", lambda: said)
+    _his(qh, monkeypatch, said)
     assert qh.step_away(said)["his_words"] == said
     assert qh.is_away()
+
+
+def _two_seats(qh, monkeypatch, tmp_path, seat):
+    monkeypatch.setattr(qh, "_home", lambda: tmp_path / seat)
+    monkeypatch.setattr(qh, "AWAY", tmp_path / ".divineos-shared" / "dad_stepped_away.json")
+
+
+def test_said_in_one_house_it_is_heard_in_the_other_and_wakes_it(qh, monkeypatch, tmp_path):
+    _two_seats(qh, monkeypatch, tmp_path, ".divineos")
+    _his(qh, monkeypatch, "im stepping away, you and Aether volley")
+    qh.step_away("you and Aether volley")
+    _two_seats(qh, monkeypatch, tmp_path, ".divineos-aria")
+    assert qh.is_away()
+    letter = next((tmp_path / ".divineos-shared" / "letters").glob("aether-to-aria-*.md"))
+    assert "im stepping away" in letter.read_text(encoding="utf-8")
+
+
+def test_a_newer_message_of_his_ends_it_with_no_hook_run(qh, monkeypatch, tmp_path):
+    _his(qh, monkeypatch, "going to bed, you two volley")
+    qh.step_away("going to bed, you two volley")
+    monkeypatch.setattr(qh, "_his_latest", lambda: ("im back", time.time() + 60))
+    assert qh.is_away() is None
+    assert qh.AWAY.exists()

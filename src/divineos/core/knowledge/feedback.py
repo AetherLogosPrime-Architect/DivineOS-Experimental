@@ -42,15 +42,23 @@ def _adjust_confidence(
     delta: float,
     floor: float = 0.1,
     cap: float = 1.0,
+    conn: Any = None,
 ) -> float | None:
     """Adjust confidence on a knowledge entry in-place.
 
     This is metadata (belief strength), not content — so in-place update
     is appropriate (same pattern as record_access updating access_count).
 
+    A caller that already holds an open write passes its own connection:
+    a second connection in the same process would wait on the first, which
+    is waiting on the caller (a self-deadlock that ends as "database is
+    locked"). The caller then owns the commit.
+
     Returns the new confidence, or None if the entry doesn't exist.
     """
-    conn = _get_connection()
+    own = conn is None
+    if own:
+        conn = _get_connection()
     try:
         row = conn.execute(
             "SELECT confidence FROM knowledge WHERE knowledge_id = ? AND superseded_by IS NULL",
@@ -64,10 +72,12 @@ def _adjust_confidence(
             "UPDATE knowledge SET confidence = ?, updated_at = ? WHERE knowledge_id = ?",
             (new_conf, time.time(), knowledge_id),
         )
-        conn.commit()
+        if own:
+            conn.commit()
         return new_conf
     finally:
-        conn.close()
+        if own:
+            conn.close()
 
 
 def _resolve_lesson(lesson_id: str) -> None:
@@ -308,10 +318,12 @@ def health_check() -> dict[str, Any]:
                 noise_superseded += 1
                 continue
 
-            new_conf = _adjust_confidence(entry["knowledge_id"], -DECAY_HEAVY, floor=0.1)
+            new_conf = _adjust_confidence(
+                entry["knowledge_id"], -DECAY_HEAVY, floor=0.1, conn=conn_noise
+            )
             if new_conf is not None:
                 noise_penalized += 1
-        if noise_superseded:
+        if noise_superseded or noise_penalized:
             conn_noise.commit()
     finally:
         conn_noise.close()

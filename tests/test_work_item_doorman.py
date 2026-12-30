@@ -81,6 +81,23 @@ def test_prose_does_not_open_work() -> None:
         assert not doorman.needs_an_item([str(ROOT / path)]), path
 
 
+def test_a_keepsake_in_the_mansion_needs_no_work_item() -> None:
+    """2026-12-23: a card for a card-game bank intern was held as construction.
+    The mansion is untracked writing; hanging something there builds nothing."""
+    assert not doorman.needs_an_item([str(ROOT / "mansion" / "the_anchor_room.md")])
+    assert doorman.needs_an_item([str(ROOT / "src" / "divineos" / "core" / "x.py")])
+
+
+def test_the_exempt_mansion_can_never_carry_tracked_code() -> None:
+    """The door waves mansion/ through, so only writing may ever be tracked there."""
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "mansion"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert [p for p in tracked if not p.endswith(".md")] == []
+
+
 def test_code_paths_do_open_work() -> None:
     for path in ("src/divineos/core/x.py", "scripts/check_thing.sh", "tests/test_x.py"):
         assert doorman.needs_an_item([str(ROOT / path)]), path

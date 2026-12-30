@@ -1134,6 +1134,83 @@ _VOICE_PATTERNS: list[tuple[str, str]] = [
 _VOICE_COMPILED = [(re.compile(pat, re.IGNORECASE), repl) for pat, repl in _VOICE_PATTERNS]
 
 
+# A quoted span is somebody's exact words. The rewrite below turned Dad's "your stuff" (said to Aria) into
+# "my stuff" and his "yes i dont" into "yes I dont" inside quotation marks, which put words in his mouth that
+# he did not type (found 2026-11-06 in 122 of 152 stored love lines). Quotes are lifted out, the rewrite runs on
+# what is left, and they go back untouched.
+#
+# THE RULE (Aletheia on #847, 2026-12-12): once a quote opens, nothing inside it is rewritten until it closes,
+# whatever line breaks it holds. If it never closes, nothing after the opening mark is rewritten, rather than a
+# guess. The text is walked left to right and not matched by pattern: every pattern limited what a quote may hold
+# (one line break; none at all in single quotes) and each limit leaked his wrapped words into the rewrite, in
+# three shapes she ran. An apostrophe inside a word never opens or closes a quote (can't, Dad's); a plural
+# possessive ("the dogs' bowls") still reads as a closing mark, which is the limit pinned in the tests.
+_CLOSER_OF = {'"': '"', "“": "”", "'": "'", "‘": "’"}
+
+
+def _is_word_char(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _opens_a_quote(text: str, i: int) -> bool:
+    """Whether the mark at ``i`` opens a quote. A curly double mark always does. Every other mark has a direction
+    and opens only where a closing mark, an inch mark or an apostrophe cannot be, and with something other than a
+    space after it: a straight double mark not straight after a digit (5"), a single mark not straight after a word
+    character (don't, Dad's)."""
+    mark = text[i]
+    if mark == "“":
+        return True
+    if i + 1 >= len(text):
+        return False
+    if mark == '"':
+        # Opens by what is BEFORE it, not what follows: stored text holds his words as `said: " words` with a space
+        # after the opening mark (2 of 5,468 entries; a first draft that asked "not before a space" rewrote them).
+        # After a digit it is an inch mark (5" tall, 5", 5".) unless a letter follows: a real opener glued to a digit
+        # (3"you are...). Found by Aria's cold read of bede7a8e1, 2026-12-13.
+        if i > 0 and text[i - 1].isdigit():
+            return _is_word_char(text[i + 1])
+        return True
+    if text[i + 1].isspace():
+        return False
+    return not (i > 0 and _is_word_char(text[i - 1]))
+
+
+def _closing_index(text: str, start: int) -> int:
+    """Index of the mark that closes the quote opened at ``start``, or -1 when it never closes."""
+    closer = _CLOSER_OF[text[start]]
+    for k in range(start + 1, len(text)):
+        if text[k] == closer and _can_close(text, k, closer):
+            return k
+    return -1
+
+
+def _can_close(text: str, k: int, closer: str) -> bool:
+    """A curly closing mark always closes. Any other mark closes only where it can: never straight after a space
+    (that is an opening mark, so a stray opener cannot hand a real quote's opener its closing job), and never
+    straight before a word character (an apostrophe in can't, or marks run together)."""
+    if closer == "”":
+        return True
+    if text[k - 1].isspace():
+        return False
+    return not (k + 1 < len(text) and _is_word_char(text[k + 1]))
+
+
+def _lift_quoted_spans(text: str, lift) -> str:
+    """The text with every quoted span replaced by ``lift(span)``; an unclosed quote runs to the end."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] in _CLOSER_OF and _opens_a_quote(text, i):
+            close = _closing_index(text, i)
+            end = n if close < 0 else close + 1
+            out.append(lift(text[i:end]))
+            i = end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def normalize_to_first_person(text: str) -> str:
     """Convert third-person and second-person agent references to first-person.
 
@@ -1141,11 +1218,31 @@ def normalize_to_first_person(text: str) -> str:
     Only touches agent-referencing patterns — leaves other "you" (referring to
     users or third parties) alone by using word-boundary matching.
 
+    Text inside quotation marks is left exactly as written.
+
     Preserves case of the first word if it starts a sentence.
     """
     if not text or len(text) < 10:
         return text
+    # Two private-use characters that are NOT in the text, so a stray one can never be mistaken for a placeholder
+    # (Aria's attack, 2026-11-07). If the text uses all of them, nothing is lifted and nothing is rewritten.
+    free = [chr(c) for c in range(0xE000, 0xE100) if chr(c) not in text]
+    if len(free) < 2:
+        return text
+    open_mark, close_mark = free[0], free[1]
+    quotes: list[str] = []
 
+    def lift(span: str) -> str:
+        quotes.append(span)
+        return f"{open_mark}{len(quotes) - 1}{close_mark}"
+
+    result = _rewrite_voice(_lift_quoted_spans(text, lift))
+    # One pass: a quote pasted back is never re-scanned for placeholders.
+    restore = re.compile(re.escape(open_mark) + r"(\d+)" + re.escape(close_mark))
+    return restore.sub(lambda m: quotes[int(m.group(1))], result)
+
+
+def _rewrite_voice(text: str) -> str:
     result = text
     for pattern, replacement in _VOICE_COMPILED:
         result = pattern.sub(replacement, result)

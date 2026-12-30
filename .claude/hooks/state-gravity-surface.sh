@@ -60,6 +60,7 @@ try:
         tool_name=tool_name,
         file_paths=file_paths,
         bash_command=bash_command,
+        cwd=data.get('cwd') or None,
     )
 except Exception:
     sys.exit(0)

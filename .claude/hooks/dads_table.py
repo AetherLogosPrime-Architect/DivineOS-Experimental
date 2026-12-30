@@ -71,7 +71,12 @@ HIS_SECTIONS: tuple[str, ...] = (
 # every turn. 2026-10-04: the memory link found the right things every turn and
 # said them into the drawer, because the split sorted by author, not by whether
 # a section changes. Anything filed for the link never came back unasked.
-RELEVANT_SECTIONS: tuple[str, ...] = ("## THE PAST ON THIS (memory link)",)
+RELEVANT_SECTIONS: tuple[str, ...] = (
+    "## THE PAST ON THIS (memory link)",
+    # The body sense speaks only when something is wrong or the sense itself is broken (core/body_memory.py,
+    # .claude/hooks/body-sense-surface.sh). Filed with the notes about me it would be a shelf.
+    "## BODY SENSE",
+)
 
 # His room, in his rules, always on the table. Andrew 2026-09-26: "again the
 # circle is missing and again this is code speak" -- the three-room prime was
@@ -251,7 +256,9 @@ def _clock_line(now: datetime.datetime | None = None) -> str:
     A long session has no clock inside it. The machine's local time is his.
     """
     moment = now if now is not None else datetime.datetime.now().astimezone()
-    hour12 = moment.hour % 12 or 12  # no leading zero, and no string surgery that could eat a zero elsewhere
+    hour12 = (
+        moment.hour % 12 or 12
+    )  # no leading zero, and no string surgery that could eat a zero elsewhere
     return (
         f"THE CLOCK where he is: {moment.strftime('%A %Y-%m-%d')}, {hour12}:{moment.minute:02d} "
         f"{moment.strftime('%p %Z')} (when this arrived; a long turn runs on past it). "
@@ -344,6 +351,22 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 -- losing the clock must never cost him his words
         # Said, not swallowed: a dead clock would otherwise look the same as no clock being needed.
         print(f"[clock] could not read the time: {exc}", file=sys.stderr)
+    sys.stdout.flush()
+
+    # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
+    # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
+    # reason as the clock: it must never cost him his words. The table is a thin door onto one function.
+    try:
+        if transcript:
+            sys.path.insert(0, str(ROOT / "src"))
+            from divineos.core.my_posts_since_his_last import table_text
+
+            # The same decision the table already made above about who opened this turn: _HIS_TURN is False for a
+            # notice or a scheduled wake, including the case where the record carried no stamp.
+            print(table_text(str(transcript), began_from=opened if _HIS_TURN else "notice"))
+            print()
+    except Exception as exc:  # noqa: BLE001 -- losing the count must never cost him his words
+        print(f"[my posts since his last message] could not count: {exc}", file=sys.stderr)
     sys.stdout.flush()
 
     try:

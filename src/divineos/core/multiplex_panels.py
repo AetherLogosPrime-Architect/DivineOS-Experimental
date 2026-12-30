@@ -315,7 +315,9 @@ def _exploration_count(occupant: str | None = None) -> int | None:
         from pathlib import Path
         import re as _re
 
-        subdir = (occupant or "aether").lower()
+        from divineos.core.sibling_audit_rounds import acting_seat
+
+        subdir = (occupant or acting_seat()).lower()
         candidates = [
             Path(f"exploration/{subdir}"),
             Path.cwd() / "exploration" / subdir,
@@ -336,9 +338,15 @@ def _corrections_panel_content() -> str:
     Shows count of open corrections + snippet of newest. Falls back on failure.
     """
     try:
-        from divineos.core.corrections import open_corrections
+        from divineos.core.corrections import HeldShelfUnreadable, open_corrections_for_display
 
-        opens = open_corrections() or []
+        try:
+            opens = open_corrections_for_display() or []
+        except HeldShelfUnreadable:
+            return (
+                "My corrections surface cannot see his held shelf right now, so I am not "
+                "showing any of his corrections here. That is not the same as having none."
+            )
     except Exception:  # noqa: BLE001
         return (
             "My corrections surface is currently unreadable. "

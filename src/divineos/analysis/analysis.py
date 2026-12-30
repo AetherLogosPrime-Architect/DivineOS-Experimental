@@ -81,24 +81,6 @@ def analyze_session(file_path: Path) -> AnalysisResult:
         for check in (quality_report.checks if hasattr(quality_report, "checks") else [])
     ]
 
-    # Convert feature tone shifts to the format extract_lessons expects
-    # Include sequence/before_message/previous_tone for recovery arc pairing
-    tone_shifts_for_lessons: list[dict[str, Any]] | None = None
-    if hasattr(features, "tone_shifts") and features.tone_shifts:
-        tone_shifts_for_lessons = [
-            {
-                "direction": "negative" if ts.new_tone == "negative" else "positive",
-                "previous_tone": ts.previous_tone,
-                "new_tone": ts.new_tone,
-                "trigger": ts.trigger_action,
-                "user_response": getattr(ts, "after_message", ""),
-                "before_message": getattr(ts, "before_message", ""),
-                "sequence": ts.sequence,
-            }
-            for ts in features.tone_shifts
-            if ts.previous_tone != ts.new_tone
-        ]
-
     # Convert error recovery entries to aggregate counts
     error_recovery_for_lessons: dict[str, Any] | None = None
     if hasattr(features, "error_recovery") and features.error_recovery:
@@ -123,7 +105,6 @@ def analyze_session(file_path: Path) -> AnalysisResult:
     lessons_raw = extract_lessons_from_report(
         checks_list,
         session_id,
-        tone_shifts_for_lessons,
         error_recovery_for_lessons,
         edit_read_pairings=edit_read_for_lessons,
     )
