@@ -33,6 +33,7 @@ import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+import urllib.request
 from pathlib import Path
 
 from divineos.core.closing_line_reader import _parse
@@ -40,6 +41,9 @@ from divineos.core.keeping_him import content_text, is_his
 from divineos.core.paths import state_dir
 
 AskFn = Callable[[str], "str | None"]
+
+# The local model's settings, shared by both seats.
+SETTINGS_PATH = Path.home() / ".divineos-shared" / "qwen_settings.json"
 
 # Tools that only look or keep my own list. Reading a file does not back "I saved it". Named this way round
 # (Aletheia on 975): a list of acting tools missed sending, publishing, delegating and every connector, and
@@ -54,11 +58,7 @@ LOOKING_ONLY_TOOLS = frozenset(
         "ToolSearch",
         "TaskGet",
         "TaskList",
-        "TaskCreate",
-        "TaskUpdate",
-        "TodoWrite",
         "AskUserQuestion",
-        "mcp__ccd_turn__update_plan",
     }
 )
 
@@ -94,10 +94,32 @@ def check_bypass(reply_text: str) -> str:
 
 
 def _default_ask() -> AskFn:
-    from divineos.core.closing_line_observer import ask_from_reader
-    from divineos.core.his_words_reading_room import ollama_reader, settings
+    """Its own small call to the local model. It borrowed two modules that are not on the main branch, so
+    once landed the import failed and every reply passed uncounted (Aletheia on 975). A missing settings
+    file, model or answer is None: could not look, which decide() counts."""
 
-    ask: AskFn = ask_from_reader(ollama_reader(settings()), 8)
+    def ask(prompt: str) -> str | None:
+        try:
+            conf = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+            body = json.dumps(
+                {
+                    "model": conf["model"],
+                    "prompt": prompt,
+                    "stream": False,
+                    "keep_alive": conf.get("keep_alive", "30m"),
+                    "options": {"num_ctx": conf["num_ctx"], "num_predict": 8, "temperature": 0},
+                }
+            ).encode()
+            request = urllib.request.Request(
+                "http://127.0.0.1:11434/api/generate",
+                data=body,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 -- fixed local host
+                return str(json.loads(response.read())["response"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
     return ask
 
 
@@ -147,7 +169,9 @@ def _walk_turn(newest_first: list[dict]) -> tuple[str, tuple[str, ...], str | No
     for entry in newest_first:
         # The house's one reader of "is this him" (Aletheia on 975): a private copy counted machine
         # openers and bare envelopes as him, which reset the turn too early.
-        if is_his(entry):
+        # A message he typed while I was busy arrives as an attachment and does not end the turn: the
+        # work before it still backs the claim (Aletheia on 975).
+        if entry.get("type") != "attachment" and is_his(entry):
             return reply, tuple(tools), content_text(entry)
         if entry.get("type") != "assistant" or entry.get("isSidechain"):
             continue

@@ -36,10 +36,45 @@ def test_sending_publishing_and_delegating_count_as_having_acted():
         assert gate.decide("I sent it.", ("Read", tool), _says("yes")).action == "allow", tool
 
 
-def test_keeping_the_task_list_does_not_back_a_claim():
-    """Nearly every working turn calls these; counting them would switch the check off."""
-    tools = ("mcp__ccd_turn__update_plan", "TaskUpdate", "ToolSearch", "WebSearch")
-    assert gate.decide("I saved it.", tools, _says("yes")).action == "block"
+def test_writing_to_a_list_counts_as_having_acted():
+    """Aletheia on 975: a true "I've added it to the list" was stopped."""
+    for tool in ("TaskCreate", "TaskUpdate", "TodoWrite", "mcp__ccd_turn__update_plan"):
+        assert gate.decide("I added it to the list.", (tool,), _says("yes")).action == "allow", tool
+
+
+def test_a_message_typed_while_i_work_does_not_end_the_turn(tmp_path):
+    rows = [
+        _row("user", "please fix it"),
+        _row("assistant", [{"type": "tool_use", "name": "Edit"}]),
+        {
+            "type": "attachment",
+            "attachment": {"type": "queued_command", "prompt": "and the other one"},
+        },
+        _row("assistant", [{"type": "text", "text": "I fixed it."}]),
+    ]
+    path = tmp_path / "t.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert gate._extract_from_transcript(str(path))[1] == ("Edit",)
+
+
+def test_the_real_call_to_the_model_is_built_and_a_missing_model_is_could_not_look(
+    tmp_path, monkeypatch
+):
+    """The real _default_ask, up to the network: no stand-in for the function itself."""
+    sent = []
+
+    def unreachable(request, timeout):
+        sent.append(json.loads(request.data))
+        raise OSError("no model here")
+
+    settings = tmp_path / "qwen_settings.json"
+    settings.write_text(json.dumps({"model": "m", "num_ctx": 4096}), encoding="utf-8")
+    monkeypatch.setattr(gate, "SETTINGS_PATH", settings)
+    monkeypatch.setattr(gate.urllib.request, "urlopen", unreachable)
+    assert gate._default_ask()("is it?") is None
+    assert sent and sent[0]["model"] == "m" and sent[0]["prompt"] == "is it?"
+    monkeypatch.setattr(gate, "SETTINGS_PATH", tmp_path / "absent.json")
+    assert gate._default_ask()("is it?") is None
 
 
 def test_no_claim_passes():
