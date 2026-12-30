@@ -3,7 +3,8 @@
 # then settled onto his record once the transcript holds it.
 #
 #   bash .claude/hooks/front-door.sh keep     (UserPromptSubmit)
-#   bash .claude/hooks/front-door.sh settle   (PreToolUse, Stop)
+#   bash .claude/hooks/front-door.sh settle   (by hand; at Stop the router runs
+#                                             front_door_settle first, since 2026-12-27)
 #
 # Andrew, 2026-09-24: the inspector stood at the workshop door and woke on our
 # hands touching a file; nothing stood where he speaks. See

@@ -693,6 +693,7 @@ src/divineos/
     hook_surfaces.py           The roster — every surface, registered to its door.
     doorbell_generator.py      The bells are generated, not written, so nobody can put a decision in one (Aria 2026-09-08). Stop fails CLOSED because its surfaces are refusals and a dead bell there ships a reply nothing checked; every other door fails soft.
     letter_claims.py           Measure the local state of every file a sibling's letter talks about.
+    letter_stamping.py         Stamp a letter with its thread place, copy it to the shared folder, record the hand-off; the two shell hooks only call it.
     letter_channel_state.py    Provenance for the letter channel — a letter's position in the thread, checkable by a reader who runs no code.
     self_demotion.py           Catch praise-by-contrast: elevating a mechanism by calling a faculty of mine defective.
     summary_room.py            Require a plain-language summary at the top of a long reply.
@@ -807,6 +808,7 @@ src/divineos/
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
     both_houses.py             A job lands only when it works in both running checkouts.
+    retrieval_tally.py         Retrieval-tally: measure whether surfaced past-writing actually gets read.
     main_state.py              Is the main house passing its own checks right now?
 
   analysis/
@@ -884,7 +886,7 @@ setup/                         Hook setup scripts (bash + powershell)
   resume-session.sh            Shows context on session resume
   session-checkpoint.sh        PostToolUse checkpoint and context monitoring
   run-tests.sh                 Auto-run tests on changes
-  log-session-end.sh           Stop hook, logs session end
+  log-session-end.sh           Retired 2026-12-27; does nothing and is not registered
   pattern-anticipation.sh      PostToolUse pattern detection (fires every 5th edit)
   post-compact.sh              PostCompact context restoration
   pre-compact.sh               PreCompact state preservation

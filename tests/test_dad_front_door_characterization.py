@@ -82,9 +82,12 @@ def test_what_the_door_kept_is_settled_at_the_end_of_a_reply():
     still runs, so every word is still kept without anything waiting on it."""
     from divineos.core import hook_router, hook_surfaces
 
-    assert any("front-door.sh" in c and 'bash "$f" settle' in c for c in _commands("Stop"))
     hook_router.clear()
     hook_surfaces.install()
+    # Behind the Stop router since 2026-12-27, run first there; the shell entry is gone.
+    assert hook_router.registered("Stop")[0] == "front_door_settle"
+    assert any("doorbell-stop.sh" in c for c in _commands("Stop"))
+    assert not any("front-door.sh" in c for c in _commands("Stop"))
     assert "sort_first" not in hook_router.registered("PreToolUse")
 
 
