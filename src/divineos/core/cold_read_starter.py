@@ -133,7 +133,9 @@ def _run_tests(worktree: Path, tests: list[str], xml_name: str, timeout: int) ->
         cwd=worktree,
         capture_output=True,
         timeout=timeout,
-        env={**os.environ, "PYTHONPATH": env_path},
+        # No compiled copies: a source file rewritten within a second at the same size would otherwise be run from
+        # the first run's copy, and removing the change would remove nothing (main went red on this, 2026-12-29).
+        env={**os.environ, "PYTHONPATH": env_path, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     return _count(xml_path)
 

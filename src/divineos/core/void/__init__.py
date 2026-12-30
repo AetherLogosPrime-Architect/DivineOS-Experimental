@@ -12,7 +12,7 @@ Public API:
 * ``divineos.core.void.ledger`` — separate hash-chained void ledger
 * ``divineos.core.void.finding`` — Finding dataclass + severity
 * ``divineos.core.void.persona_loader`` — markdown persona parsing
-* ``divineos.core.void.engine`` — TRAP/ATTACK/EXTRACT/SEAL/SHRED orchestrator
+* ``divineos.core.void.engine`` — OPEN/TEST/RECORD/SEAL/CLOSE orchestrator
 
 CLI surface in ``divineos.cli.void_commands``.
 """

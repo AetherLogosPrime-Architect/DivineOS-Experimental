@@ -475,7 +475,7 @@ src/divineos/
       ledger.py                VOID separate hash-chained ledger.
       mode_marker.py           VOID adversarial-mode marker — write/read/clear protocol.
       persona_loader.py        VOID persona loader — parses markdown persona definitions.
-      engine.py                VOID engine — TRAP / ATTACK / EXTRACT / SEAL / SHRED orchestrator.
+      engine.py                VOID engine — OPEN / TEST / RECORD / SEAL / CLOSE orchestrator.
     supervisor/
       __init__.py              Supervisor — circuit-breaker / chronic-failure handling (claim 0d628d8e).
       circuit_breaker.py       Circuit-breaker primitive — three-strikes module-tripping with explicit reset.
@@ -809,6 +809,7 @@ src/divineos/
     cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
     both_houses.py             A job lands only when it works in both running checkouts.
     retrieval_tally.py         Retrieval-tally: measure whether surfaced past-writing actually gets read.
+    main_state.py              Is the main house passing its own checks right now?
 
   analysis/
     _session_types.py          Session analysis type definitions
