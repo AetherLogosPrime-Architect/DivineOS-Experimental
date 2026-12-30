@@ -24,8 +24,8 @@ RETRY_SCOPE_PATH = Path(__file__).resolve().parents[3] / ".claude" / "hooks" / "
 # append-only rather than degrading to silence.
 RETRY_SCOPE_FALLBACK = (
     "IMPORTANT — RETRY SCOPE: my prior attempt already streamed to Andrew. "
-    "Append ONLY the missing piece at the END, with at most a one-line "
-    "lead-in. Do not post the reply again: he sees both copies."
+    "Append what is missing at the END, at whatever length it needs. "
+    "Do not post the reply again: he sees both copies."
 )
 
 
