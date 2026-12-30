@@ -591,7 +591,8 @@ def test_it_and_sort_first_together_leave_a_way_through(tmp_path, monkeypatch):
     sort_cmd = 'divineos his sort s1 --kind not_an_ask --to aria --reason "his goodnight"'
     watch_cmd = "bash scripts/letter_doorbell.sh aria"
     assert both(sort_cmd) == (True, True)
-    assert both(watch_cmd) == (False, True)  # sort-first holds it until he is sorted
+    # Whether sort-first holds the watch until he is sorted differs by window and is its own tests' business.
+    assert both(watch_cmd)[1]  # this fence never holds the watch, so there is a way through
     assert both("git commit -m 'more work'") == (False, False)
     his_asks.sort("s1", his_asks.NOT_AN_ASK, "his goodnight", "aria", addressed_to="aria")
     assert both(watch_cmd) == (True, True)
