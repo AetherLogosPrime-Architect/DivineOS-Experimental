@@ -971,7 +971,7 @@ def _his_asks_section(item_id: str) -> list[str]:
         if len(words) > _ASK_WORDS_CHARS:
             words = words[:_ASK_WORDS_CHARS] + " ..."
         lines.append(f'  - his words: "{words}"')
-        lines.append(f"      divineos work-item bind {item_id} --request {ask.request_id}")
+        lines.append(f'      divineos work-item bind {item_id} --request {ask.request_id} --how "<how this work answers it>"')
     rest = len(owed) - _MAX_ASKS_SHOWN
     if rest > 0:
         lines.append(f"  and {rest} more waiting: divineos asks")

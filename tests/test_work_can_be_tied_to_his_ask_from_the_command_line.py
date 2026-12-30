@@ -33,7 +33,8 @@ def isolated_home(monkeypatch, tmp_path):
 
 
 def _bind(item: str, request: int):
-    return CliRunner().invoke(cli, ["work-item", "bind", item, "--request", str(request)])
+    how = f"the piece called {item} changes the very thing this ask of his is about"
+    return CliRunner().invoke(cli, ["work-item", "bind", item, "--request", str(request), "--how", how])
 
 
 def test_the_command_ties_work_to_his_ask_and_the_station_then_waits_on_him():

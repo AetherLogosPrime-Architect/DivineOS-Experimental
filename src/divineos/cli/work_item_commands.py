@@ -65,7 +65,12 @@ def register(cli: click.Group) -> None:
         type=int,
         help="The number of the ask of his this work answers (divineos asks lists them).",
     )
-    def bind(item_id: str, request_id: int) -> None:
+    @click.option(
+        "--how",
+        required=True,
+        help="One sentence someone else can read: how this work answers his ask.",
+    )
+    def bind(item_id: str, request_id: int, how: str) -> None:
         """Say which of his asks this piece of work answers.
 
         The one half of the station that is mine. Which ask the work answers
@@ -90,7 +95,7 @@ def register(cli: click.Group) -> None:
                     "replaced the first would let finished work be re-pointed at an easier row."
                 )
             if current is None:
-                marks.bind_to_request(item_id, request_id)
+                marks.bind_to_request(item_id, request_id, how)
         except marks.MarkRefused as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(f"{item_id} is tied to his ask #{request_id}: {row[0]}")
