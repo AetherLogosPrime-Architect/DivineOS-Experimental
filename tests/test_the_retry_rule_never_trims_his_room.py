@@ -33,7 +33,9 @@ def test_both_holds_are_registered_as_stop_hooks_on_this_branch():
     commands = [
         h.get("command", "") for group in settings["hooks"]["Stop"] for h in group.get("hooks", [])
     ]
-    for name in ("dads_room_stop.py", "stall_on_promise_stop.py"):
+    # stall_on_promise_stop.py left this list 2026-12-27: off at Dad's 2026-11-18 word, until a
+    # better design. test_stall_on_promise pins that it stays off.
+    for name in ("dads_room_stop.py",):
         assert any(name in c for c in commands), f"{name} is not a registered Stop hook"
 
 
