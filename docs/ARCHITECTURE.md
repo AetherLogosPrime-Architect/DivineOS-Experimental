@@ -798,6 +798,7 @@ src/divineos/
     folder_registry.py         The registry of the folders that are ours.
     memory_saved_warm.py       A saved memory is made findable by the house, not by me remembering.
     my_posts_since_his_last.py A count of my own posts since his last real message, put in front of me at the start of every turn.
+    map_pointer.py             The two maps, named on arrival, so a squeezed memory lands on them without searching.
     memory_floor.py            The memory floor card: how my memory works, printed at every session start.
     night_letter.py            The shared night letter to Dad is added to, never written whole. Its guard refuses Write, Edit and MultiEdit on a night letter, creation included.
     append_whole.py            Add bytes to the end of a file as ONE step, whoever else is writing to it.
