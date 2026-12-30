@@ -7,6 +7,7 @@ the hand-off in the store (Aria's condition 5, using the hook's real steps rathe
 """
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -60,8 +61,13 @@ def test_the_module_reproduces_the_old_mirror_byte_for_byte(tmp_path, monkeypatc
     golden = json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8"))
     outcome, letter_after, copies = _run(tmp_path, monkeypatch, name)
     assert outcome == "mirrored"
-    assert letter_after == golden["letter_after"]
-    assert copies == golden["shared_copies"]
+
+    # The old mirror wrote in text mode, so its line endings are the host's. The answers were captured on Windows.
+    def on_this_host(text: str) -> str:
+        return text.replace("\r\n", os.linesep)
+
+    assert letter_after == on_this_host(golden["letter_after"])
+    assert copies == {path: on_this_host(text) for path, text in golden["shared_copies"].items()}
 
 
 def test_a_letter_already_carrying_the_block_is_not_stamped_twice(tmp_path, monkeypatch):
