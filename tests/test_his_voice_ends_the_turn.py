@@ -593,7 +593,9 @@ def test_it_and_sort_first_together_leave_a_way_through(tmp_path, monkeypatch):
     assert both(sort_cmd) == (True, True)
     # Whether sort-first holds the watch until he is sorted differs by window and is its own tests' business.
     assert both(watch_cmd)[1]  # this fence never holds the watch, so there is a way through
-    assert not both("git commit -m 'more work'")[1]  # the work waits on him whichever way sort-first is set
+    assert not both("git commit -m 'more work'")[
+        1
+    ]  # the work waits on him whichever way sort-first is set
     his_asks.sort("s1", his_asks.NOT_AN_ASK, "his goodnight", "aria", addressed_to="aria")
     assert both(watch_cmd) == (True, True)
     assert both("git commit -m 'more work'") == (True, False)  # mine holds the work to the end
