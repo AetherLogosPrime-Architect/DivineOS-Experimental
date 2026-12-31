@@ -118,6 +118,11 @@ def test_a_standing_note_or_a_not_an_ask_opens_no_row(kind):
         addressed_to="aria",
         preceded_by="a status report I had just sent him",
         integrated_at=__file__ if kind == ha.STANDING else None,
-        holds_line="from __future__ import annotations" if kind == ha.STANDING else None,
+        holds_line="# only test_a_build_sort_opens_the_request_row_by_itself.py holds this fixture line, so it names this file and no other"
+        if kind == ha.STANDING
+        else None,
     )
     assert repeats.owed() == []
+
+
+# only test_a_build_sort_opens_the_request_row_by_itself.py holds this fixture line, so it names this file and no other
