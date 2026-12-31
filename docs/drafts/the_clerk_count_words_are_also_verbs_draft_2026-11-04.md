@@ -35,6 +35,13 @@ the git reading where they do not (`pull`).
 Five new tests (all fail on #832's head, pass now), and `pr 5 files` moved from the must-not-name list to the
 new test. 45 pass in `tests/test_landing_round_without_tree_line.py`; 21 in `tests/test_landing_homework.py`.
 
+## Mend after Aletheia's hold (2026-12-31)
+
+`PR. 5 files` had newly started to name PR 5, because a bare full stop sat among the separators: a sentence
+ending in "PR." was joined to the next sentence's count. The full stop is no longer a separator. `No.` still
+is (`PR No. 7`). `pr 5 files` still names PR 5, as decided above; the pattern now says what this note says.
+Failing sign: a sentence ending in "PR." followed by a number names that request.
+
 ## Status
 
 Draft, stacked on #832's branch (`claude/fix2-807-2026-11-04`). `landing_homework.py` is the clerk. Needs a

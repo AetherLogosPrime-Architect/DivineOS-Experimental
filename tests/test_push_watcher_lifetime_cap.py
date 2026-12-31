@@ -13,8 +13,9 @@ import json
 import os
 import sys
 import threading
-import time
 from pathlib import Path
+
+import pytest
 
 _PATH = Path(__file__).resolve().parents[1] / "scripts" / "push_watcher.py"
 _spec = importlib.util.spec_from_file_location("push_watcher_cap", _PATH)
@@ -23,6 +24,12 @@ sys.modules["push_watcher_cap"] = pw
 _spec.loader.exec_module(pw)
 
 
+# One look at the process table took 23.8 s on a crowded machine (measured 2026-12-24), so a 30 s wait failed a watcher
+# that was working. A watcher with no cap never returns, so a longer wait still catches the leak.
+LONG_ENOUGH = 150
+
+
+@pytest.mark.timeout(LONG_ENOUGH + 30)
 def test_the_watcher_ends_itself_at_the_cap_while_its_hook_is_alive(tmp_path, monkeypatch):
     monkeypatch.setattr(pw, "MAX_WATCH_SECONDS", 2.0)
     raw = tmp_path / "raw.jsonl"
@@ -33,9 +40,9 @@ def test_the_watcher_ends_itself_at_the_cap_while_its_hook_is_alive(tmp_path, mo
         done.set()
 
     thread = threading.Thread(target=go, daemon=True)
-    began = time.time()
     thread.start()
-    assert done.wait(timeout=30), "the watcher did not end itself at its cap: that is the leak"
-    assert time.time() - began < 30
+    assert done.wait(timeout=LONG_ENOUGH), (
+        "the watcher did not end itself at its cap: that is the leak"
+    )
     ticks = [json.loads(x) for x in raw.read_text().splitlines() if '"tick"' in x]
     assert ticks, "it should leave a final heartbeat so the report can say how many looks it took"

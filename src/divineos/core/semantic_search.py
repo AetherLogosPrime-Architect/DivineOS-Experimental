@@ -279,8 +279,9 @@ def index_corpus(
         for start in range(0, len(ids), 500):
             batch = ids[start : start + 500]
             marks = ",".join("?" * len(batch))
+            # `marks` is only "?,?,..." built from the batch length; every value goes through the bound parameters.
             chunks_present += conn.execute(
-                f"SELECT COUNT(*) FROM semantic_search_chunks WHERE chunk_id IN ({marks})",
+                f"SELECT COUNT(*) FROM semantic_search_chunks WHERE chunk_id IN ({marks})",  # nosec B608
                 batch,
             ).fetchone()[0]
     return {

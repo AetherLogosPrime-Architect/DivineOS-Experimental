@@ -132,7 +132,8 @@ class TestCorrectionChain:
                 return_value=tmp_path / "cr.json",
             ),
         ):
-            correction_marker.set_marker("you missed something", source="his-message")
+            # A gate's mark, not his message: a mark from his words blocks nothing.
+            correction_marker.set_marker("you missed something", source="stop-gate")
             # Step 1: both markers exist. compass-required (gate 1.47) runs
             # first in the gate order. Advisory fires (advised_count: 0 -> 1).
             # The advisory message contains the kind ("correction").

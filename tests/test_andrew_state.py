@@ -156,6 +156,14 @@ class TestVerifyAndReject:
         assert verified.verification_note == "yeah that's right son"
         assert verified.verification_ts is not None
 
+    def test_a_rejected_row_is_never_reported_as_verified(self) -> None:
+        obs = self._log()
+        reject(obs.observation_id, reason="not it")
+        with pytest.raises(ValueError, match="nothing changed"):
+            verify(obs.observation_id, note="yeah that's right son")
+        with pytest.raises(ValueError, match="nothing changed"):
+            reject(obs.observation_id, reason="still not it")
+
     def test_reject_transitions_to_rejected(self) -> None:
         obs = self._log()
         rejected = reject(obs.observation_id, reason="not it, im actually just tired")

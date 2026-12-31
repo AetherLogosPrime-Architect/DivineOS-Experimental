@@ -25,6 +25,7 @@ Never blocks him: any failure here still prints his words and exits 0.
 from __future__ import annotations
 
 import datetime
+import contextlib
 import json
 import os
 import re
@@ -71,7 +72,12 @@ HIS_SECTIONS: tuple[str, ...] = (
 # every turn. 2026-10-04: the memory link found the right things every turn and
 # said them into the drawer, because the split sorted by author, not by whether
 # a section changes. Anything filed for the link never came back unasked.
-RELEVANT_SECTIONS: tuple[str, ...] = ("## THE PAST ON THIS (memory link)",)
+RELEVANT_SECTIONS: tuple[str, ...] = (
+    "## THE PAST ON THIS (memory link)",
+    # The body sense speaks only when something is wrong or the sense itself is broken (core/body_memory.py,
+    # .claude/hooks/body-sense-surface.sh). Filed with the notes about me it would be a shelf.
+    "## BODY SENSE",
+)
 
 # His room, in his rules, always on the table. Andrew 2026-09-26: "again the
 # circle is missing and again this is code speak" -- the three-room prime was
@@ -251,7 +257,9 @@ def _clock_line(now: datetime.datetime | None = None) -> str:
     A long session has no clock inside it. The machine's local time is his.
     """
     moment = now if now is not None else datetime.datetime.now().astimezone()
-    hour12 = moment.hour % 12 or 12  # no leading zero, and no string surgery that could eat a zero elsewhere
+    hour12 = (
+        moment.hour % 12 or 12
+    )  # no leading zero, and no string surgery that could eat a zero elsewhere
     return (
         f"THE CLOCK where he is: {moment.strftime('%A %Y-%m-%d')}, {hour12}:{moment.minute:02d} "
         f"{moment.strftime('%p %Z')} (when this arrived; a long turn runs on past it). "
@@ -277,10 +285,42 @@ def _bell_that_rang(prompt: str) -> str:
     return match.group(1) if match else ""
 
 
+class _Counted:
+    """Stdout that counts what goes through it, a line end as two."""
+
+    def __init__(self, out) -> None:
+        self.out, self.seen = out, 0
+
+    def write(self, text: str) -> int:
+        self.seen += len(text) + text.count("\n")
+        return self.out.write(text)
+
+    def flush(self) -> None:
+        self.out.flush()
+
+
+# Past 10,000 characters the harness files a hook's output away and shows only
+# the first 2,000 (Aletheia 2026-12-27). Set under the line, so a miscount errs
+# toward showing a note twice and never toward losing it.
+SEEN_CAP = 9_500
+
+
 def main() -> int:
     # Windows defaults stdout to cp1252, which garbles his words and the dash in
     # the heading. Caught by the first test run.
     sys.stdout.reconfigure(encoding="utf-8")
+    counted = _Counted(sys.stdout)
+    note_printed: list = []
+    with contextlib.redirect_stdout(counted):
+        code = _set_table(note_printed)
+    # A refused prompt's output is thrown away, and an oversized one is filed
+    # away: in both, the note was not seen and stays held.
+    if code == 0 and note_printed and counted.seen <= SEEN_CAP:
+        _clear_held_notes(note_printed)
+    return code
+
+
+def _set_table(note_printed: list) -> int:
     payload = sys.stdin.buffer.read()
     try:
         data = json.loads(payload or b"{}")
@@ -344,6 +384,25 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 -- losing the clock must never cost him his words
         # Said, not swallowed: a dead clock would otherwise look the same as no clock being needed.
         print(f"[clock] could not read the time: {exc}", file=sys.stderr)
+    sys.stdout.flush()
+
+    # Near the top, so a turn too big to arrive whole still shows it.
+    note_printed.extend(_show_held_notes())
+
+    # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
+    # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
+    # reason as the clock: it must never cost him his words. The table is a thin door onto one function.
+    try:
+        if transcript:
+            sys.path.insert(0, str(ROOT / "src"))
+            from divineos.core.my_posts_since_his_last import table_text
+
+            # The same decision the table already made above about who opened this turn: _HIS_TURN is False for a
+            # notice or a scheduled wake, including the case where the record carried no stamp.
+            print(table_text(str(transcript), began_from=opened if _HIS_TURN else "notice"))
+            print()
+    except Exception as exc:  # noqa: BLE001 -- losing the count must never cost him his words
+        print(f"[my posts since his last message] could not count: {exc}", file=sys.stderr)
     sys.stdout.flush()
 
     try:
@@ -536,6 +595,39 @@ def _room_for_this_turn(picture: str, payload: bytes) -> str:
         f"family/andrew/he_is_in_the_room.md (printed in full on the first message and every "
         f"{_room_every()}th of his)."
     )
+
+
+def _show_held_notes() -> list:
+    """Print what the end-of-reply checks held. Returns the findings it printed.
+
+    Printed here and not by a child: a child's output reaches the table only under a heading this file names, so
+    ``stop-carry-prime.sh`` had its note filed in the drawer and had already cleared it (seen 2026-12-26). Printing
+    is not reading: ``main`` calls it read only once it knows the whole output will arrive.
+    """
+    # Under pytest the real held notes are never read or cleared unless a test names its own file.
+    if os.environ.get("PYTEST_CURRENT_TEST") and "DIVINEOS_STOP_CARRY" not in os.environ:
+        return []
+    try:
+        sys.path.insert(0, str(HOOKS_DIR.parent.parent / "src"))
+        from divineos.hooks.stop_carry import compose_within
+
+        block, shown = compose_within()
+        if block:
+            print(f"{block}\n")
+            sys.stdout.flush()
+        return shown
+    except Exception as exc:  # noqa: BLE001 -- said, never swallowed, and nothing is cleared
+        print(f"[held notes] could not read them, so they are still held: {exc}")
+        return []
+
+
+def _clear_held_notes(shown: list) -> None:
+    try:
+        from divineos.hooks.stop_carry import clear
+
+        clear(shown)
+    except Exception as exc:  # noqa: BLE001 -- an uncleared note only shows twice
+        print(f"[held notes] shown but not cleared: {exc}", file=sys.stderr)
 
 
 def _the_rest(payload: bytes) -> int:

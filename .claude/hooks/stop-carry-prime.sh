@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# SUPERSEDED 2026-12-26: dads_table.py prints the held notes itself and clears
+# them only after printing. Run as a child, this script's note was filed in the
+# drawer and cleared unread. Not listed in dads_table_children.json any more;
+# kept on disk because the record is append-only.
+#
 # UserPromptSubmit — what the Stop gates caught on my last reply.
 #
 # The other half of the fix Andrew asked for on 2026-09-12: "yes and this is

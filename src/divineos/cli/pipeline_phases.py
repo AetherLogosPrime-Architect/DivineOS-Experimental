@@ -592,23 +592,6 @@ def run_lesson_detection(
     try:
         from divineos.core.knowledge.lessons import extract_lessons_from_report
 
-        # Convert feature tone shifts to lesson-extraction format
-        tone_shifts_for_lessons = None
-        if features and hasattr(features, "tone_shifts") and features.tone_shifts:
-            tone_shifts_for_lessons = [
-                {
-                    "direction": ("negative" if ts.new_tone == "negative" else "positive"),
-                    "previous_tone": ts.previous_tone,
-                    "new_tone": ts.new_tone,
-                    "trigger": ts.trigger_action,
-                    "user_response": getattr(ts, "after_message", ""),
-                    "before_message": getattr(ts, "before_message", ""),
-                    "sequence": ts.sequence,
-                }
-                for ts in features.tone_shifts
-                if ts.previous_tone != ts.new_tone
-            ]
-
         # Convert error recovery to aggregate counts
         error_recovery_for_lessons = None
         if features and hasattr(features, "error_recovery") and features.error_recovery:
@@ -624,7 +607,6 @@ def run_lesson_detection(
         lesson_ids = extract_lessons_from_report(
             check_results,
             session_id,
-            tone_shifts_for_lessons,
             error_recovery_for_lessons,
         )
         if lesson_ids:

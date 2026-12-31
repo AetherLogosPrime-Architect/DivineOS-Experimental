@@ -89,6 +89,13 @@ def test_every_way_of_writing_the_pr_still_names_it(focus: str) -> None:
     assert _names_pr(7).search(focus), focus
 
 
+@pytest.mark.parametrize("focus", ["see the PR. 7 files changed", "this is the pr. 7 tests run"])
+def test_a_full_stop_ends_the_sentence_so_the_next_number_is_not_the_pr(focus: str) -> None:
+    from divineos.core.landing_homework import _names_pr
+
+    assert not _names_pr(7).search(focus), focus
+
+
 def test_a_longer_pr_number_is_not_this_pr() -> None:
     submit_round("user", "PR 8120 hand made")
     assert _says(812) == []
