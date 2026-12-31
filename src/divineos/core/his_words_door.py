@@ -120,6 +120,9 @@ class Passage:
 class Hit:
     passage: Passage
     score: float
+    #: The number printed beside it: a fingerprint of the INDEXED words. Taken before a rewrite
+    #: stands in for them, or keeping it out by that number would match nothing (Aletheia, #867).
+    number: str = ""
 
 
 @dataclass(frozen=True)
@@ -411,7 +414,13 @@ def soften_hits(hits: list["Hit"]) -> list["Hit"]:
     out = []
     for h in hits:
         swapped = softened(h.passage.text)
-        out.append(Hit(Passage(swapped, h.passage.day, h.passage.ts), h.score) if swapped else h)
+        if not swapped:
+            out.append(
+                h
+            )  # shown as indexed, so its printed number is already the one the check matches
+            continue
+        number = h.number or fingerprint(h.passage.text)
+        out.append(Hit(Passage(swapped, h.passage.day, h.passage.ts), h.score, number))
     return out
 
 
@@ -681,6 +690,11 @@ def look(
         reason = f"his words not searched: the kept-out list could not be read ({exc})"
         return Door([], [], looked=False, reason=reason)
     scores = vecs @ q
+    from divineos.core.sibling_corrections import may_quote
+
+    may_show, cannot = may_quote()  # a line he set aside is not read back to us
+    if cannot:
+        return Door([], [], looked=False, reason=cannot)
     dropped = 0
     hits: list[Hit] = []
     seen_msgs: set[str] = set()
@@ -692,8 +706,14 @@ def look(
         p = items[i]
         if _is_this_message(p.text, message):
             continue  # never the message itself
-        if fingerprint(p.text) in kept:
+        # Either spelling of the line: keep-out may have been given what was SHOWN, which
+        # for a rewritten line is the rewrite, not his words (Aletheia, 2026-12-24).
+        rewrite = softened(p.text)
+        if fingerprint(p.text) in kept or (rewrite and fingerprint(rewrite) in kept):
             dropped += 1  # before softening and counting: as if the line were not there
+            continue
+        # A line with his clear-headed rewrite shows the rewrite, never the held words.
+        if rewrite is None and not may_show(p.text):
             continue
         # One quote per thing he said (walk-c60841ff35db): two cuts of one
         # message are one saying, and a near-identical passage adds nothing.
@@ -754,7 +774,7 @@ def surface(
         lines.extend([door.kept_out_note, ""])
     for h in door.hits:
         mark = f"  [{ILLUSTRATION_NOTE}]" if is_illustration(h.passage.text) else ""
-        fp = fingerprint(h.passage.text)
+        fp = h.number or fingerprint(h.passage.text)
         lines.append(f'- {h.passage.day} ({h.score:.2f}) #{fp}: "{h.passage.text}"{mark}')
     lines.append("")
     # the cheap move and the right move are the same move (Dekker): a line that was pain is one command away
