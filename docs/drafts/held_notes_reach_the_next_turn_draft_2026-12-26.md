@@ -12,7 +12,8 @@ note is printed, shelved and marked read. Aletheia saw this 05:16.
 ## Change
 
 1. The table reads and prints the held notes itself, directly, the way it prints the clock and the post count.
-2. It clears only after the block is written and flushed to the output.
+2. It clears only the findings it printed, and only when the prompt was accepted and the whole
+   output is small enough to arrive. A block too big to fit is cut, saved whole to a file, and says where.
 3. The child entry in `dads_table_children.json` and the prime script go (the script to the attic), one shell less.
 4. A failure to read is said on the table, and nothing is cleared.
 

@@ -205,20 +205,75 @@ def pending() -> list[Finding]:
     return out[-MAX_CARRIED:]
 
 
-def clear() -> None:
-    """Forget the carried findings, having surfaced them.
+def clear(shown: list[Finding] | None = None) -> None:
+    """Forget findings that have been surfaced: those in ``shown``, or all.
 
     Clearing is the act of READING, not of time passing. A finding that expires
     on a clock would disappear on the one turn where nothing prompted me, which
-    is exactly the case the walk named as the real loss.
+    is exactly the case the walk named as the real loss. Passing ``shown`` keeps
+    every line that was not printed: the ones past the newest six, and any that
+    arrived while the turn was being set (Aria and Aletheia, 2026-12-27).
     """
+    path = carry_path()
     try:
-        carry_path().unlink()
-    except OSError:
+        if shown is None:
+            path.unlink()
+            return
+        seen = {(f.gate, f.reason, f.at) for f in shown}
+        kept = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                key = (
+                    str(row.get("gate") or "unnamed-gate"),
+                    str(row.get("reason") or "").strip(),
+                    float(row.get("at") or 0.0),
+                )
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if key not in seen:
+                kept.append(line)
+        if kept:
+            path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        else:
+            path.unlink()
+    except (OSError, ValueError):
         # fail-soft: an unremovable file means the same findings surface twice,
         # which is noisy for me and invisible to him -- the right direction to
         # fail in, since the alternative is losing a correction silently.
         pass
+
+
+# Room left under the harness's 10,000 for everything else the turn prints.
+NOTE_BUDGET = 5_000
+
+
+def compose_within(budget: int = NOTE_BUDGET) -> tuple[str, list[Finding]]:
+    """The block and exactly the findings it shows, sized to arrive.
+
+    Oldest first. What does not fit stays held for the next turn. A single
+    finding too big to fit is shown in part, with the whole of it written to a
+    file the block names.
+    """
+    items = pending()
+    if not items:
+        return "", []
+    shown = items[:]
+    while len(shown) > 1 and len(compose(shown)) > budget:
+        shown.pop()
+    block = compose(shown)
+    if len(block) > budget:
+        whole = carry_path().with_name("held_notes_in_full.md")
+        try:
+            with whole.open("a", encoding="utf-8") as handle:
+                handle.write(block + "\n\n")
+        except OSError:
+            return block, []  # could not keep the rest, so keep it held
+        block = f"{block[:budget]}\n  [cut here; the whole of it: {whole}]"
+    left = len(items) - len(shown)
+    if left:
+        block += f"\n({left} more held, shown on a later turn.)"
+    return block, shown
 
 
 def compose(findings: list[Finding] | None = None) -> str:
@@ -245,5 +300,5 @@ def compose(findings: list[Finding] | None = None) -> str:
             if chunk:
                 lines.append(f"    {chunk}")
         lines.append("")
-    lines.append("Acting on these is the point. They clear when this is read.")
+    lines.append("Acting on these is the point. Each clears once it has reached me.")
     return "\n".join(lines)
