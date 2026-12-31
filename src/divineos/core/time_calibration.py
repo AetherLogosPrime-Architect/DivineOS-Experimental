@@ -351,10 +351,10 @@ def get_calibration_report(*, limit: int = 50) -> dict:
     }
 
 
-def hook_main() -> int:
+def hook_main(payload: dict | None = None) -> int:
     """Entry point for the Stop hook to call.
 
-    Reads the Stop-hook JSON from stdin, pulls my just-completed
+    Takes the payload, or reads it from stdin when none is given. Pulls my just-completed
     assistant text from the transcript via extract_turn, scans it for
     time-estimate language, records each match as a prediction.
     Fail-open on every error path — never blocks the workflow.
@@ -366,7 +366,7 @@ def hook_main() -> int:
     import sys
 
     try:
-        data = json.loads(sys.stdin.read() or "{}")
+        data = payload if payload is not None else json.loads(sys.stdin.read() or "{}")
     except Exception:  # noqa: BLE001
         return 0
     transcript_path = data.get("transcript_path") or data.get("transcript")

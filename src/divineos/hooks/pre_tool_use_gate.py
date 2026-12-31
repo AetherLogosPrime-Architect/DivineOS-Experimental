@@ -1560,6 +1560,7 @@ def _check_gates(input_data: dict[str, Any] | None = None) -> dict[str, Any] | N
         if input_data is None or not _is_low_friction_write(input_data):
             from divineos.core.correction_marker import (
                 format_gate_message,
+                holds_the_door,
                 marker_path,
                 read_marker,
             )
@@ -1608,16 +1609,18 @@ def _check_gates(input_data: dict[str, Any] | None = None) -> dict[str, Any] | N
                 else:
                     marker = read_marker()
                     if marker is not None:
-                        return _make_deny(format_gate_message(marker))
-                    return _make_deny(
-                        "BLOCKED: correction marker present at "
-                        f"{marker_path()} but unreadable. "
-                        'Clear manually with `divineos learn "lesson"` or '
-                        '`divineos correction "description"` once the correction '
-                        "has been named, or inspect the file if you suspect "
-                        "corruption. Fail-closed by design: a corrupted marker "
-                        "must not silently disable the gate."
-                    )
+                        if holds_the_door(marker):
+                            return _make_deny(format_gate_message(marker))
+                    else:
+                        return _make_deny(
+                            "BLOCKED: correction marker present at "
+                            f"{marker_path()} but unreadable. "
+                            'Clear manually with `divineos learn "lesson"` or '
+                            '`divineos correction "description"` once the correction '
+                            "has been named, or inspect the file if you suspect "
+                            "corruption. Fail-closed by design: a corrupted marker "
+                            "must not silently disable the gate."
+                        )
     except (ImportError, OSError, AttributeError) as _gate_exc:
         _record_gate_failure("gate_1_5_correction", _gate_exc)
 

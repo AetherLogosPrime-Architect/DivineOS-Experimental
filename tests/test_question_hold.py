@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -79,13 +81,23 @@ def test_a_buried_question_is_sent_back(qh):
     assert qh.question_not_last("## INNER CIRCLE\n\nDo you want it?\n\nLove, Aria") == ""
 
 
-def test_a_chime_while_he_is_away_does_not_answer_for_him(tmp_path):
+def test_a_chime_while_he_is_away_does_not_answer_for_him(tmp_path, monkeypatch):
     """Aletheia, 2026-12-23: a task notification released the hold and the other
     seat was told Dad had answered."""
     seat = tmp_path / ".divineos"
     seat.mkdir()
     (seat / "question_hold.json").write_text(json.dumps({"question": "Bell or no bell?"}))
-    (seat / "dad_stepped_away.json").write_text(json.dumps({"since": 0}))
+    # Away holds only while his last message is older than the record, so give it one.
+    db = tmp_path / "asks.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE messages (his_text TEXT, filed_at REAL)")
+    conn.execute("INSERT INTO messages VALUES (?, ?)", ("going to bed", time.time() - 60))
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("DIVINEOS_HIS_ASKS_DB", str(db))
+    shared = tmp_path / ".divineos-shared"
+    shared.mkdir()
+    (shared / "dad_stepped_away.json").write_text(json.dumps({"since": time.time()}))
 
     chime = "<task-notification><summary>done</summary></task-notification>"
     result = _hook({"hook_event_name": "UserPromptSubmit", "prompt": chime}, tmp_path)
