@@ -20,7 +20,18 @@ from __future__ import annotations
 import re
 from unittest.mock import patch
 
+import pytest
+
 from divineos.core.multiplex_panels import build_panels
+
+
+@pytest.fixture(autouse=True)
+def _no_github(monkeypatch):
+    """Building panels asks GitHub for the open PRs, once per context. That is
+    the network inside a test: six calls ran past the time limit and refused a
+    catch-up save (2026-12-27). A fixed list keeps the row in the panels."""
+    prs = [{"number": 1, "headRefName": "aria/x", "headRefOid": "0" * 40, "title": "a fix"}]
+    monkeypatch.setattr("divineos.core.landing_status.open_prs", lambda: prs)
 
 
 # Specific date patterns that should NEVER appear in live panel content.

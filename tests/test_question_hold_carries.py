@@ -50,7 +50,7 @@ def test_two_questions_in_a_row_both_close_when_he_answers(qh):
 
 
 def test_away_is_never_set_from_quiet(qh, monkeypatch):
-    monkeypatch.setattr(qh, "_his_latest_words", lambda: "brb")
+    monkeypatch.setattr(qh, "_his_latest_words", lambda: "brb in a moment")
     for words in ("", "   ", "brb"):
         with pytest.raises(ValueError):
             qh.step_away(words)
