@@ -81,3 +81,24 @@ def test_off_and_only_these_stop_the_standing_confirm(tmp_path):
     assert standing_refusal(8, tmp_path) is None
     (tmp_path / "all.txt").write_text("stop\n", encoding="utf-8")
     assert "turned it off" in standing_refusal(8, tmp_path)
+
+
+def test_lifting_his_stop_needs_her_line_quoting_those_words():
+    from divineos.core.landing_status import she_quoted
+
+    mine = {"aether-to-aletheia-2026-12-31-a.md": 'HIS ON: "go back on"\n'}
+    hers = {"aletheia-to-aether-2026-12-31-a.md": 'HIS ON: "go back on"\n'}
+    assert not she_quoted(mine, "HIS ON", "go back on")
+    assert not she_quoted(hers, "HIS ON", "Proceed")
+    assert not she_quoted(hers, "HIS ONLY 7", "go back on")
+    assert she_quoted(hers, "HIS ON", "go back on")
+
+
+def test_a_withdrawal_with_no_time_beats_a_same_day_yes():
+    from divineos.core.landing_homework import her_confirmed_sha
+
+    letters = {
+        "aletheia-to-aether-2026-12-31-a.md": _letter("2026-12-31 10:00", "CONFIRMS:"),
+        "aletheia-to-aether-2026-12-31-b.md": "WITHDRAWN: #7 at abcdef1234567890\n",
+    }
+    assert her_confirmed_sha(letters, 7, HEAD) is None

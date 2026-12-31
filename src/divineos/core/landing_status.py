@@ -196,9 +196,29 @@ def taken_back(letters: Mapping[str, str], pr: int, head_sha: str) -> bool:
             for number, sha in _HOLD_PR.findall(line):
                 if int(number) == pr and head.startswith(sha.lower()):
                     no.append(moment)
-    if not no:
-        return False
-    return not yes or max(no) >= max(yes) or "" in no
+    return any(not n or not any(_clearly_later(y, n) for y in yes) for n in no)
+
+
+def _clearly_later(yes: str, no: str) -> bool:
+    """A later day, or the same day when both carry a time and the yes's is later."""
+    if yes[:10] != no[:10]:
+        return yes[:10] > no[:10]
+    return len(yes) > 10 and len(no) > 10 and yes > no
+
+
+def she_quoted(letters: Mapping[str, str], tag: str, words: str) -> bool:
+    """Whether a letter of hers carries the line ``<tag>: "<words>"``.
+
+    Code cannot read what he meant. She can, so lifting his stop or widening a list takes her
+    reading, written by her, with his words in it.
+    """
+    wanted = " ".join(f'{tag}: "{words.strip()}"'.lower().split())
+    return any(
+        wanted == " ".join(line.strip().lower().split())
+        for name, text in letters.items()
+        if name.startswith(_HER_LETTERS)
+        for line in text.splitlines()
+    )
 
 
 def _letter_day(name: str) -> date | None:

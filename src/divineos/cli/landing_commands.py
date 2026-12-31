@@ -48,6 +48,7 @@ from divineos.core.landing_status import (
     letters_read_line,
     open_prs,
     read_letters,
+    she_quoted,
     render_request,
     today,
 )
@@ -270,6 +271,10 @@ def register(cli: click.Group) -> None:
         went_off = datetime.fromtimestamp(off.stat().st_mtime, tz=timezone.utc)
         if his_words_were_typed(his_words, after=went_off) is not True:
             raise SystemExit("[landing] REFUSED: not found in what he typed since it went off.")
+        if not she_quoted(read_letters(), "HIS ON", his_words):
+            raise SystemExit(
+                f'[landing] REFUSED: no letter of hers has the line  HIS ON: "{his_words}"'
+            )
         off.unlink()
         click.echo("ON: a request she confirmed at its live head may be filed on it.")
 
@@ -280,8 +285,13 @@ def register(cli: click.Group) -> None:
         """Let the standing confirm take only the requests he named."""
         if his_words_were_typed(his_words) is not True:
             raise SystemExit("[landing] REFUSED: those words are not found in what he typed.")
-        HOLDS_DIR.mkdir(parents=True, exist_ok=True)
         named = " ".join(str(n) for n in prs)
+        tag = f"HIS ONLY {named}"
+        if not she_quoted(read_letters(), tag, his_words):
+            raise SystemExit(
+                f'[landing] REFUSED: no letter of hers has the line  {tag}: "{his_words}"'
+            )
+        HOLDS_DIR.mkdir(parents=True, exist_ok=True)
         (HOLDS_DIR / "only.txt").write_text(f"{named}\n{his_words.strip()}\n", encoding="utf-8")
         click.echo(f"Goes in on his standing confirm: {named}. Every other request is refused.")
 
