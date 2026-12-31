@@ -940,9 +940,10 @@ def _his_asks_section(item_id: str) -> list[str]:
     sort opens his row; ``work-item bind`` ties work to it). A command nobody is
     shown is a command nobody runs, and this door is the one thing that already
     reaches me at the start of every piece of work. It is the WEAK half -- it
-    puts his asks in front of me but leaves binding as a step I can skip --
-    and it only informs: it never holds anything, and work that answers none of
-    his asks stays allowed unbound (walk-98a467aec375).
+    puts his asks in front of me and only informs. The skip it used to offer
+    for work that answers none of his asks is retired (Dad 2026-12-14: "If you
+    can skip it then its not working is it?"): a repair or a refactor ties to
+    the ask it serves, with one sentence on how.
 
     Built inside its own guard: a store that raises must never take the rest of
     the refusal text with it. His own words are shown, shortened, not only my
@@ -964,19 +965,22 @@ def _his_asks_section(item_id: str) -> list[str]:
         return []
     lines = [
         "",
-        "What he is still waiting on (tie this work to the one it answers, or leave it unbound):",
+        "What he is still waiting on (tie this work to the one it answers, and say in one sentence how):",
     ]
     for ask in owed[:_MAX_ASKS_SHOWN]:
         words = " ".join(ask.verbatim.split())
         if len(words) > _ASK_WORDS_CHARS:
             words = words[:_ASK_WORDS_CHARS] + " ..."
         lines.append(f'  - his words: "{words}"')
-        lines.append(f'      divineos work-item bind {item_id} --request {ask.request_id} --how "<how this work answers it>"')
+        lines.append(
+            f'      divineos work-item bind {item_id} --request {ask.request_id} --how "<how this work answers it>"'
+        )
     rest = len(owed) - _MAX_ASKS_SHOWN
     if rest > 0:
         lines.append(f"  and {rest} more waiting: divineos asks")
     lines.append(
-        "  Work that answers none of these (a repair, a refactor) may stay unbound; only his own words close a row."
+        "  A repair or a refactor ties to the ask it serves; the sentence is written in plain words that "
+        "Dad, Aria and Aletheia can read, and only his own words close a row."
     )
     return lines
 

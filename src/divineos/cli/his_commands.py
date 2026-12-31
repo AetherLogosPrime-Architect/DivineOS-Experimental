@@ -85,6 +85,13 @@ def register(cli: click.Group) -> None:
         help="Required for a standing sort: a file that exists where the instruction was built in "
         "(a gate, a memory, a doc). If nowhere holds it yet, the honest sort is build.",
     )
+    @click.option(
+        "--holds-line",
+        default=None,
+        help="Required for a standing sort, beside --integrated-at: the exact whole line in that file "
+        "that carries the instruction. Refused unless that line is there; a presence check, never a "
+        "judgement that it answers his words.",
+    )
     def sort_cmd(
         uuid: str,
         kind: str,
@@ -93,6 +100,7 @@ def register(cli: click.Group) -> None:
         supersedes: int | None,
         preceded_by: str | None,
         integrated_at: str | None,
+        holds_line: str | None,
     ) -> None:
         """Say what a message of his is and who he said it to. Kept, attributed, open."""
         seat = _seat()
@@ -106,6 +114,7 @@ def register(cli: click.Group) -> None:
                 supersedes=supersedes,
                 preceded_by=preceded_by,
                 integrated_at=integrated_at,
+                holds_line=holds_line,
             )
         except his_asks.HisAsksRefused as exc:
             raise click.ClickException(str(exc)) from exc
@@ -113,6 +122,15 @@ def register(cli: click.Group) -> None:
         home = his_asks.standing_home(uuid)
         if home is not None:
             click.echo(f"  built in: {home[0]} ({'exists' if home[1] else 'MISSING now'})")
+        holds = his_asks.standing_holds(uuid)
+        if holds is not None:
+            says = {
+                True: "yes",
+                False: "NO, the file no longer has that line",
+                None: "could not read the file",
+            }
+            click.echo(f"  the line: {holds[0]}")
+            click.echo(f"  still holds: {says[holds[1]]}")
         left = sort_first.waiting_here(seat)
         if left:
             click.echo(f"{len(left)} more of his still waiting here: divineos his pending")

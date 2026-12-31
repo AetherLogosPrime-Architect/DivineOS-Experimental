@@ -62,9 +62,13 @@ def test_an_unreadable_store_is_said_not_silently_left_out(monkeypatch):
     assert "could not be read" in _text()
 
 
-def test_work_that_answers_none_of_his_asks_is_allowed_and_the_text_says_so():
+def test_the_text_no_longer_says_work_may_answer_none_of_his_asks():
+    """This used to pin the opposite ("work that answers none of these ... must say so"): the skip it described is
+    gone (Dad 2026-12-14). A repair or a refactor ties to the ask it serves, and the text says so."""
     rr.open_request(_WORDS, _PLAIN)
-    assert "answers none of these" in _text()
+    text = _text()
+    assert "answers none of these" not in text
+    assert "ties to the ask it serves" in text
 
 
 def test_more_rows_than_the_cap_show_a_count_of_the_rest():

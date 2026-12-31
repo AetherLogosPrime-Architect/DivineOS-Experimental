@@ -89,9 +89,25 @@ def test_a_build_or_standing_sort_does_not_need_it_but_keeps_it(kind):
     dismissal as 'standing' does not hide what came before."""
     home = __file__ if kind == ha.STANDING else None  # a standing sort names where it was built in
     _kept(sent_before=None)
-    ha.sort("u1", kind, "he asked for something", "aria", addressed_to="aria", integrated_at=home)
+    ha.sort(
+        "u1",
+        kind,
+        "he asked for something",
+        "aria",
+        addressed_to="aria",
+        integrated_at=home,
+        holds_line="from __future__ import annotations" if home else None,
+    )
     _kept("c2", "build me the thing", "u2")
-    ha.sort("u2", kind, "he asked for something", "aria", addressed_to="aria", integrated_at=home)
+    ha.sort(
+        "u2",
+        kind,
+        "he asked for something",
+        "aria",
+        addressed_to="aria",
+        integrated_at=home,
+        holds_line="from __future__ import annotations" if home else None,
+    )
     assert ha.sent_before("u2") == (OUR_REPORT, "captured")
 
 
