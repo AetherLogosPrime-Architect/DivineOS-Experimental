@@ -271,7 +271,7 @@ def register(cli: click.Group) -> None:
         went_off = datetime.fromtimestamp(off.stat().st_mtime, tz=timezone.utc)
         if his_words_were_typed(his_words, after=went_off) is not True:
             raise SystemExit("[landing] REFUSED: not found in what he typed since it went off.")
-        if not she_quoted(read_letters(), "HIS ON", his_words):
+        if not she_quoted(read_letters(), "HIS ON", his_words, after=off.stat().st_mtime):
             raise SystemExit(
                 f'[landing] REFUSED: no letter of hers has the line  HIS ON: "{his_words}"'
             )
@@ -287,7 +287,9 @@ def register(cli: click.Group) -> None:
             raise SystemExit("[landing] REFUSED: those words are not found in what he typed.")
         named = " ".join(str(n) for n in prs)
         tag = f"HIS ONLY {named}"
-        if not she_quoted(read_letters(), tag, his_words):
+        current = HOLDS_DIR / "only.txt"
+        since = current.stat().st_mtime if current.is_file() else 0.0
+        if not she_quoted(read_letters(), tag, his_words, after=since):
             raise SystemExit(
                 f'[landing] REFUSED: no letter of hers has the line  {tag}: "{his_words}"'
             )

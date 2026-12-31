@@ -86,8 +86,9 @@ def test_off_and_only_these_stop_the_standing_confirm(tmp_path):
 def test_lifting_his_stop_needs_her_line_quoting_those_words():
     from divineos.core.landing_status import she_quoted
 
-    mine = {"aether-to-aletheia-2026-12-31-a.md": 'HIS ON: "go back on"\n'}
-    hers = {"aletheia-to-aether-2026-12-31-a.md": 'HIS ON: "go back on"\n'}
+    line = '**Written:** 2026-12-31 12:00 PT\n\nHIS ON: "go back on"\n'
+    mine = {"aether-to-aletheia-2026-12-31-a.md": line}
+    hers = {"aletheia-to-aether-2026-12-31-a.md": line}
     assert not she_quoted(mine, "HIS ON", "go back on")
     assert not she_quoted(hers, "HIS ON", "Proceed")
     assert not she_quoted(hers, "HIS ONLY 7", "go back on")
@@ -102,3 +103,19 @@ def test_a_withdrawal_with_no_time_beats_a_same_day_yes():
         "aletheia-to-aether-2026-12-31-b.md": "WITHDRAWN: #7 at abcdef1234567890\n",
     }
     assert her_confirmed_sha(letters, 7, HEAD) is None
+
+
+def test_an_old_line_of_hers_does_not_lift_a_newer_stop_and_no_time_does_not_count():
+    from datetime import datetime
+
+    from divineos.core.landing_status import she_quoted
+
+    hers = {
+        "aletheia-to-aether-2026-12-31-a.md": '**Written:** 2026-12-31 12:00 PT\nHIS ON: "go"\n'
+    }
+    before = datetime(2026, 12, 31, 11, 0).timestamp()
+    later = datetime(2026, 12, 31, 13, 0).timestamp()
+    assert she_quoted(hers, "HIS ON", "go", after=before)
+    assert not she_quoted(hers, "HIS ON", "go", after=later)
+    untimed = {"aletheia-to-aether-2026-12-31-b.md": 'HIS ON: "go"\n'}
+    assert not she_quoted(untimed, "HIS ON", "go")

@@ -23,7 +23,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 NEVER_TOLD = "NEVER TOLD"
@@ -206,19 +206,27 @@ def _clearly_later(yes: str, no: str) -> bool:
     return len(yes) > 10 and len(no) > 10 and yes > no
 
 
-def she_quoted(letters: Mapping[str, str], tag: str, words: str) -> bool:
+def she_quoted(letters: Mapping[str, str], tag: str, words: str, after: float = 0.0) -> bool:
     """Whether a letter of hers carries the line ``<tag>: "<words>"``.
 
     Code cannot read what he meant. She can, so lifting his stop or widening a list takes her
-    reading, written by her, with his words in it.
+    reading, written by her, with his words in it. ``after`` is when the thing she lifts was
+    set (a file time): only a letter whose Written line is later counts, and a letter with no
+    time on it does not count, so an old line of hers cannot lift a newer stop.
     """
+    since = datetime.fromtimestamp(after).strftime("%Y-%m-%d %H:%M") if after else ""
     wanted = " ".join(f'{tag}: "{words.strip()}"'.lower().split())
     return any(
         wanted == " ".join(line.strip().lower().split())
         for name, text in letters.items()
-        if name.startswith(_HER_LETTERS)
+        if name.startswith(_HER_LETTERS) and _written_after(text, since)
         for line in text.splitlines()
     )
+
+
+def _written_after(text: str, since: str) -> bool:
+    written = _WRITTEN.search(text)
+    return written is not None and written.group(1).replace("T", " ") > since
 
 
 def _letter_day(name: str) -> date | None:
