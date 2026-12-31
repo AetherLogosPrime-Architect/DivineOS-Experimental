@@ -42,3 +42,42 @@ def test_a_recorded_hold_is_read_back_and_no_hold_is_none(tmp_path):
     (tmp_path / "7.txt").write_text("leave that one\n", encoding="utf-8")
     assert held_by_him(7, tmp_path) == "leave that one"
     assert held_by_him(8, tmp_path) is None
+
+
+HEAD = "abcdef1234567890"
+
+
+def _letter(when: str, line: str) -> str:
+    return f"**Written:** {when} PT\n\n{line} #7 at abcdef1234567890\n"
+
+
+def test_a_later_hold_or_withdrawal_takes_her_confirm_back():
+    from divineos.core.landing_homework import her_confirmed_sha
+
+    yes = {"aletheia-to-aether-2026-12-31-a.md": _letter("2026-12-31 10:00", "CONFIRMS:")}
+    assert her_confirmed_sha(yes, 7, HEAD)
+    for word in ("HOLD:", "WITHDRAWN:"):
+        later = dict(yes)
+        later["aletheia-to-aether-2026-12-31-b.md"] = _letter("2026-12-31 11:00", word)
+        assert her_confirmed_sha(later, 7, HEAD) is None, word
+
+
+def test_a_confirm_written_after_the_hold_stands_again():
+    from divineos.core.landing_homework import her_confirmed_sha
+
+    letters = {
+        "aletheia-to-aether-2026-12-31-a.md": _letter("2026-12-31 10:00", "HOLD:"),
+        "aletheia-to-aether-2026-12-31-b.md": _letter("2026-12-31 11:00", "CONFIRMS:"),
+    }
+    assert her_confirmed_sha(letters, 7, HEAD)
+
+
+def test_off_and_only_these_stop_the_standing_confirm(tmp_path):
+    from divineos.core.landing_homework import standing_refusal
+
+    assert standing_refusal(7, tmp_path) is None
+    (tmp_path / "only.txt").write_text("8 9\nOnly land these\n", encoding="utf-8")
+    assert "not one of them" in standing_refusal(7, tmp_path)
+    assert standing_refusal(8, tmp_path) is None
+    (tmp_path / "all.txt").write_text("stop\n", encoding="utf-8")
+    assert "turned it off" in standing_refusal(8, tmp_path)

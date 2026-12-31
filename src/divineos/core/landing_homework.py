@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from divineos.core.his_message import may_carry_arrival, typed_by_him
-from divineos.core.landing_status import confirms_from_letters
+from divineos.core.landing_status import confirms_from_letters, taken_back
 
 _MIN_SHA = 7
 _FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -192,7 +192,7 @@ def her_confirmed_sha(letters: Mapping[str, str], pr: int, head_sha: str) -> str
     Read only from her own letters (confirms_from_letters). A confirm at any
     other head, or an unknown head, is nothing.
     """
-    if not head_sha:
+    if not head_sha or taken_back(letters, pr, head_sha):
         return None
     for sha in confirms_from_letters(letters).get(pr, []):
         if len(sha) >= _MIN_SHA and head_sha.lower().startswith(sha):
@@ -310,6 +310,20 @@ def held_by_him(pr: int, holds: Path | None = None) -> str | None:
     """
     path = (holds or HOLDS_DIR) / f"{pr}.txt"
     return path.read_text(encoding="utf-8").strip() if path.is_file() else None
+
+
+def standing_refusal(pr: int, holds: Path | None = None) -> str | None:
+    """Why the standing confirm may not be used for this request, or None when it may."""
+    where = holds or HOLDS_DIR
+    off = where / "all.txt"
+    if off.is_file():
+        return f"he turned it off: {off.read_text(encoding='utf-8').strip()}"
+    only = where / "only.txt"
+    if only.is_file():
+        first, _, said = only.read_text(encoding="utf-8").partition("\n")
+        if str(pr) not in first.split():
+            return f"he named only {first.strip()} ({said.strip()}), and #{pr} is not one of them"
+    return None
 
 
 def confirm_steps(

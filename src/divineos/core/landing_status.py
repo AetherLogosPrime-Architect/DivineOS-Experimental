@@ -164,6 +164,43 @@ def confirms_from_letters(letters: Mapping[str, str]) -> dict[int, list[str]]:
     return found
 
 
+_TAKEN_BACK = re.compile(r"^\s*(?:\*\*)?(?:HOLD|HELD|WITHDRAWN)\b[^\n]*", re.MULTILINE)
+_WRITTEN = re.compile(r"\*\*Written:\*\*\s*(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})")
+
+
+def _letter_moment(name: str, text: str) -> str:
+    """When she wrote it, as sortable text: her Written line, else the date in the file name."""
+    written = _WRITTEN.search(text)
+    if written:
+        return written.group(1).replace("T", " ")
+    day = _letter_day(name)
+    return day.isoformat() if day else ""
+
+
+def taken_back(letters: Mapping[str, str], pr: int, head_sha: str) -> bool:
+    """Whether her newest word on this fix at this head is a HOLD or a WITHDRAWN.
+
+    A tie, or a moment that cannot be read, counts as taken back: her no is the brake.
+    """
+    yes: list[str] = []
+    no: list[str] = []
+    head = head_sha.lower()
+    for name, text in letters.items():
+        if not name.startswith(_HER_LETTERS):
+            continue
+        moment = _letter_moment(name, text)
+        for number, sha in _CONFIRM.findall(text):
+            if int(number) == pr and head.startswith(sha.lower()):
+                yes.append(moment)
+        for line in _TAKEN_BACK.findall(text):
+            for number, sha in _HOLD_PR.findall(line):
+                if int(number) == pr and head.startswith(sha.lower()):
+                    no.append(moment)
+    if not no:
+        return False
+    return not yes or max(no) >= max(yes) or "" in no
+
+
 def _letter_day(name: str) -> date | None:
     match = _FILE_DATE.search(name)
     if match is None:
