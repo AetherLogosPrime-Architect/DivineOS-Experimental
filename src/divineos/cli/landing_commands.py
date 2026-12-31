@@ -18,7 +18,10 @@ import click
 
 from divineos.core.landing_homework import (
     ClerkRefused,
+    HOLDS_DIR,
+    STANDING_CONFIRM,
     confirm_steps,
+    held_by_him,
     explain_station,
     her_confirm_filed_at,
     her_confirmed_sha,
@@ -245,6 +248,15 @@ def register(cli: click.Group) -> None:
             for line in explain_station(station, detail, pr, files, her):
                 click.echo(f"  {line}")
 
+    @landing_cmd.command("hold")
+    @click.argument("pr", type=int)
+    @click.option("--his-words", required=True, help="What he said, quoted.")
+    def hold_cmd(pr: int, his_words: str) -> None:
+        """Record that he told us to leave a request, so no confirm of his is filed on it."""
+        HOLDS_DIR.mkdir(parents=True, exist_ok=True)
+        (HOLDS_DIR / f"{pr}.txt").write_text(his_words.strip() + "\n", encoding="utf-8")
+        click.echo(f"#{pr} is held. Remove {HOLDS_DIR / f'{pr}.txt'} when he says go.")
+
     @landing_cmd.command("file-confirm")
     @click.argument("pr", type=int)
     @click.option(
@@ -258,12 +270,20 @@ def register(cli: click.Group) -> None:
         default=None,
         help="His own words, quoted, typed AFTER her confirm was recorded. Needs --round.",
     )
-    def file_confirm_cmd(pr: int, round_id: str | None, andrew_said: str | None) -> None:
+    @click.option(
+        "--standing",
+        is_flag=True,
+        help="Second step: cite his standing confirm instead of asking him again. Needs --round.",
+    )
+    def file_confirm_cmd(
+        pr: int, round_id: str | None, andrew_said: str | None, standing: bool
+    ) -> None:
         """Two steps for ONE fix whose live head she confirmed: file hers, then his.
 
         His yes counts only if typed after the audit store recorded her confirm, a time
         the filer cannot set. So the first call files the round and her confirm and stops;
-        the second, with --round and his fresh words, files his.
+        the second, with --round and --standing, files his standing confirm, so he is not
+        asked about each request. --andrew-said still files words he typed afterwards.
         """
         try:
             facts = _pr_facts(pr)
@@ -274,8 +294,13 @@ def register(cli: click.Group) -> None:
                     "his words wait for the second step: file her confirm first, then give "
                     "--round with his words typed after it was recorded."
                 )
-            if round_id is not None and not andrew_said:
-                raise ClerkRefused("the second step needs his words: --andrew-said.")
+            if standing and (round_id is None or andrew_said is not None):
+                raise ClerkRefused("--standing is for the second step, with --round and no words.")
+            if round_id is not None and not andrew_said and not standing:
+                raise ClerkRefused("the second step needs --standing, or --andrew-said.")
+            held = held_by_him(pr)
+            if held is not None:
+                raise ClerkRefused(f"he told us to leave #{pr}: {held}")
             her_short = her_confirmed_sha(read_letters(), pr, head)
             if her_short is None:
                 raise ClerkRefused(
@@ -315,9 +340,8 @@ def register(cli: click.Group) -> None:
                 click.echo(f"round: {new_round}")
                 click.echo(her_out.strip())
                 click.echo(
-                    "Her confirm is on the record. Now ask him for a fresh word, typed after this "
-                    f"moment, then: divineos landing file-confirm {pr} --round {new_round} "
-                    '--andrew-said "<his words>"'
+                    "Her confirm is on the record. Do not ask him. Next: divineos landing "
+                    f"file-confirm {pr} --round {new_round} --standing"
                 )
                 return
             audit_round = get_round(round_id)
@@ -333,7 +357,11 @@ def register(cli: click.Group) -> None:
                     f"round {round_id} holds no confirm of hers for this head's tree, or its "
                     "filing time cannot be read. Nothing is filed on a yes I cannot place in time."
                 )
-            typed = his_words_were_typed(str(andrew_said), after=her_time)
+            typed = (
+                his_words_were_typed(STANDING_CONFIRM)
+                if standing
+                else his_words_were_typed(str(andrew_said), after=her_time)
+            )
             if typed is None:
                 raise ClerkRefused(
                     "could not read every session transcript, so these words cannot be "
@@ -355,8 +383,9 @@ def register(cli: click.Group) -> None:
                 tree=tree,
                 patch_id=patch,
                 her_short=her_short,
-                andrew_said=str(andrew_said),
+                andrew_said=None if standing else str(andrew_said),
                 round_id=round_id,
+                standing=standing,
             )
             his_out = _run_audit(his_steps["user"])
         except ClerkRefused as exc:

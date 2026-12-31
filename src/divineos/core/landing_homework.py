@@ -295,6 +295,23 @@ def round_step(
     ]
 
 
+# His standing confirm, his words and the day he typed them. A constant in reviewed code, so no
+# seat can change what is quoted for him without the auditor seeing it. Landing cites it instead of
+# asking him again: his stamp rides on her audit, which is checked at the live head before this.
+STANDING_CONFIRM = "my confirm stands for anything Aletheia has confirmed thats how it works"
+STANDING_CONFIRM_SAID = "2026-09-23"
+HOLDS_DIR = Path.home() / ".divineos-shared" / "landing_holds"
+
+
+def held_by_him(pr: int, holds: Path | None = None) -> str | None:
+    """His recorded words for leaving this request alone, or None when none are recorded.
+
+    A hold nobody recorded cannot be seen here; that is the limit of this check.
+    """
+    path = (holds or HOLDS_DIR) / f"{pr}.txt"
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else None
+
+
 def confirm_steps(
     *,
     pr: int,
@@ -306,6 +323,7 @@ def confirm_steps(
     her_short: str,
     andrew_said: str | None,
     round_id: str,
+    standing: bool = False,
 ) -> dict[str, list[str]]:
     """Her external confirm, and his when his words are given, built from git and his words.
 
@@ -342,8 +360,19 @@ def confirm_steps(
         "--basis",
         f"CONFIRMS: #{pr} at {her_short}, Aletheia, in her own letter",
     ]
-    if andrew_said is None:
+    if andrew_said is None and not standing:
         return {"external": external}
+    if standing:
+        record = (
+            f"Andrew's standing confirm, typed {STANDING_CONFIRM_SAID}: {STANDING_CONFIRM}. "
+            "He was not asked about this request and these are not fresh words; it rests on "
+            f"Aletheia's confirm at {her_short}. tree-hash: {tree}"
+        )
+    else:
+        record = (
+            f"Andrew said, in chat: {words} (his standing confirm attests that external "
+            f"review happened). tree-hash: {tree}"
+        )
     user = [
         "divineos",
         "audit",
@@ -358,8 +387,7 @@ def confirm_steps(
         "--category",
         "integrity",
         "-d",
-        f"Andrew said, in chat: {words} (his standing confirm attests that external "
-        f"review happened). tree-hash: {tree}",
+        record,
     ]
     return {"external": external, "user": user}
 
