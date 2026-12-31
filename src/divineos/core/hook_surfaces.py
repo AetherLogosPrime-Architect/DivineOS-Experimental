@@ -195,7 +195,7 @@ def deletion_discipline_surface(payload: dict) -> SurfaceOutcome | None:
         )
 
     try:
-        reason = block_reason(command)
+        reason = block_reason(command, cwd=payload.get("cwd") or None)
     except _DELETION_ERRORS as exc:
         # The shell swallowed this and approved. Declared instead: whatever this
         # gate guards went unguarded for this call, and that must not read as
@@ -394,6 +394,14 @@ def require_briefing_surface(payload: dict) -> SurfaceOutcome | None:
     """
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
+
+    # Opening a shared letter is the only way out of the unread-letter hold, so
+    # refusing that Read here made the two checks wait on each other (2026-12-26).
+    if tool == "Read":
+        from divineos.core.unread_letter import is_shared_letter
+
+        if is_shared_letter(tool_input.get("file_path") or ""):
+            return None
 
     # Bootstrap commands are exempt: the gate's own remedy is `divineos
     # briefing`, and a gate that blocks its own remedy is a locked box.
@@ -746,16 +754,29 @@ def auto_goal_surface(payload: dict) -> SurfaceOutcome | None:
 
 
 def correction_marker_surface(payload: dict) -> SurfaceOutcome | None:
-    """Mark a correction in his message. Its work is a side effect, not text.
+    """Mark a correction in his message, and point at the line so I can judge it.
 
-    Declares ``nothing-to-say`` rather than returning None, because for a
-    side-effect check an empty stdout is byte-identical to having crashed --
-    the exact ambiguity Aria closed when she added the third state.
+    The mark no longer blocks, so this text is what keeps it from passing unseen.
+    With nothing new it declares ``nothing-to-say`` rather than returning None:
+    an empty stdout is byte-identical to having crashed.
     """
     try:
-        from divineos.core.correction_marker import hook_main
+        from divineos.core.correction_marker import SOURCE_HIS_MESSAGE, hook_main, read_marker
 
-        hook_main()
+        before = (read_marker() or {}).get("ts")
+        hook_main(payload)
+        after = read_marker() or {}
+        if after.get("source") == SOURCE_HIS_MESSAGE and after.get("ts") != before:
+            return SurfaceOutcome(
+                name="correction_marker",
+                state="spoke",
+                output=(
+                    "A line of his MAY be a correction (a word list guessed, so nothing is "
+                    f'blocked): "{after.get("trigger", "")}"\n'
+                    "I judge it. If it is one, I mend the thing and record it with "
+                    "divineos correction."
+                ),
+            )
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name="correction_marker",
@@ -1158,12 +1179,39 @@ def _transcript_audit_surface(name: str, module: str, attr: str):
     return surface
 
 
+def parked_work_surface(payload: dict) -> SurfaceOutcome | None:
+    """Say, once at a reply's end, when a change-set was parked in a stash within the last hour.
+
+    Moved here from `.claude/hooks/parked-work-must-not-be-invisible.sh` (decided 2026-11-17).
+    Pure information: never refuses, reads no transcript. The words are the old hook's, in
+    `core/parked_work.py`.
+    """
+    name = "parked_work"
+    try:
+        from pathlib import Path
+
+        from divineos.core.auto_commit import find_repo_root
+        from divineos.core.parked_work import news
+
+        root = find_repo_root(Path(payload.get("cwd") or Path.cwd()))
+        if root is None:
+            return SurfaceOutcome(name=name, state="nothing-to-say")
+        said = news(root)
+    except Exception as exc:  # noqa: BLE001 - could-not-run is said, never passed silently
+        return SurfaceOutcome(
+            name=name, error=f"{type(exc).__name__}: {exc}", state="could-not-run"
+        )
+    if said:
+        return SurfaceOutcome(name=name, output=said, state="spoke")
+    return SurfaceOutcome(name=name, state="nothing-to-say")
+
+
 def time_estimate_surface(payload: dict) -> SurfaceOutcome | None:
     """Record how long I said something would take against what it took."""
     try:
         from divineos.core.time_calibration import hook_main
 
-        hook_main()
+        hook_main(payload)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
             name="time_estimate",
@@ -2085,11 +2133,16 @@ def waiting_claim_surface(payload: dict) -> SurfaceOutcome | None:
         from divineos.core import landing_status
         from divineos.core.waiting_claim import assess, real_head_of, render_block
 
-        from pathlib import Path
-
         from divineos.core.his_lessons_shelf import seat
 
-        verdict = assess(text, landing_status.read_letters(), real_head_of, me=seat(Path.cwd()))
+        me = seat()
+        if me == "unknown-seat":
+            return SurfaceOutcome(
+                name=name,
+                error="cannot tell which seat this is, so no letter of mine can be looked for",
+                state="could-not-run",
+            )
+        verdict = assess(text, landing_status.read_letters(), real_head_of, me=me)
         block = render_block(verdict)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
@@ -2430,37 +2483,33 @@ def slashed_ref_path_surface(payload: dict) -> SurfaceOutcome | None:
     )
 
 
-def night_letter_overwrite_surface(payload: dict) -> SurfaceOutcome | None:
-    """Refuse a Write over an existing shared night letter (two seats append to it).
+def night_letter_guard_surface(payload: dict) -> SurfaceOutcome | None:
+    """Refuse Write and Edit aimed at the shared night letter; it is added to by its command.
 
-    Fails soft: a broken check here says so and lets the write through, since
-    walling every Write behind a broken guard costs more than one letter.
+    Both seats write into one letter, and a Write replaced the other seat's part on
+    2026-12-07 (the fifth time). The decision is a match on the target's file NAME, which is
+    a fact about the call and never a reading of anyone's words. The text and the test live
+    in ``core/night_letter.py``. A guard that cannot run says so; it does not pass quietly.
     """
-    if (payload.get("tool_name") or "").lower() != "write":
-        return SurfaceOutcome(name="night_letter_overwrite", state="nothing-to-say")
-    tool_input = payload.get("tool_input") or {}
-    file_path = tool_input.get("file_path") or tool_input.get("path") or ""
+    name = "night_letter_guard"
     try:
-        from divineos.core import night_letter_overwrite_check as check
+        from divineos.core import night_letter
 
-        refuse = check.should_refuse("Write", file_path)
+        reason = night_letter.guard_reason(
+            str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
+        )
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
-            name="night_letter_overwrite",
+            name=name,
             error=(
-                f"{type(exc).__name__}: {exc} — night-letter overwrites are currently "
-                "unguarded. Absent, not satisfied."
+                f"{type(exc).__name__}: {exc} — the night letter is currently unguarded. "
+                "Absent, not satisfied."
             ),
             state="could-not-run",
         )
-    if not refuse:
-        return SurfaceOutcome(name="night_letter_overwrite", state="nothing-to-say")
-    return SurfaceOutcome(
-        name="night_letter_overwrite",
-        refused=True,
-        reason=check.refusal_message(file_path),
-        state="spoke",
-    )
+    if not reason:
+        return SurfaceOutcome(name=name, state="nothing-to-say")
+    return SurfaceOutcome(name=name, refused=True, reason=reason, state="spoke")
 
 
 # --------------------------------------------------------------------------
@@ -2820,9 +2869,9 @@ def stop_runs_killed_surface(payload: dict) -> SurfaceOutcome | None:
 def _this_seat() -> str:
     # The front door files under the same fallback, so the refusal and the
     # store always agree about which seat a message of his belongs to.
-    from divineos.core.sibling_audit_rounds import this_seat
+    from divineos.core.sibling_audit_rounds import acting_seat
 
-    return this_seat() or "unknown-seat"
+    return acting_seat()
 
 
 def _sort_first_outcome(name: str, verdict_of) -> SurfaceOutcome:  # noqa: ANN001
@@ -2924,9 +2973,11 @@ def install() -> None:
         register("PreToolUse", "cd_drift", cd_drift_surface)
     if "slashed_ref_path" not in registered("PreToolUse"):
         register("PreToolUse", "slashed_ref_path", slashed_ref_path_surface)
-    # Registered in the same change as the surface: Write replaced a shared night letter.
-    if "night_letter_overwrite" not in registered("PreToolUse"):
-        register("PreToolUse", "night_letter_overwrite", night_letter_overwrite_surface)
+    # 2026-12-07, registered in the same change that adds it: the door that makes the
+    # night-letter command the only way in, where the timer's "never rewrite the whole
+    # file" had been read every night it failed.
+    if "night_letter_guard" not in registered("PreToolUse"):
+        register("PreToolUse", "night_letter_guard", night_letter_guard_surface)
     # 2026-09-23, registered in the same change that adds it. Andrew found words
     # in his mouth he never said, one of them a rule that held drafts still for
     # weeks. This is the door on every path a quote of him is written through.
@@ -3015,6 +3066,10 @@ def install() -> None:
             register("Stop", name, _transcript_audit_surface(name, module, attr))
     if "time_estimate" not in registered("Stop"):
         register("Stop", "time_estimate", time_estimate_surface)
+    # Registered in the same change that takes `parked-work-must-not-be-invisible.sh` out of
+    # settings.json, so the message is never said twice and never by nobody.
+    if "parked_work" not in registered("Stop"):
+        register("Stop", "parked_work", parked_work_surface)
     if "self_demotion_stop" not in registered("Stop"):
         register("Stop", "self_demotion_stop", self_demotion_stop_surface)
     if "summary_room" not in registered("Stop"):

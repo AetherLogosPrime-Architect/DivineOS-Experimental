@@ -9,8 +9,15 @@ as hard as the correctness of the search.
 from __future__ import annotations
 
 import click
+import pytest
 
 from divineos.core.prior_art import UNSEARCHED_SURFACES, _slug, search
+
+# These searches walk the whole history of whatever repository they run in, so
+# their time grows with the number of branches. On a checkout with about a
+# thousand they pass in about 40 seconds, over the house limit of 30, and a
+# catch-up save was refused for it (2026-12-27).
+pytestmark = pytest.mark.timeout(180)
 
 
 def test_slug_makes_the_three_spellings_match():

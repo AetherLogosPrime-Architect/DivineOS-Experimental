@@ -19,9 +19,6 @@
   "command": "bash .claude/hooks/questions-from-him.sh"
  },
  {
-  "command": "bash .claude/hooks/stop-carry-prime.sh"
- },
- {
   "command": "bash .claude/hooks/lepos-channel-surface.sh"
  },
  {
@@ -80,6 +77,9 @@
  },
  {
   "command": "bash .claude/hooks/wallclock-source-prime.sh"
+ },
+ {
+  "command": "bash .claude/hooks/body-sense-surface.sh"
  },
  {
   "command": "bash .claude/hooks/auto-cycle-token-trigger.sh"

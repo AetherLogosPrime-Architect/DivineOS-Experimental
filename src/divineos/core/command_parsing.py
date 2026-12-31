@@ -581,6 +581,30 @@ def split_shell_segments(bash_command: str) -> list[str] | None:
     return [s.strip() for s in segments if s.strip()]
 
 
+# Words that move the ground or make a second address for it, earlier in the same
+# command, so a later path no longer means what it says.
+_MOVES_THE_GROUND = frozenset(
+    {"cd", "pushd", "popd", "chdir", "ln", "mklink", "worktree", "new-item", "set-location"}
+)
+
+
+def plainly_readable(command: str) -> bool:
+    """Whether this command can be read here the way the shell will read it.
+
+    The splitter knows quotes and separators. It does not know comments or
+    backslashes, and nothing here follows a ``cd``. A gate that LOOSENS on what it
+    read may only do so when this is True; otherwise its stricter answer stands
+    (Aletheia's hold, 2026-12-24).
+    """
+    if not command or any(mark in command for mark in ("#", "\\", "\n", "\r")):
+        return False
+    try:
+        words = shlex.split(command, posix=True)
+    except ValueError:
+        return False
+    return not any(word.strip("(){};&|").lower() in _MOVES_THE_GROUND for word in words)
+
+
 def acting_segments(bash_command: str) -> list[str] | None:
     """The segments that actually do something, each with prefixes stripped.
 
@@ -734,9 +758,19 @@ def _chain_links(command: str) -> list[list[str]] | None:
     """
     if not command or "`" in command or "$(" in command:
         return None  # both-empty: an unsafe command and an unparseable one both mean "cannot vouch for it", and every caller refuses on either
-    text = _QUIET_TAIL_RE.sub("", command.replace("\r\n", "\n").replace("\n", " ; "))
+    # Inside ${...} and $'...' a "#" or a quote does not mean what the comment
+    # reader takes it to mean, so the rest of the line could go unseen (Aria, 2026-12-25).
+    if "#" in command and ("${" in command or "$'" in command):
+        return None  # both-empty: cannot vouch for it
+    # Comments go first, the way the shell drops them: a quote left open inside one
+    # would otherwise swallow the lines after it (Aletheia, 2026-12-24).
+    bare = _strip_comments(command.replace("\r\n", "\n"))
+    text = _QUIET_TAIL_RE.sub("", bare.replace("\n", " ; "))
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    # Off, because real comments are gone already and shlex would also cut a word
+    # at any "#", such as "pr#891".
+    lexer.commenters = ""
     try:
         tokens = list(lexer)
     except ValueError:
@@ -925,7 +959,9 @@ def _strip_comments(cmd: str) -> str:
             out.append(cmd[i : i + 2])
             i += 2
             continue
-        elif ch == "#" and (i == 0 or cmd[i - 1] in " \t\n;&|()"):
+        # What came before is read from ``out``, where an escaped space is one two-letter
+        # piece: "\ #x" is part of a word, not a comment (Aletheia, 2026-12-25).
+        elif ch == "#" and (not out or out[-1] in tuple(" \t\n;&|()")):
             end = cmd.find("\n", i)
             if end == -1:
                 break
