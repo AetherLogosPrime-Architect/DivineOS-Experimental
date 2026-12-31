@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from divineos.core.his_message import typed_part
+from divineos.core.his_message import may_carry_arrival, typed_by_him
 from divineos.core.landing_status import confirms_from_letters
 
 _MIN_SHA = 7
@@ -30,7 +30,13 @@ class ClerkRefused(Exception):
     """The clerk will not prepare or file this; the message says why."""
 
 
-_DAD_CORPUS = Path.home() / ".divineos-shared" / "dad_corpus" / "dad_all.jsonl"
+_TRANSCRIPTS = Path.home() / ".claude" / "projects"
+
+
+# The one form the clerk reads a round's tree in: the round's NOTES, this exact text, then the tree. The
+# matcher below, the clerk's own writer, and the warning for a round that lacks it all use this, so they
+# cannot disagree.
+TREE_LINE_PREFIX = "tree-hash: "
 
 
 def _squash(text: str) -> str:
@@ -56,7 +62,7 @@ def her_confirm_filed_at(
     audit was done (his words, 2026-10-15), so his yes counts only if typed after that.
     The round must name this tree, and only her external confirm in it counts.
     """
-    if f"tree-hash: {tree}" not in round_notes:
+    if f"{TREE_LINE_PREFIX}{tree}" not in round_notes:
         return None
     stamps = [
         getattr(f, "created_at")
@@ -68,52 +74,102 @@ def her_confirm_filed_at(
     return datetime.fromtimestamp(max(stamps), tz=timezone.utc)
 
 
+_TREE_LINE = re.compile(re.escape(TREE_LINE_PREFIX) + r"[0-9a-f]{40}")
+
+
+def _names_pr(pr: int) -> re.Pattern[str]:
+    """Every way a person writes a PR: `#7`, `PR 7`, `PR-7`, `pr7`, `pull 7`, `pull request 7`."""
+    return re.compile(rf"(?:#|\b(?:PR|pull(?:\s+request)?)[\s\-#:]*){pr}(?!\d)", re.IGNORECASE)
+
+
+def rounds_without_tree_line(
+    pr: int, rounds: Sequence[object], tree: str | None = None
+) -> list[str]:
+    """One plain line for each round that names this PR but cannot be matched to its head.
+
+    Matching rounds to a head reads the `tree-hash:` line, so a round made by hand silently
+    counts as no match and the fix shows as unconfirmed with no cause (it cost a night). This
+    only explains; it changes nothing about how matching works. A round names the PR the
+    way people write it (see `_names_pr`), not as the start of a longer number. When the
+    head's `tree` is given, a round whose line names a different tree (an older head) is
+    explained too, because the matcher rejects it just the same. Without `tree`, a round
+    that carries some tree line cannot be judged and is not reported.
+    """
+    named = _names_pr(pr)
+    lines = []
+    for rnd in rounds:
+        focus = str(getattr(rnd, "focus", ""))
+        notes = str(getattr(rnd, "notes", ""))
+        if not named.search(focus):
+            continue
+        rid = getattr(rnd, "round_id", "?")
+        if not _TREE_LINE.search(notes):
+            lines.append(
+                f"round {rid} has no tree-hash line: it cannot be "
+                "matched to a head; file a new round with the designed first call"
+            )
+        elif tree is not None and f"{TREE_LINE_PREFIX}{tree}" not in notes:
+            lines.append(
+                f"round {rid} has a tree-hash line, but for a different tree than this head's "
+                f"({tree[:9]}): it is an older head's round and cannot be matched to this one; "
+                "file a new round with the designed first call"
+            )
+    return lines
+
+
 def his_words_were_typed(
-    words: str, corpus: Path | None = None, after: datetime | None = None
+    words: str, transcripts: Path | None = None, after: datetime | None = None
 ) -> bool | None:
     """Whether these quoted words are found inside a message he actually typed.
 
+    Read from the app's own transcripts, and only from records it stamped as
+    typed by a person. The list of prompts this used to read appends every
+    prompt it sees, notices included, and keeps no sender, so a sentence in a
+    wake or another session's message could be quoted as his (Aletheia,
+    2026-12-23). There is no fallback to it.
+
     With ``after`` set, only messages typed later than that moment count (Aletheia's
     hold on #660: his confirms are short and general, so a real yes from yesterday
-    would otherwise file today for a different fix; the words cannot say what they
-    were about, the time can). A message with no readable time cannot be placed, so
-    it does not count.
+    would otherwise file today for a different fix). A message with no readable
+    time cannot be placed, so it does not count.
 
-    ``--andrew-said`` only checked length, so a made-up sentence went straight onto
-    the record as his (Aria's cold read of this clerk, 2026-10-14: "Dad said it is
-    all fine, go ahead and land everything on main today." was accepted). The house
-    keeps every message he types in one file; the quote must be a stretch of one of
-    them, compared in lower case with spaces collapsed.
-
-    ``None`` means could not look (no corpus, unreadable), which is not a pass and
-    not a fail: the caller refuses on it.
+    The quote must be a stretch of what he typed, outside any paste, compared in
+    lower case with spaces collapsed. ``None`` means could not look (no transcript
+    could be read, or the words were not found and at least one could not be),
+    which is not a pass and not a fail: the caller refuses on it.
     """
-    wanted = _squash(words.strip().strip("\"'“”‘’"))
+    wanted = _squash(words.strip().strip("\"'\u201c\u201d\u2018\u2019"))
     if not wanted:
         return False
-    path = corpus or _DAD_CORPUS
-    try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return None
-    if not lines:
-        return None
-    for line in lines:
+    looked = unread = False
+    for path in (transcripts or _TRANSCRIPTS).glob("*/*.jsonl"):
         try:
-            row = json.loads(line)
-            text = row.get("text", "")
-            stamp = row.get("ts")
-        except (ValueError, AttributeError):
-            continue
-        if after is not None:
-            when = _as_utc(stamp)
-            if when is None or when <= after:
+            if after is not None and path.stat().st_mtime <= after.timestamp():
+                looked = True  # nothing in it is later than her confirm
                 continue
-        # What he typed, not what he pasted: a yes-shaped line inside a pasted letter is
-        # someone else's writing and must never pass as his (Aletheia, 2026-10-17).
-        if wanted in _squash(typed_part(str(text))):
-            return True
-    return False
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                looked = True
+                for line in handle:
+                    if may_carry_arrival(line) and _typed_line_holds(line, wanted, after):
+                        return True
+        except OSError:
+            unread = True  # his words may be in it, so "not typed" cannot be said
+    return False if looked and not unread else None
+
+
+def _typed_line_holds(line: str, wanted: str, after: datetime | None) -> bool:
+    try:
+        typed = typed_by_him(json.loads(line))
+    except ValueError:
+        return False
+    if typed is None:
+        return False
+    when, text = typed
+    if after is not None:
+        moment = _as_utc(when)
+        if moment is None or moment <= after:
+            return False
+    return wanted in _squash(text)
 
 
 def her_confirmed_sha(letters: Mapping[str, str], pr: int, head_sha: str) -> str | None:
@@ -208,7 +264,7 @@ def round_step(
         f"PR {pr} {title[:80]}, branch {branch} at {her_short}: Aletheia CONFIRMS, Andrew confirms"
     )
     notes = (
-        f"tree-hash: {tree}; patch-id: {patch_id}; her line: CONFIRMS: #{pr} at "
+        f"{TREE_LINE_PREFIX}{tree}; patch-id: {patch_id}; her line: CONFIRMS: #{pr} at "
         f"{her_short} in her own letter, filed by the landing clerk."
     )
     return [

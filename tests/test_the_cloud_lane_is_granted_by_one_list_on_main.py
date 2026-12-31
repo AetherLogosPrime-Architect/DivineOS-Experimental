@@ -11,6 +11,7 @@ cannot pass. The two attacks are here as tests in her words.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -304,3 +305,47 @@ def test_the_request_list_asks_github_for_the_opening_day(monkeypatch):
     bfc._open_prs()
     fields = seen[0][seen[0].index("--json") + 1]
     assert "createdAt" in fields.split(",")
+
+
+# Aletheia, 2026-12-24: a local `git replace` made an unlisted branch read as listed, and a
+# curly quote in the list crashed the reader. These two read a real throwaway history.
+
+
+def _git_in(repo: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    return done.stdout.strip()
+
+
+@pytest.fixture()
+def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    _git_in(tmp_path, "init", "-q")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _commit(repo: Path, text: str) -> str:
+    (repo / "list.txt").write_text(text, encoding="utf-8")
+    _git_in(repo, "add", "list.txt")
+    _git_in(repo, "commit", "-q", "-m", "list")
+    return _git_in(repo, "rev-parse", "HEAD")
+
+
+def test_a_curly_quote_in_the_list_is_read(history: Path) -> None:
+    sha = _commit(history, "Declared-by: \u201chis words\u201d\n")
+    assert "\u201chis words\u201d" in (bfc._git_out(["show", f"{sha}:list.txt"]) or "")
+
+
+def test_a_replaced_object_does_not_change_what_is_read(history: Path) -> None:
+    true_sha = _commit(history, "nothing listed\n")
+    false_sha = _commit(history, "aether/anything\n")
+    _git_in(history, "replace", true_sha, false_sha)
+    assert (
+        _git_in(history, "show", f"{true_sha}:list.txt") == "aether/anything"
+    )  # the trick is live
+    assert bfc._git_out(["show", f"{true_sha}:list.txt"]) == "nothing listed"

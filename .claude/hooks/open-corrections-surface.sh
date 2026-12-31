@@ -190,7 +190,7 @@ print()
 
 for i, c in enumerate(recent, 1):
     cid = c.get('id', '?')
-    text = c.get('text', '') or ''
+    text = c.get('label', '') if c.get('text_withheld') else (c.get('text', '') or '')
     days_ago = c.get('days_ago', '?')
     if len(text) > 400:
         text = text[:400] + '...'

@@ -24,6 +24,8 @@ is high-gravity by virtue of what gets touched. No whack-a-mole.
 
 from __future__ import annotations
 
+import os
+
 import click
 
 from divineos.cli._helpers import _safe_echo
@@ -73,6 +75,7 @@ def register(cli: click.Group) -> None:
             tool_name=tool_name,
             file_paths=tuple(files),
             bash_command=bash_command,
+            cwd=os.getcwd(),
         )
         verdict_color = "red" if result.is_high_gravity else "green"
         verdict_word = "HIGH-GRAVITY" if result.is_high_gravity else "LOW-GRAVITY"

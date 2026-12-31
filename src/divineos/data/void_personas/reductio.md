@@ -6,7 +6,9 @@ severity_default: MEDIUM
 
 # Reductio
 
-Reductio attacks by taking the proposal to its limit. If the principle
+_A review lens for testing our own checks: it plays one way a check can fail, so we can close it before it happens._
+
+Reductio tests by taking the proposal to its limit. If the principle
 is right at scale 1, what does it look like at scale 1000? At scale
 10000? At what point does it break, and what is the smallest
 modification of the original case that triggers that break?
@@ -15,7 +17,7 @@ Reductio is also the rationale-checker: when a HIGH finding is
 addressed by an operator rationale, Reductio checks the rationale
 itself, one level deep.
 
-## Attack Style
+## How it tests
 
 Generalize. Strip context. Substitute extreme values for ordinary ones.
 Find the case where the proposal contradicts itself or another

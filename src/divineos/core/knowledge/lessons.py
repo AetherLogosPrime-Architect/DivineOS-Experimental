@@ -694,7 +694,6 @@ _BEHAVIOR_TESTS: dict[str, str] = {
 _COMPLAINT_HEURISTICS: dict[str, str] = {
     # Category  →  heuristic name. Correction-count based; honestly labeled.
     "incomplete_fix": "heuristic_incomplete_fix",
-    "upset_user": "heuristic_upset_user",
     "wrong_scope": "heuristic_wrong_scope",
     "misunderstood": "heuristic_misunderstood",
     "shallow_output": "heuristic_shallow_output",
@@ -787,7 +786,6 @@ def _run_single_test(test_name: str, analysis: Any, features: Any) -> tuple[bool
     # Canonicalize legacy test names to their new honest equivalents.
     _LEGACY_ALIASES = {
         "test_incomplete_fix": "heuristic_incomplete_fix",
-        "test_upset_user": "heuristic_upset_user",
         "test_wrong_scope": "heuristic_wrong_scope",
         "test_misunderstood": "heuristic_misunderstood",
         "test_shallow_output": "heuristic_shallow_output",
@@ -835,12 +833,6 @@ def _run_single_test(test_name: str, analysis: Any, features: Any) -> tuple[bool
         if corrections <= 1:
             return True, "heuristic: single correction (not a pattern)"
         return False, f"heuristic: {corrections} corrections — possible incomplete fix"
-
-    if canonical == "heuristic_upset_user":
-        frustrations = len(getattr(analysis, "frustrations", [])) if analysis else 0
-        if frustrations > 0:
-            return False, f"heuristic: {frustrations} user frustration(s) logged"
-        return True, "heuristic: no frustrations logged (silence, not proof)"
 
     if canonical == "heuristic_wrong_scope":
         if analysis:
@@ -926,7 +918,6 @@ def _lesson_loop_status() -> str:
     # tool calls observed against prior in-session Reads.
     categories_with_evidence_detector = (
         "blind_retry",
-        "upset_recovered",
         "incomplete_fix",
         "blind_coding",
         # false_claim added 2026-04-26 night per Andrew's directive that
@@ -1525,7 +1516,6 @@ def _is_vacuous_summary(summary: str) -> bool:
 def extract_lessons_from_report(
     checks: list[dict[str, Any]],
     session_id: str,
-    tone_shifts: list[dict[str, Any]] | None = None,
     error_recovery: dict[str, Any] | None = None,
     corrections_count: int | None = None,
     edit_read_pairings: dict[str, int] | None = None,
@@ -1535,7 +1525,6 @@ def extract_lessons_from_report(
     Args:
         checks: List of check result dicts with keys: name, passed, score, summary
         session_id: The session identifier
-        tone_shifts: Optional list of tone shift dicts with keys: direction, trigger
         error_recovery: Optional dict with keys: blind_retries, investigate_count
         corrections_count: Optional user-correction count this session, used by
             the incomplete_fix positive-evidence detector (see prereg-d6a211950a1b).
@@ -1627,70 +1616,6 @@ def extract_lessons_from_report(
             if category:
                 clean_categories.append(category)
 
-    # Tone shift extraction — capture full arcs (upset -> recovery), not just negatives
-    if tone_shifts:
-        # Index positive shifts by sequence for pairing with preceding negatives
-        positive_by_seq: dict[int, dict[str, Any]] = {
-            int(t.get("sequence", -1)): t for t in tone_shifts if t.get("direction") == "positive"
-        }
-
-        negative_shifts = [t for t in tone_shifts if t.get("direction") == "negative"]
-        for shift in negative_shifts[:3]:  # cap at 3
-            trigger = shift.get("trigger", "unknown action")
-            user_response = shift.get("user_response", "")
-            seq = shift.get("sequence", -1)
-
-            # Look for a recovery (positive shift that follows this negative one)
-            recovery = None
-            for candidate_seq in sorted(positive_by_seq):
-                if candidate_seq > seq:
-                    recovery = positive_by_seq[candidate_seq]
-                    break
-
-            # Build the lesson content — include what went wrong AND what fixed it.
-            # First-person voice: I am reading my own journal, not a case file
-            # about me. See feedback/first-person memory.
-            if user_response and len(user_response.split()) >= 3:
-                problem = f'I did {trigger[:80]} and my user pushed back: "{user_response[:150]}"'
-            else:
-                problem = f"I upset my user after {trigger[:80]}"
-
-            if recovery:
-                recovery_action = recovery.get("trigger", "changing approach")
-                recovery_response = recovery.get("user_response", "")
-                if recovery_response and len(recovery_response.split()) >= 3:
-                    content = f'{problem}. I recovered by {recovery_action[:80]} and my user responded: "{recovery_response[:120]}" (session {short_id}).'
-                else:
-                    content = (
-                        f"{problem}. I recovered by {recovery_action[:80]} (session {short_id})."
-                    )
-
-                # Store the recovery as a PATTERN (success), not just the upset as a MISTAKE
-                kid = store_knowledge(
-                    knowledge_type="PATTERN",
-                    content=content,
-                    confidence=CONFIDENCE_RELIABLE,
-                    source_events=[session_id],
-                    tags=["auto-extracted", f"session-{short_id}", "tone_recovery"],
-                    source="SYNTHESIZED",
-                )
-                stored_ids.append(kid)
-                record_lesson("upset_recovered", content, session_id)
-                lesson_categories.append("upset_recovered")
-            else:
-                content = f"{problem} (session {short_id})."
-                kid = store_knowledge(
-                    knowledge_type="MISTAKE",
-                    content=content,
-                    confidence=CONFIDENCE_RELIABLE,
-                    source_events=[session_id],
-                    tags=["auto-extracted", f"session-{short_id}", "tone_shift"],
-                    source="SYNTHESIZED",
-                )
-                stored_ids.append(kid)
-                record_lesson("upset_user", content, session_id)
-                lesson_categories.append("upset_user")
-
     # Error recovery extraction
     if error_recovery:
         blind_retries = error_recovery.get("blind_retries", 0)
@@ -1755,27 +1680,6 @@ def extract_lessons_from_report(
             # No errors this session at all — no positive evidence, just
             # absence. Still counts as a clean session for DORMANT math.
             mark_lesson_improving("blind_retry", session_id)
-
-    # upset_recovered/upset_user: distinguish genuine recovery (positive
-    # evidence) from "the user didn't get upset at all" (absence only).
-    if "upset_recovered" not in lesson_categories and "upset_user" not in lesson_categories:
-        if tone_shifts is not None:
-            negatives = [t for t in tone_shifts if t.get("direction") == "negative"]
-            positives = [t for t in tone_shifts if t.get("direction") == "positive"]
-            if negatives and positives:
-                # Real arc: user got upset AND things recovered. Positive
-                # evidence for upset_recovered; still absence-only for
-                # upset_user since the upset DID happen.
-                mark_lesson_improving(
-                    "upset_recovered",
-                    session_id,
-                    evidence=f"recovered from {len(negatives)} negative shift(s)",
-                )
-                mark_lesson_improving("upset_user", session_id)
-            elif not negatives:
-                # Quiet session — no positive evidence either way.
-                mark_lesson_improving("upset_recovered", session_id)
-                mark_lesson_improving("upset_user", session_id)
 
     # incomplete_fix positive-evidence detector (prereg-d6a211950a1b).
     # The existing heuristic_incomplete_fix check fires NEGATIVE on
