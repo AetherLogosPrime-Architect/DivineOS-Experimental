@@ -89,6 +89,7 @@ def _names_pr(pr: int) -> re.Pattern[str]:
     sep = r"(?:[\s\-#:/]|\bno\b\.?)*"
     return re.compile(
         rf"(?<!\w)#{pr}(?!\w)"
+        rf"|[\w.\-]+/[\w.\-]+#{pr}(?!\w)"
         rf"|\b(?:PR|pull[\s\-]request){sep}{pr}(?!\w)"
         rf"|\bpull{sep}{pr}(?!\w)(?!\s+{counted}\b)",
         re.IGNORECASE,

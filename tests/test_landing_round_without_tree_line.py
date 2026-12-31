@@ -81,6 +81,8 @@ def test_a_count_word_after_pr_is_also_a_verb_so_it_never_hides_the_pr(focus: st
         "pr7",
         "pull request 7: fix",
         "(#7)",
+        "owner/DivineOS#7",
+        "some-org/repo.name#7",
     ],
 )
 def test_every_way_of_writing_the_pr_still_names_it(focus: str) -> None:

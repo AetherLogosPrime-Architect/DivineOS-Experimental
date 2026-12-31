@@ -42,6 +42,14 @@ ending in "PR." was joined to the next sentence's count. The full stop is no lon
 is (`PR No. 7`). `pr 5 files` still names PR 5, as decided above; the pattern now says what this note says.
 Failing sign: a sentence ending in "PR." followed by a number names that request.
 
+## Mend found while walking before landing (2026-12-31)
+
+The lookbehind that stops `issue#7` also stopped `owner/repo#7`, the ordinary long way of writing a
+request, which the clerk saw before this change. So a round written that way went unexplained, the
+hidden direction. An `owner/repo#N` alternative restores it. `DivineOS#7` with no owner is still not
+read: it cannot be told from `issue#7` by shape.
+Failing sign: a round titled `owner/repo#N` gets no explanation.
+
 ## Status
 
 Draft, stacked on #832's branch (`claude/fix2-807-2026-11-04`). `landing_homework.py` is the clerk. Needs a
