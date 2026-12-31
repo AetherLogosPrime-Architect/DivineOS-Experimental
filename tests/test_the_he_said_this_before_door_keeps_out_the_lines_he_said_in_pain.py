@@ -69,6 +69,32 @@ def test_keeping_out_by_the_printed_fingerprint_does_the_same(index, tmp_path):
     )
 
 
+def test_the_printed_number_keeps_out_a_line_shown_by_its_rewrite(index, tmp_path, monkeypatch):
+    """Aletheia's hold on #867: the number was taken from the rewrite, so it matched nothing."""
+    rewrites = tmp_path / "rewrites.json"
+    calmer = "a calm word about the kitchen"
+    entry = {"anchor": "left the kettle on the stove again", "shown_instead": calmer}
+    rewrites.write_text(json.dumps({"entries": [entry]}), encoding="utf-8")
+    monkeypatch.setattr(door, "REPLACEMENTS", rewrites)
+    p = _path(tmp_path)
+    shown = door.surface(ASK, index_dir=index, kept_out_path=p)
+    # The quoted lines start with "- "; the "asked this before" heading repeats the words with no number.
+    printed = next(x for x in shown.splitlines() if x.startswith("- ") and calmer in x)
+    number = printed.split("#", 1)[1].split(":", 1)[0]
+    door.keep_out(fp=number, why=WHY, by="t", on="d", path=p, index_dir=index)
+    assert calmer not in door.surface(ASK, index_dir=index, kept_out_path=p)
+
+    # Given the line AS SHOWN, "Kept out" has to be true too (Aletheia, 2026-12-24).
+    assert door.return_to_door(fp=number, path=p)
+    said = next(
+        h.passage.text
+        for h in door.look(ASK, index_dir=index, kept_out_path=p).hits
+        if calmer in h.passage.text
+    )
+    door.keep_out(said, why=WHY, by="t", on="d", path=p)
+    assert calmer not in door.surface(ASK, index_dir=index, kept_out_path=p)
+
+
 def test_the_same_line_cut_differently_is_a_different_fingerprint():
     assert door.fingerprint(HARD) != door.fingerprint(HARD + " and more words after it")
     assert door.fingerprint(HARD) == door.fingerprint(HARD.upper() + "!!")  # the door's own shape

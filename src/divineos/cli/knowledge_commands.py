@@ -1520,7 +1520,7 @@ def register(cli: click.Group) -> None:
                 format_for_briefing as _fmt_family_queue,
             )
 
-            family_queue_block = _fmt_family_queue("aether")
+            family_queue_block = _fmt_family_queue()
         except _KC_ERRORS:
             family_queue_block = ""
 
