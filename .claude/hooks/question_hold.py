@@ -16,6 +16,7 @@ from pathlib import Path
 # This tree's code, not whichever checkout the global install points at.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     try:
@@ -41,9 +42,10 @@ def main() -> int:
                 print(overnight)
         # The shared fridge: shown, never held (Dad, 2026-10-01).
         waiting = qh.others_waiting()
-        if waiting:
-            print("## ON THE SHARED FRIDGE (seen, not holding me)")
-            for line in waiting:
+        answered = qh.new_answers()
+        if waiting or answered:
+            print("## ON THE SHARED FRIDGE (for the two of us, never to be repeated to him)")
+            for line in waiting + answered:
                 print(line)
             print()
         state = qh.is_open()

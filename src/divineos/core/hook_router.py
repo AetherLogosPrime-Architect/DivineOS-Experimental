@@ -605,6 +605,19 @@ def main(event: str, payload: dict) -> int:
     _arm_must_read_for_errors(result, event)
 
     err = result.stderr()
+    if err and event == "Stop" and result.refusals:
+        # A send-back is not a prompt, so the table never shows me the count on it, and the game-walk of the
+        # count named that as its leak: the turns the gates cause are the turns the line was missing from.
+        # The same one function the table calls, appended to the same send-back; a failure here costs the
+        # line and nothing else (Aether's walk-60485cd4f39c, carried by walk-8cb195c256b6).
+        try:
+            from divineos.core.my_posts_since_his_last import table_text
+
+            path = payload.get("transcript_path")
+            if path:
+                err += "\n\n" + table_text(str(path), began_from="notice")
+        except Exception:  # noqa: BLE001 -- the send-back must still arrive whole
+            pass
     if err:
         print(err, file=sys.stderr)
     return result.exit_code()

@@ -219,9 +219,20 @@ def briefing_summary_for_injection() -> str:
 
     # Recent stale corrections
     try:
-        from divineos.core.corrections import STALE_DAYS, open_corrections
+        from divineos.core.corrections import (
+            STALE_DAYS,
+            HeldShelfUnreadable,
+            open_corrections_for_display,
+        )
 
-        opens = open_corrections() or []
+        try:
+            opens = open_corrections_for_display() or []
+        except HeldShelfUnreadable:
+            # An unreadable shelf is not a clear one: say so, and print none of his words.
+            opens = []
+            parts.append(
+                "\n**Stale corrections:** his held shelf could not be read, so none are shown here."
+            )
         stalest = sorted(opens, key=lambda c: c.get("age_days", 0), reverse=True)[:2]
         stale_filtered = [c for c in stalest if c.get("age_days", 0) >= STALE_DAYS]
         if stale_filtered:

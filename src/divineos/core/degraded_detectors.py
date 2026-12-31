@@ -61,6 +61,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
 from divineos.core.paths import divineos_home
 
 # Deferrals expire by USE, not by clock — the next health check re-evaluates
@@ -128,9 +129,9 @@ def _save(state: dict[str, Degradation]) -> None:
     p = _path()
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(
-            json.dumps({k: asdict(v) for k, v in state.items()}, indent=2),
-            encoding="utf-8",
+        # Whole or not at all: a cut-off plain write read back as {}, which is "no detector is broken".
+        atomic_write_text(
+            p, json.dumps({k: asdict(v) for k, v in state.items()}, indent=2), per_process=True
         )
     except OSError:
         pass

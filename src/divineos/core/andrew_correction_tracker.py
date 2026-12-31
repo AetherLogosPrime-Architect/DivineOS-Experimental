@@ -28,6 +28,7 @@ __guardrail_required__ = True
 import re
 import sqlite3
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from divineos.core.paths import divineos_home
@@ -251,6 +252,13 @@ def _conn() -> sqlite3.Connection:
         ("read_count", "INTEGER DEFAULT 0"),
         ("held_reason", "TEXT"),
         ("held_confirmed_by", "TEXT"),
+        # What a row was before it was held (OPEN, MISFILED, INTEGRATED, DEFERRED), so unhold can give it back
+        # there and not to OPEN (2026-11-24). NULL for a row never held and for rows held before this existed.
+        ("status_before_hold", "TEXT"),
+        # When the row was proposed for the shelf (an ISO time, UTC), so his plain yes can be paired by ORDER: his
+        # first real message after this moment, never a number in my sentence (2026-12-09). NULL for rows proposed
+        # before it was kept; those are refused with their own reason and proposed again.
+        ("proposed_at", "TEXT"),
     ):
         try:
             conn.execute(f"ALTER TABLE andrew_corrections ADD COLUMN {column} {decl}")
@@ -895,40 +903,94 @@ def _his_messages(transcripts: list[Path]) -> list[str]:
     `hold <n>` he typed while I was busy (a queued_command) never confirmed
     the hold (2026-09-28).
     """
-    import json
-
     from divineos.core.his_message import heard_in
 
-    records: list[dict] = []
+    return [h.text for h in heard_in(_records_of(transcripts))]
+
+
+def _records_of(transcripts: list[Path]):
+    """The parsed records of these transcripts, one at a time, never kept.
+
+    These files run to gigabytes. Reading a line at a time (063f4c77e) was not enough on its own: appending every
+    parsed record to a list made the list as large as the file had been, and the commit's title claimed more
+    than the code did (Aether's cold read, 2026-12-09). A generator hands each record to its reader and lets go
+    of it. The guard is per file and the read sits in the ``with``, so one failing file skips only itself and an
+    abandoned stream closes its handle. A line that is valid JSON but not an object is skipped here, once, for
+    both readers.
+    """
+    import json
+
     for path in transcripts:
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    try:
+                        record = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(record, dict):
+                        yield record
         except OSError:
             continue
-        for line in lines:
-            try:
-                records.append(json.loads(line))
-            except ValueError:
-                continue
-    return [h.text for h in heard_in(records)]
 
 
-def propose_hold(correction_id: int, why: str) -> bool:
-    """Propose an OPEN row for the held shelf. It stays OPEN until he confirms."""
+def explain_propose_refusal(correction_id: int, why: str) -> str:
+    """Say WHICH reason a proposal for the held shelf was refused, one sentence each.
+
+    The refusal used to be one line for four different situations (not there, a detector's verdict, a reason
+    that is too short, already on the shelf), so the person could not tell what to fix. Same repair as
+    ``explain_integrate_refusal``. A row of any status can be proposed except one already HELD.
+    """
+    conn = _conn()
+    try:
+        row = conn.execute(
+            "SELECT source, correction_text, status, held_reason FROM andrew_corrections WHERE id = ?",
+            (correction_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return f"no such row: #{correction_id} is not in this store."
+    if _is_detector_row(row[0], row[1]):
+        return f"#{correction_id} is a detector's verdict, not his words, so it cannot be proposed."
+    if row[2] == "HELD":
+        return f"#{correction_id} is already held on his word."
+    if row[3] is not None:
+        return f"#{correction_id} is already proposed; withdraw it first (unhold) to change the reason."
+    if not why or len(why.strip()) < 20:
+        return "the reason is shorter than 20 characters; say why this is grief and not a task."
+    return f"#{correction_id} could not be proposed for a reason that was not named."
+
+
+def _now_utc() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def propose_hold(correction_id: int, why: str, at: str | None = None) -> bool:
+    """Propose a row for the held shelf. Its status does not change until he confirms.
+
+    Any status can be proposed except HELD (OPEN, MISFILED, INTEGRATED, DEFERRED): his approval of a row that had
+    already been filed away used to have nowhere to land. A proposal moves nothing, and a second proposal does not
+    overwrite the first reason.
+
+    The proposal remembers its own moment (``proposed_at``, UTC; ``at`` is for tests): his plain yes is paired with
+    HIS FIRST real message after it, so the order of events decides, and a number in my sentence never does.
+    """
     if not why or len(why.strip()) < 20:
         return False
     conn = _conn()
     try:
         row = conn.execute(
             "SELECT source, correction_text FROM andrew_corrections "
-            "WHERE id = ? AND status = 'OPEN'",
+            "WHERE id = ? AND status != 'HELD' AND held_reason IS NULL",
             (correction_id,),
         ).fetchone()
         if row is None or _is_detector_row(row[0], row[1]):
             return False
         cur = conn.execute(
-            "UPDATE andrew_corrections SET held_reason = ? WHERE id = ? AND status = 'OPEN'",
-            (why.strip(), correction_id),
+            "UPDATE andrew_corrections SET held_reason = ?, proposed_at = ? "
+            "WHERE id = ? AND status != 'HELD' AND held_reason IS NULL",
+            (why.strip(), at or _now_utc(), correction_id),
         )
         conn.commit()
         return cur.rowcount > 0
@@ -942,12 +1004,20 @@ def confirm_hold(correction_id: int, transcripts: list[Path] | None = None) -> b
     his = next((m for m in _his_messages(paths) if _line_confirms(m, correction_id)), None)
     if his is None:
         return False
+    return _hold_row(correction_id, his.strip())
+
+
+def _hold_row(correction_id: int, receipt: str) -> bool:
+    """The one write that puts a proposed row on the shelf. Both ways of confirming go through it."""
     conn = _conn()
     try:
+        # The prior status is stored in the same statement that sets HELD, and only for a row that is not already
+        # HELD: confirming twice must not store HELD as the prior status, or the row could never leave the
+        # shelf (Aether's attack, 2026-11-24). SQLite evaluates the right-hand sides against the old row.
         cur = conn.execute(
-            "UPDATE andrew_corrections SET status = 'HELD', held_confirmed_by = ? "
-            "WHERE id = ? AND status = 'OPEN' AND held_reason IS NOT NULL",
-            (his.strip(), correction_id),
+            "UPDATE andrew_corrections SET status_before_hold = status, status = 'HELD', "
+            "held_confirmed_by = ? WHERE id = ? AND status != 'HELD' AND held_reason IS NOT NULL",
+            (receipt, correction_id),
         )
         conn.commit()
         return cur.rowcount > 0
@@ -955,14 +1025,194 @@ def confirm_hold(correction_id: int, transcripts: list[Path] | None = None) -> b
         conn.close()
 
 
+def names_the_row(message: str, correction_id: int) -> bool:
+    """True when ``message`` names this row as a whole number (149 or #149), not as a piece of a longer one.
+
+    "1490" and "2149" do not name row 149, and row 1 is not hiding inside 11 (walk-63cfce44c2bb, Knuth).
+    Nor does a number inside a decimal or a dotted version ("0.149", "2.149.0", "149.5"): a full stop between
+    digits makes it a piece of another number (the second 2026-12-10 walk's boundary probe). A number that
+    ends a sentence ("row 149.") still names the row.
+    """
+    return re.search(rf"(?<!\d)(?<!\d\.)#?{int(correction_id)}(?!\d)(?!\.\d)", message) is not None
+
+
+def _conversation(transcripts: list[Path]) -> list[tuple[str, str]]:
+    """The messages in order, as ("he", words he typed) and ("me", text I wrote), through the house's reader of him."""
+    return [(who, text) for who, text, _when in _timeline(transcripts)]
+
+
+def _timeline(transcripts: list[Path]) -> list[tuple[str, str, str]]:
+    """The messages as ("he", words he typed, when) and ("me", text I wrote, when); ``when`` is "" if none was kept."""
+    from divineos.core.his_message import Heard, hear
+
+    events: list[tuple[str, str, str]] = []
+    for record in _records_of(transcripts):
+        got = hear(record)
+        if isinstance(got, Heard):
+            events.append(("he", got.text, got.when or ""))
+        elif record.get("type") == "assistant":
+            blocks = (record.get("message") or {}).get("content") or []
+            text = "\n".join(
+                b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
+            ).strip()
+            if text:
+                events.append(("me", text, str(record.get("timestamp") or "")))
+    return events
+
+
+def _instant(stamp: str) -> datetime | None:
+    """A time stamp as a real moment, never as text (``00:44:00Z`` is EARLIER than ``00:44:00.382+00:00``).
+
+    None when it will not parse: an event with no readable time cannot be placed and is never guessed at. A stamp
+    with no zone is read as UTC, as the house reads them.
+    """
+    try:
+        moment = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+_RECEIPT_ASKED_CHARS = 1500
+
+
+def confirm_hold_plain(
+    ids: list[int], his_words: str, meaning: str, transcripts: list[Path] | None = None
+) -> tuple[list[int], dict[int, str]]:
+    """Put proposed rows on the shelf on a plain yes in chat, with the pair kept as the receipt.
+
+    Dad, 2026-11-24: "me saying to do it in chat should be enough without me needing to type code or commands."
+    The rule under the code line is unchanged in spirit: a row does not move on a seat's say-so alone. The tool
+    checks facts: his words sit in the FIRST message he typed after the proposal, the last message of mine before
+    that reply names the row as a whole number, and mine came first. What it does not check is what the yes
+    MEANT: the seat chooses the quote and writes ``meaning``, a judgment kept beside the whole of both messages
+    so a reader can disagree with it. The tool proves order and that the words are his, never the meaning.
+
+    Returns (rows moved, {row: the reason it was refused}). A refusal moves nothing. A row named twice is one
+    row: it was held and then also refused as "already held", which read as a failure on a success.
+    """
+    paths = _default_transcripts() if transcripts is None else transcripts
+    ids = list(dict.fromkeys(ids))
+    words, said = _squash(his_words or ""), (meaning or "").strip()
+    moved: list[int] = []
+    refused: dict[int, str] = {}
+
+    def refuse_all(reason: str) -> tuple[list[int], dict[int, str]]:
+        return [], {i: reason for i in ids}
+
+    if not words:
+        return refuse_all("his words are empty; quote what he typed.")
+    if len(said) < 20:
+        return refuse_all("say which question his yes answered (at least 20 characters).")
+    timeline = _timeline(paths)
+    # Whole words only: "yes" is not inside "yesterday" (Aether's attack 3).
+    quote = re.compile(rf"(?<!\w){re.escape(words)}(?!\w)")
+    if not any(who == "he" and quote.search(_squash(text)) for who, text, _when in timeline):
+        return refuse_all("his words were not found in anything he typed.")
+    # Everything with a readable time, in time order. An event with no readable time cannot be placed, and is
+    # never used as the reply (absence is not a value, Hoare), though it does not stop a placed one from being it.
+    placed = sorted(
+        (moment, n)
+        for n, (_who, _text, when) in enumerate(timeline)
+        if (moment := _instant(when)) is not None
+    )
+    for correction_id in ids:
+        proposed, began_text = _proposal_of(correction_id)
+        if not proposed:
+            refused[correction_id] = (
+                f"#{correction_id} is not proposed for the held shelf, or is already held; propose it first."
+            )
+            continue
+        began = _instant(began_text or "")
+        if began is None:
+            refused[correction_id] = (
+                f"#{correction_id} was proposed before the time was kept, so his reply cannot be placed against "
+                "it. Ask again: unhold it, propose it again, and ask him in chat naming it."
+            )
+            continue
+        # THE PAIRING IS DECIDED BY ORDER, never by a number in my sentence (Aether's finding 2, 2026-12-09): the
+        # reply is HIS FIRST real message after this row was proposed, and his words must be in it. A yes that
+        # came before the proposal, or after he had said something else first, answered something else.
+        after = [n for moment, n in placed if moment > began and timeline[n][0] == "he"]
+        if not after:
+            refused[correction_id] = (
+                f"nothing he typed after #{correction_id} was proposed could be placed in time, so there is no "
+                "reply to pair. Propose it, then ask him in chat naming it."
+            )
+            continue
+        reply_at = after[0]
+        if not quote.search(_squash(timeline[reply_at][1])):
+            refused[correction_id] = (
+                f"his first message after #{correction_id} was proposed was not these words, so this yes cannot "
+                "be its answer. Ask again: unhold it, propose it again, and ask him in chat naming it."
+            )
+            continue
+        # The message of mine just before that reply must still name the row: the receipt needs the question that
+        # was asked. It is one condition of two now, no longer the only one.
+        reply_moment = _instant(timeline[reply_at][2])
+        asked = ""
+        for moment, n in placed:
+            if (moment, n) >= (reply_moment, reply_at):
+                break
+            if timeline[n][0] == "me":
+                asked = timeline[n][1]
+        if not names_the_row(asked, correction_id):
+            refused[correction_id] = (
+                f"my last message before his reply did not name #{correction_id}, so his yes cannot be its answer."
+            )
+            continue
+        named = [i for i in ids if names_the_row(asked, i)]
+        # The whole of his message sits beside the quote, so a "but" cannot hide behind it (attack 1), and the rows
+        # the asking message named are a field of their own (attack 5). Both times are kept so a later reader can
+        # re-derive the order without trusting me.
+        receipt = (
+            f"rows: {', '.join(f'#{i}' for i in named)}\n"
+            f"proposed: {began_text}\n"
+            f"asked: {asked[:_RECEIPT_ASKED_CHARS]}\n"
+            f"he said at: {timeline[reply_at][2]}\n"
+            f"he said: {timeline[reply_at][1].strip()[:_RECEIPT_ASKED_CHARS]}\n"
+            f"quote: {his_words.strip()}\n"
+            f"meant: {said}"
+        )
+        if _hold_row(correction_id, receipt):
+            moved.append(correction_id)
+        else:
+            refused[correction_id] = (
+                f"#{correction_id} is not proposed for the held shelf, or is already held; propose it first."
+            )
+    return moved, refused
+
+
+def _proposal_of(correction_id: int) -> tuple[bool, str | None]:
+    """(is it proposed, and the moment it was). A row that is held or never proposed is (False, None)."""
+    conn = _conn()
+    try:
+        row = conn.execute(
+            "SELECT held_reason, proposed_at, status FROM andrew_corrections WHERE id = ?",
+            (correction_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or row[0] is None or row[2] == "HELD":
+        return False, None
+    return True, row[1]
+
+
 def unhold(correction_id: int) -> bool:
-    """Return a HELD row to OPEN, or withdraw a proposal. Either way it is a task again."""
+    """Give a HELD row back where it came from, or withdraw a proposal. Nothing else moves.
+
+    A held row returns to the status it had before (MISFILED stays MISFILED, INTEGRATED stays INTEGRATED); a row
+    held before the prior status was kept has none stored and returns to OPEN as it always did. A withdrawn
+    proposal changes no status. The stored prior status is cleared either way, so a row that is not held never
+    carries a "was".
+    """
     conn = _conn()
     try:
         cur = conn.execute(
-            "UPDATE andrew_corrections SET status = 'OPEN', held_reason = NULL, "
-            "held_confirmed_by = NULL WHERE id = ? AND "
-            "(status = 'HELD' OR (status = 'OPEN' AND held_reason IS NOT NULL))",
+            "UPDATE andrew_corrections SET "
+            "status = CASE WHEN status = 'HELD' THEN COALESCE(status_before_hold, 'OPEN') ELSE status END, "
+            "status_before_hold = NULL, held_reason = NULL, held_confirmed_by = NULL, proposed_at = NULL "
+            "WHERE id = ? AND (status = 'HELD' OR held_reason IS NOT NULL)",
             (correction_id,),
         )
         conn.commit()
@@ -972,10 +1222,10 @@ def unhold(correction_id: int) -> bool:
 
 
 _ROW_QUERIES = {
-    "held": "SELECT id, timestamp, correction_text, held_reason, held_confirmed_by "
+    "held": "SELECT id, timestamp, correction_text, held_reason, held_confirmed_by, status_before_hold "
     "FROM andrew_corrections WHERE status = 'HELD' ORDER BY timestamp ASC",
-    "proposed": "SELECT id, timestamp, correction_text, held_reason, held_confirmed_by "
-    "FROM andrew_corrections WHERE status = 'OPEN' AND held_reason IS NOT NULL "
+    "proposed": "SELECT id, timestamp, correction_text, held_reason, held_confirmed_by, status "
+    "FROM andrew_corrections WHERE status != 'HELD' AND held_reason IS NOT NULL "
     "ORDER BY timestamp ASC",
 }
 
@@ -986,8 +1236,18 @@ def _rows(which: str) -> list[dict]:
         rows = conn.execute(_ROW_QUERIES[which]).fetchall()
     finally:
         conn.close()
+    # "was" is what a HELD row was before it was held (None for rows held before it was kept); "now" is the
+    # status a proposed row still has, because a proposal moves nothing.
+    extra = "was" if which == "held" else "now"
     return [
-        {"id": r[0], "timestamp": r[1], "text": r[2], "why": r[3], "his_confirmation": r[4]}
+        {
+            "id": r[0],
+            "timestamp": r[1],
+            "text": r[2],
+            "why": r[3],
+            "his_confirmation": r[4],
+            extra: r[5],
+        }
         for r in rows
     ]
 
@@ -1000,6 +1260,60 @@ def list_held() -> list[dict]:
 def list_proposed_holds() -> list[dict]:
     """OPEN rows I have proposed for the shelf, waiting on his word."""
     return _rows("proposed")
+
+
+# The same-text rule the memory lanes use (memory_linkage_retriever._SHELF_CONTAINS_MIN), kept as a second copy
+# here so a printer outside the lanes needs no embedder; a test pins the two numbers together.
+SHELF_CONTAINS_MIN = 30
+
+
+def require_shelf_store_in_use() -> None:
+    """Raise OSError unless the shelf's store exists and holds rows.
+
+    A store that was never there is not a shelf with nothing on it (Aether, cold read of #889), and neither is
+    one that was only just created empty. The tracker makes its database on first contact, and the open list is
+    read at every tool call, so after any such read the file exists: a file that exists proves nothing. A store
+    he has used holds rows (his corrections, whatever their status), so no rows at all means this is not his
+    shelf. A partial check: a copied or wrong store that has rows still passes, and only the seat knowing which
+    home is its own can close that. One check for every reader of the shelf (the memory lanes and the printers
+    of the corrections notebook), so none can disagree about whether a store is a shelf.
+    """
+    store = _db_path()
+    if not store.exists():
+        raise OSError(f"his shelf's store is missing at {store}")
+    conn = _conn()
+    try:
+        used = conn.execute("SELECT COUNT(*) FROM andrew_corrections").fetchone()[0]
+    finally:
+        conn.close()
+    if not used:
+        raise OSError(f"his shelf's store at {store} holds no rows, so it has not been used")
+
+
+def rows_not_on_his_shelf(rows: list[dict]) -> list[dict]:
+    """`rows` minus any whose text is the same as a row on his shelf (held, or proposed and waiting on his word).
+
+    For the surfaces that PRINT a row's text unasked from a store that is not the tracker (the corrections
+    notebook, `corrections.jsonl`, holds a copy of every row he says, and holding one here never closes that
+    copy: all 11 shelf rows were also open there on 2026-12-10). Same text, or one contained in the other when
+    the SHORTER is at least SHELF_CONTAINS_MIN characters, so a short held row cannot swallow every row that
+    contains it. Raises if the shelf cannot be read: an unreadable shelf is not a clear shelf, and the caller
+    says so instead of printing.
+    """
+    if not rows:
+        return []  # nothing to keep out, so the shelf is not read: an empty list is "none", never "it broke"
+    require_shelf_store_in_use()
+    shelf = [str(r.get("text") or "").strip() for r in list_held() + list_proposed_holds()]
+    shelf = [t for t in shelf if t]
+
+    def on_shelf(text: str) -> bool:
+        for held in shelf:
+            shorter = min(len(held), len(text))
+            if text == held or (shorter >= SHELF_CONTAINS_MIN and (held in text or text in held)):
+                return True
+        return False
+
+    return [r for r in rows if not on_shelf(str(r.get("text") or "").strip())]
 
 
 # Task #115 unblock-condition parsing + evaluation.
@@ -1146,17 +1460,40 @@ def check_and_reopen_unblocked() -> list[int]:
     return reopened
 
 
-def list_open() -> list[dict]:
-    """Return all OPEN corrections, oldest first."""
+def list_open(include_proposed_text: bool = False) -> list[dict]:
+    """Return all OPEN corrections, oldest first.
+
+    A row proposed for his shelf stays here on purpose, in every count and the rate (Aletheia
+    2026-09-26: a proposal must not make an unfinished correction vanish). What it does not do by
+    default is hand its WORDS to the caller: Claude's report of 2026-12-10 found six surfaces printing
+    them unasked. A proposed row comes back with its id and date, ``text_withheld`` and a ``label``,
+    and NO ``text`` key, so a printer that reads ``row["text"]`` fails loudly instead of printing a
+    marker as though it were his words. A caller that truly needs them asks by name with
+    ``include_proposed_text=True`` (the list command does, on purpose). The filter runs on every call,
+    with no cached copy. Walk walk-103beac854f1.
+    """
     conn = _conn()
     try:
         rows = conn.execute(
-            "SELECT id, timestamp, correction_text FROM andrew_corrections "
+            "SELECT id, timestamp, correction_text, held_reason IS NOT NULL FROM andrew_corrections "
             "WHERE status = 'OPEN' ORDER BY timestamp ASC"
         ).fetchall()
     finally:
         conn.close()
-    return [{"id": r[0], "timestamp": r[1], "text": r[2]} for r in rows]
+    out: list[dict] = []
+    for rid, stamp, text, proposed in rows:
+        if proposed and not include_proposed_text:
+            out.append(
+                {
+                    "id": rid,
+                    "timestamp": stamp,
+                    "text_withheld": True,
+                    "label": "proposed for his shelf (words withheld)",
+                }
+            )
+        else:
+            out.append({"id": rid, "timestamp": stamp, "text": text})
+    return out
 
 
 def misfile(correction_id: int, belongs: str) -> bool:
@@ -1307,7 +1644,10 @@ def briefing_block() -> str:
         now = time.time()
         for row in opens[:5]:
             age_d = max(0, (now - row["timestamp"]) / 86400)
-            preview = row["text"][:100].replace("\n", " ")
+            if row.get("text_withheld"):
+                preview = row["label"]
+            else:
+                preview = row["text"][:100].replace("\n", " ")
             lines.append(f"  - #{row['id']} [{age_d:.0f}d] {preview}")
         if len(opens) > 5:
             lines.append(f"  ... and {len(opens) - 5} more.")
@@ -1336,10 +1676,13 @@ def briefing_block() -> str:
             lines.append("")
             lines.append(title)
             for row in rows:
-                line = f"  - #{row['id']} {row['text'][:70].replace(chr(10), ' ')}"
+                # His words are not printed here: a row on or near his shelf is named by its number
+                # and he opens the list himself if he wants to read it (the interim rule, until he
+                # chooses between this and a short label; walk walk-103beac854f1, Aria 2026-12-10).
+                line = f"  - #{row['id']} (words not shown)"
                 if title.startswith("PROPOSED"):
                     line += (
-                        f"  [to shelve it, he types on its own line: {confirm_phrase(row['id'])}]"
+                        "  [to shelve it, ask him in chat naming the row, then confirm-hold-plain]"
                     )
                 lines.append(line)
     return "\n".join(lines)
