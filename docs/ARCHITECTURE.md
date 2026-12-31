@@ -11,7 +11,7 @@ src/divineos/
   __init__.py                  Package init
   __main__.py                  python -m divineos entry point
   seed.json                    Initial knowledge seed (versioned)
-  cli/                         CLI package (526 commands across 122 modules)
+  cli/                         CLI package (530 commands across 122 modules)
     __init__.py                Entry point and command registration
     _helpers.py                Shared CLI utilities
     _wrappers.py               Output formatting wrappers
@@ -807,6 +807,7 @@ src/divineos/
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
     cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
     both_houses.py             A job lands only when it works in both running checkouts.
+    parked_work.py             Say, at the end of a reply, when a change-set was just parked in a stash.
     main_state.py              Is the main house passing its own checks right now?
 
   analysis/
