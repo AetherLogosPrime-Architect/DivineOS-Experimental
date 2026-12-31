@@ -60,10 +60,10 @@ def _stub_attack(persona, target):
         severity=Severity.LOW,
         title=f"[stub] {persona.name} ran against {target}",
         body=(
-            "Phase 1 stub finding. The lifecycle (TRAP/ATTACK/EXTRACT/"
-            "SEAL/SHRED) ran end-to-end. Phase 2 will attach real "
-            "persona-attack adjudication. Severity forced to LOW "
-            "because no real attack was adjudicated."
+            "Phase 1 stub finding. The steps (OPEN/TEST/RECORD/"
+            "SEAL/CLOSE) ran end-to-end. Phase 2 will attach real "
+            "persona judging. Severity forced to LOW "
+            "because no real review was judged."
         ),
         tags=["phase1-stub"],
     )
@@ -77,7 +77,7 @@ def _emit_phase1_banner() -> None:
         click.style(
             "(!) Phase 1 — stub attacks only. These findings exercise "
             "the lifecycle plumbing\n"
-            "    (TRAP/ATTACK/EXTRACT/SEAL/SHRED) but do not represent "
+            "    (OPEN/TEST/RECORD/SEAL/CLOSE) but do not represent "
             "real adversarial review.\n"
             "    Phase 2 will wire persona-attack adjudication. All "
             "stub findings filed at LOW.",
@@ -103,7 +103,7 @@ def register(cli: click.Group) -> None:
         _safe_echo(click.style("VOID adversarial-sandbox subsystem", bold=True))
         _safe_echo("")
         _safe_echo(click.style("Phase 1 (current): lifecycle plumbing only", fg="yellow"))
-        _safe_echo("  - TRAP / ATTACK / EXTRACT / SEAL / SHRED lifecycle: WIRED ✓")
+        _safe_echo("  - OPEN / TEST / RECORD / SEAL / CLOSE lifecycle: WIRED ✓")
         _safe_echo("  - persona-prompt assembly: STUB (returns canned finding)")
         _safe_echo("  - LLM-based adjudication: NOT IMPLEMENTED")
         _safe_echo("  - All findings filed at LOW severity regardless of persona default")

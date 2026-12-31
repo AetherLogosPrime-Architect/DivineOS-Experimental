@@ -1,0 +1,13 @@
+# The push check runs only what the change touches (draft, from Dad 2026-11-09, note added 2026-12-21)
+
+**The failure.** `scripts/check_push_readiness.sh` ran the whole test suite on every code-touching push to a branch whose pull request was ready, or whose state it could not look up. Dad's words on 2026-11-09, after a branch with a ready pull request ran fifty minutes of every test on his computer and GitHub then ran them all again: *"you were told to ONLY run tests on the build itself and anything related to it together, NOT the entire system... my time is being treated as some disposable resource."* An earlier version (2026-10-21) had already stopped it for drafts; it still sent a branch with a ready pull request to the whole suite as "the merge-bound push".
+
+**The change.** The local gate no longer decides by the pull request's state and never asks GitHub. `_drafts_only_push` becomes `_branch_push_only`: when a push carries at least one branch and none of them is main or master, only the tests that touch the change run (the selector `scripts/draft_test_selection.py` picks them). A push to main or master, which is the merge itself, still runs the whole suite. GitHub's required checks run the whole suite on the pull request once it is ready, on its own machines.
+
+**The tests.** Two existing test files that pinned the draft-only rule are rewritten to pin the new one (21 pass in the two files). As a control, the old test file from main run against the new script fails 4, so the tests flip the rule and do not merely rename it.
+
+**Three cases still run the whole suite locally, on purpose, and this note says so (Aria asked, 2026-12-21).** When the selector cannot narrow a push (two branches in one push, no commit or no selector to read, or the selector exits non-zero), `_pick_draft_tests` leaves the target at `tests/` and the whole suite runs. That is the 2026-10-22 rule: a push the selector cannot narrow is not narrowed, because choosing tests from the first branch only would never look at the second. It is a fail-safe, not the default. Dad's 2026-11-09 rule says never the whole system locally, so whether to keep this fail-safe is his to decide; this change does not touch it. Three echo lines in those cases still say "draft path:" and should say "targeted path:", a wording follow-up that leaves behaviour alone.
+
+**What this does not do.** It does not change what GitHub runs, and it does not make a green local run mean the whole suite passed: files with no test naming them are listed as NO TEST NAMES and are unverified until GitHub's run.
+
+Reviewed by Aletheia (confirm at 15cab832e) and read cold by Aria (the same head). Dad's confirmation was filed on 2026-12-21.

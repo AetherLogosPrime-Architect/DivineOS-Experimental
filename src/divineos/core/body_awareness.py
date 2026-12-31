@@ -581,12 +581,65 @@ def clean_transcript_debris(dry_run: bool = False) -> dict[str, int | float]:
     }
 
 
+def stale_pytest_run_dirs(pytest_dir: Path, keep_recent: int = 3) -> list[Path]:
+    """The ``run-*`` folders under ``pytest_dir`` that are safe to delete.
+
+    Not one of the ``keep_recent`` newest by modified time, and not one whose process is still running.
+    The folder is named ``run-<process number>``, so the process can be asked. This matters because a long
+    run's top folder keeps an OLD modified time (the tests work in subfolders, so nothing is added directly
+    inside it): three sessions started after it made it look stale, and the next session's tidy-up deleted
+    the folder under a run in progress (found 2026-12-22 as one test failing three times inside the merge
+    test and passing alone). A name with no process number in it is judged by age alone; a process number
+    that something unrelated now holds only keeps a folder, which is the safe way to be wrong.
+    """
+    from divineos.core.subprocess_jobs import _pid_alive
+
+    runs = sorted(
+        [d for d in pytest_dir.iterdir() if d.is_dir() and d.name.startswith("run-")],
+        key=mtime_or_zero,
+        reverse=True,
+    )
+    stale: list[Path] = []
+    for run_dir in runs[keep_recent:]:
+        pid_text = run_dir.name[len("run-") :]
+        if pid_text.isdigit() and _pid_alive(int(pid_text)):
+            continue
+        stale.append(run_dir)
+    return stale
+
+
+def remove_stale_pytest_runs(pytest_dir: Path, keep_recent: int = 3) -> int:
+    """Delete the folders ``stale_pytest_run_dirs`` lists, and return how many went.
+
+    The one deleter the test session's own start-up uses (``tests/conftest.py``). A read-only file inside a
+    folder (git marks pack files read-only, and Windows refuses to unlink them) is made writable and the
+    removal retried; a folder that still cannot go is left, never raised, because tidying must not stop a run.
+    """
+    import os
+    import shutil
+    import stat
+
+    def _force_writable(func, path, _exc_info):  # noqa: ARG001
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+
+    removed = 0
+    for stale in stale_pytest_run_dirs(pytest_dir, keep_recent):
+        try:
+            shutil.rmtree(stale, onerror=_force_writable)
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def clean_pytest_tmp(dry_run: bool = False, keep_recent: int = 3) -> dict:
     """Remove old pytest tmp/pytest/run-* directories.
 
     Pytest test runs create temp directories with test databases that
     accumulate without bound — especially in worktrees. This function
-    cleans them up, keeping only the most recent `keep_recent` runs.
+    cleans them up, keeping only the most recent `keep_recent` runs, and
+    never a run whose process is still running (see ``stale_pytest_run_dirs``).
 
     Scans both the project root and any .claude/worktrees/*/tmp/pytest/.
     """
@@ -609,14 +662,8 @@ def clean_pytest_tmp(dry_run: bool = False, keep_recent: int = 3) -> dict:
                 pytest_dirs.append(wt_pytest)
 
     for pytest_dir in pytest_dirs:
-        run_dirs = sorted(
-            [d for d in pytest_dir.iterdir() if d.is_dir() and d.name.startswith("run-")],
-            key=mtime_or_zero,
-            reverse=True,
-        )
-
-        # Keep the most recent, remove the rest
-        to_remove = run_dirs[keep_recent:]
+        # Keep the most recent, and any whose process is still running; remove the rest
+        to_remove = stale_pytest_run_dirs(pytest_dir, keep_recent)
         for run_dir in to_remove:
             try:
                 dir_size = sum(f.stat().st_size for f in run_dir.rglob("*") if f.is_file())

@@ -25,3 +25,16 @@ Aletheia's read (2026-12-21) found two guards no test pins: a bare run after `cd
 ## Falsifier
 
 If a hand-run of the whole house suite is let through from any folder that is the house, inside it or a checkout of it, or from a folder the door cannot see, the change is wrong.
+
+## Mend after Aletheia's hold (2026-12-31)
+
+Four whole runs that main refuses got through this change: from a work copy's tests folder, from the folder above the house, after pushd then popd, and after `true || cd elsewhere`. The door now judges where the shell could really be standing:
+
+- A folder belongs to the house if it, or a parent up to its own repository edge, is a checkout of the house. That checkout's root counts as a whole-run target too.
+- A folder that holds the house counts as the house.
+- pushd and popd are followed as a stack; a popd with nothing to return to is an unknown place.
+- A cd that may not have run (after `||`, inside a pipe, a group or a shell keyword, or a `&&` chain that is later broken) keeps BOTH places, and a run that is whole from either one is refused.
+
+The same piece carries the 12-30 live change that never reached main: the upload check, the merge check and the ready tool never run every test on this machine (at most 60 files, or none).
+
+The mend fails if any of the four forms, or a group `(true; cd elsewhere)` followed by a bare run, is let through; or if a plain cd into another project followed by its own run is refused.

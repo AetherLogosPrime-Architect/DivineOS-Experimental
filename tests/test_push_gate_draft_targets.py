@@ -109,12 +109,17 @@ def fake_bin(tmp_path: Path) -> Path:
 
 
 def _push(
-    repo: Path, fake_bin: Path, *, pr: str = "true\\n", branches: int = 1
+    repo: Path,
+    fake_bin: Path,
+    *,
+    pr: str = "true\\n",
+    branches: int = 1,
+    to_main: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run the real gate for `refs/heads/work` at the repo's current commit. `pr` is what the fake gh says.
-    `branches` > 1 adds more branch refs to the same push."""
+    `branches` > 1 adds more branch refs to the same push. `to_main` pushes to main instead: the merge itself."""
     sha = _git(repo, "rev-parse", "HEAD")
-    names = ["work"] + [f"other{i}" for i in range(1, branches)]
+    names = ["main"] if to_main else ["work"] + [f"other{i}" for i in range(1, branches)]
     stdin = "".join(f"refs/heads/{n} {sha} refs/heads/{n} {_ZERO}\n" for n in names)
     # No PYTHONPATH either: inside the real gate it is the pushed copy's src, and the toy gate would join its own
     # onto it with a colon that a Windows drive letter breaks, hiding the toy project's code (found 2026-10-22,
@@ -178,16 +183,17 @@ def test_a_test_file_changed_on_a_draft_is_run(repo, fake_bin):
 def test_a_change_no_test_names_is_skipped_and_said_out_loud(repo, fake_bin):
     _commit(repo, "src/pkg/lonely.py", "NOBODY_TESTS_ME = 2\n")
     said = _said(_push(repo, fake_bin))
-    assert "Draft path:" in said
+    assert "Targeted path:" in said
     assert "NO TEST NAMES src/pkg/lonely.py" in said
     assert "tests failing" not in said
 
 
-def test_a_shared_setup_file_runs_the_whole_suite_even_on_a_draft(repo, fake_bin):
-    """Cannot be narrowed, so it is not: the always-failing test is reached and the push is stopped."""
+def test_a_shared_setup_file_never_runs_the_whole_suite(repo, fake_bin):
+    """Andrew 2026-12-30: cannot narrow no longer means run everything. The always-failing test is not reached."""
     _commit(repo, "tests/conftest.py", "# shared setup\n")
     result = _push(repo, fake_bin)
-    assert result.returncode == 10, _said(result)[-2500:]
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "NOT running the whole suite" in _said(result)
     assert "cannot narrow" in _said(result)
 
 
@@ -196,17 +202,19 @@ def test_a_draft_push_of_two_branches_is_not_narrowed(repo, fake_bin):
     the first. The same change as the single-branch case that does NOT trip over the always-failing test."""
     _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
     result = _push(repo, fake_bin, branches=2)
-    assert result.returncode == 10, _said(result)[-2500:]
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "NOT running the whole suite" in _said(result)
     assert "carries 2 branches" in _said(result)
 
 
-def test_a_missing_selector_runs_the_whole_suite_and_says_why(repo, fake_bin):
-    """Not being able to choose is not the same as nothing to choose: it must fall back to everything."""
+def test_a_missing_selector_says_why_and_never_runs_the_whole_suite(repo, fake_bin):
+    """It says it could not choose; GitHub runs everything, this machine does not."""
     (repo / "scripts" / "draft_test_selection.py").unlink()
     _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
     result = _push(repo, fake_bin)
-    assert result.returncode == 10, _said(result)[-2500:]
+    assert result.returncode == 0, _said(result)[-2500:]
     assert "cannot narrow the tests" in _said(result)
+    assert "NOT running the whole suite" in _said(result)
 
 
 def test_a_renamed_module_still_runs_the_test_that_imported_its_old_name(repo, fake_bin):
@@ -267,9 +275,19 @@ def test_a_nonempty_list_still_exits_zero_with_a_selector_that_can_read_the_repo
     assert "tests/test_mod.py" in done.stdout
 
 
-def test_a_push_bound_for_merge_still_runs_everything(repo, fake_bin):
-    """The control for all of the above: a ready pull request is the merge-bound push, and it runs the whole suite."""
+def test_a_push_to_main_does_not_run_everything_here_either(repo, fake_bin):
+    """Andrew 2026-12-30: no push from this machine runs the whole suite. GitHub runs it on the pull request
+    that reaches main; the always-failing test is not reached here."""
+    _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
+    result = _push(repo, fake_bin, to_main=True)
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "NOT running the whole suite" in _said(result)
+
+
+def test_a_ready_pr_branch_runs_only_the_tests_that_touch_the_change(repo, fake_bin):
+    """Dad 2026-11-09: only the build and what touches it, never the entire system. The always-failing test is NOT
+    reached, so the push passes; the same change on a ready pull request used to be stopped by it."""
     _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
     result = _push(repo, fake_bin, pr="false\\n")
-    assert result.returncode == 10, _said(result)[-2500:]
-    assert "only the tests that touch the change run" not in _said(result)
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "only the tests that touch the change run" in _said(result)

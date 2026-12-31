@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from divineos.core.ledger import Ledger, get_events, get_ledger, init_db, log_event, search_events
+from divineos.core.ledger import Ledger, get_events, init_db, log_event, search_events
 from divineos.core.ledger_verify import verify_event_hash
 
 
@@ -103,6 +103,10 @@ def test_stored_facts_come_back_filtered_by_type_and_key(tmp_path, monkeypatch):
 
 
 def test_the_shared_ledger_object_is_a_real_ledger_and_is_one_object():
-    first = get_ledger()
-    assert isinstance(first, Ledger)  # two Nones would also be "the same object"
-    assert get_ledger() is first
+    # Read through the module, not the names bound at import: another test reloads
+    # divineos.core.ledger, which makes a new Ledger class under the old name.
+    from divineos.core import ledger as current
+
+    first = current.get_ledger()
+    assert isinstance(first, current.Ledger)  # two Nones would also be "the same object"
+    assert current.get_ledger() is first

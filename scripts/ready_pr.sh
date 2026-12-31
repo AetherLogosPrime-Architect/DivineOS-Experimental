@@ -197,33 +197,11 @@ else
 fi
 
 
-# ── Step 5: the suite ──────────────────────────────────────────────────────
+# ── Step 5: the suite is NOT run here ──────────────────────────────────────
 #
-# Draft PRs skip CI deliberately, so the remote shows neither red nor green.
-# Running it here is the only way to know. Green-because-nothing-ran is the
-# shape this whole file stands against.
-echo "[ready-pr] running the suite (several minutes)..."
-LOG="/tmp/ready_pr_${SLUG}.log"
-python -m pytest tests/ -q --tb=line -n auto >"$LOG" 2>&1
-RC=$?
-SUMMARY="$(tail -1 "$LOG")"
-
-# pytest: 0 = passed, 1 = tests failed, 2..5 = could not run properly (usage
-# error, collection error, interrupted, internal). Collapsing 2+ into "failed"
-# would report a broken instrument as a broken branch.
-if [[ $RC -eq 0 ]]; then
-    echo "[ready-pr] READY — $SUMMARY"
-elif [[ $RC -eq 1 ]]; then
-    echo "[ready-pr] NOT-READY — $SUMMARY"
-    echo "[ready-pr] Failures (full log: $LOG):"
-    grep -E "^FAILED|^ERROR" "$LOG" | head -15
-    exit 1
-else
-    echo "[ready-pr] UNCHECKED — pytest exited $RC; it did not run to completion."
-    echo "[ready-pr] Do NOT read this as 'the branch is fine'. Nothing was measured."
-    tail -15 "$LOG"
-    exit 2
-fi
+# It used to run every test (Andrew 2026-12-30: never the whole suite locally; "github already runs the full
+# tests"). Nothing about tests has been measured by this script, and it says so instead of saying READY.
+echo "[ready-pr] the suite is NOT run here. GitHub runs it on the ready request; tests are unmeasured by this script."
 
 # ── Step 6: hand off the push, and check the repo survived it ──────────────
 if [[ $DO_PUSH -eq 1 ]]; then

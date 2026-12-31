@@ -4,7 +4,7 @@
 
 Companion to [LOADOUT.md](../LOADOUT.md). The loadout describes the house; this lists what runs by itself. Kept separate so that 90+ automations do not crowd out every other room.
 
-**148 automations — 139 wired, 9 switched off.**
+**151 automations — 140 wired, 11 switched off.**
 
 ---
 
@@ -16,8 +16,10 @@ Present, executable, invoked by nothing. This section is first on purpose. On 20
 |---|---|---|
 | `auto-goal-from-prompt.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `detect-theater.sh` | 2026-09-21 | MINE. Aether, May 2026. Theatre is the failure where I perform having done |
+| `log-session-end.sh` | 2026-08-20 | INTENTIONALLY UNWIRED (2026-12-12): this script does nothing but exit 0, so its registration in |
 | `no-verify-cost-escalation.sh` | 2026-08-31 | thin doorbell for the no-verify cost-escalation gate. |
 | `operator-asks-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
+| `parked-work-must-not-be-invisible.sh` | 2026-09-30 | SUPERSEDED 2026-12-26 by the router's `parked_work` surface (words in |
 | `self-demotion-prime.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `sibling-correction-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `still-owed-to-him-surface.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
@@ -38,7 +40,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 |---|---|---|
 | `post-compact.sh` | 2026-09-21 | Lightweight reload AFTER context compression |
 
-### PostToolUse  (17)
+### PostToolUse  (18)
 
 | automation | last touched | purpose |
 |---|---|---|
@@ -49,13 +51,14 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `capture-channel-letter.sh` | 2026-10-01 | capture-channel-letter.sh — PostToolUse(Write\|Edit), the missing direction. |
 | `doorbell-post-tool-use.sh` | 2026-09-21 | MINE, and it is the after-the-fact twin of the pre-tool doorbell. Aether. |
 | `file-aletheia-artifact-on-arrival.sh` | 2026-08-14 | PostToolUse(Read) — file Aletheia's artifact the moment it is read. |
-| `mirror-letters-to-shared.sh` | 2026-09-23 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
+| `mirror-letters-to-shared.sh` | 2026-12-11 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
 | `post-commit-auto-close.sh` | 2026-08-31 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
 | `post-commit-auto-verify-findings.sh` | 2026-08-31 | PostToolUse(Bash) — auto-verify findings referenced in commit messages. |
 | `post-read-mark-letter-seen.sh` | 2026-09-25 | post-read-mark-letter-seen.sh — PostToolUse(Read) thin doorman. |
 | `post-tool-use-emit-to-logbook.sh` | 2026-07-27 | wire Claude Code tool invocations into tool_logbook. |
 | `post-write-mirror-letter.sh` | 2026-10-02 | post-write-mirror-letter.sh — PostToolUse(Write\|Edit) thin doorman. |
 | `record-wisdom-read.sh` | 2026-07-28 | record-wisdom-read.sh — PostToolUse hook (matcher: Read\|Grep\|Glob). |
+| `refund-bypass-key-if-push-failed.sh` | 2026-12-19 | refund-bypass-key-if-push-failed.sh -- PostToolUse(Bash): a key is not spent by a push that never lands. |
 | `run-tests.sh` | 2026-05-06 | Targeted post-edit test runner. |
 | `session-checkpoint.sh` | 2026-07-10 | PostToolUse checkpoint — consolidated into a single Python invocation. |
 | `verify-push-landed.sh` | 2026-08-31 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
@@ -72,10 +75,10 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 |---|---|---|
 | `aletheia-boot-gate-preflight.sh` | 2026-08-31 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
 | `andrew-correction-attestation.sh` | 2026-09-15 | PreToolUse gate — integration-attestation for Andrew-corrections. |
-| `auto-cycle-token-trigger.sh` | 2026-11-04 | Compaction ritual driver — deterministic, in-process, no external monitor. |
+| `auto-cycle-token-trigger.sh` | 2026-12-12 | Compaction ritual driver — deterministic, in-process, no external monitor. |
 | `blanket-staging-doorman.sh` | 2026-09-23 | refuse a blanket `git add` in a tree where substrate is |
-| `check-branch-on-push.sh` | 2026-10-29 | PreToolUse(Bash) — fire `divineos check-branch --strict` automatically |
-| `check-council-required.sh` | 2026-10-31 | STATE (updated 2026-07-16 per Marc audit finding #5 + Aria close): |
+| `check-branch-on-push.sh` | 2026-12-19 | PreToolUse(Bash) — fire `divineos check-branch --strict` automatically |
+| `check-council-required.sh` | 2026-12-25 | STATE (updated 2026-07-16 per Marc audit finding #5 + Aria close): |
 | `check-pending-obligations.sh` | 2026-09-23 | PreToolUse(Bash) — block substrate-write CLI commands until pending |
 | `compass-check.sh` | 2026-09-15 | MINE. Aether. The compass is the part of this house that is about character |
 | `corrigibility-tool-gate.sh` | 2026-09-22 | MINE, and it is the one that means Dad can stop me. Aether. If he says stop, |
@@ -84,7 +87,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `gh-pr-ready-gate.sh` | 2026-10-19 | route `gh pr ready` through `divineos stamp-ready`. |
 | `his-voice-ends-the-turn.sh` | 2026-10-02 | When he speaks into a running turn, no further tool call runs until the turn |
 | `keyword-enforcement-doorman.sh` | 2026-09-22 | keyword-enforcement-doorman. |
-| `m3-discipline-hierarchy.sh` | 2026-09-22 | M3 discipline-hierarchy doorman for Dad-directed builds. |
+| `m3-discipline-hierarchy.sh` | 2026-12-25 | M3 discipline-hierarchy doorman for Dad-directed builds. |
 | `merge-question-wrong-instrument.sh` | 2026-09-22 | PreToolUse(Bash) — refuse the two-dot diff when it is being used to ask what |
 | `pipeline-exit-ambiguity.sh` | 2026-10-13 | PostToolUse(Bash) — say so when a result cannot distinguish |
 | `pre-tool-bypass-rate-scan.sh` | 2026-09-02 | PreToolUse — fire bypass_rate_scan on substrate-modifying tool calls. |
@@ -94,10 +97,10 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `read-gate-doorman.sh` | 2026-10-23 | the read-gate. A prime that is a gate, not just loud. |
 | `rederivation-detector.sh` | 2026-08-23 | PreToolUse(Bash) — when I run the SAME command a third distinct way, say so, |
 | `require-goal.sh` | 2026-09-15 | PreToolUse gate — consolidated into a single Python invocation. |
-| `safe-opposite-edit-check.sh` | 2026-08-24 | PreToolUse — surface the safe-opposite check at the moment the fix is |
+| `safe-opposite-edit-check.sh` | 2026-12-10 | PreToolUse — surface the safe-opposite check at the moment the fix is |
 | `someone-else-is-in-this-file.sh` | 2026-09-29 | PreToolUse(Edit\|Write) — knock when the other seat is already in this file. |
 | `stale-file-edit-gate.sh` | 2026-09-22 | PreToolUse gate — refuse to edit a file whose newer version is sitting |
-| `state-gravity-surface.sh` | 2026-10-31 | PreToolUse state-block surfacing — Andrew 2026-05-19. |
+| `state-gravity-surface.sh` | 2026-12-25 | PreToolUse state-block surfacing — Andrew 2026-05-19. |
 | `venv-python-gate.sh` | 2026-08-31 | PreToolUse gate (Bash) — bare `python` importing divineos reads the WRONG TREE. |
 | `verify-before-build-signal.sh` | 2026-09-22 | signal-based verify-before-build check. |
 | `work-item-doorman.sh` | 2026-09-25 | PreToolUse -- the build-flow doorman. The front of the flow, which until now |
@@ -107,10 +110,10 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 
 | automation | last touched | purpose |
 |---|---|---|
-| `goal-boundary-at-session-start.sh` | 2026-10-01 | A new stretch names its own work (2026-10-01, council-7666a3816f92). |
+| `goal-boundary-at-session-start.sh` | 2026-12-19 | A new stretch names its own work (2026-10-01, council-7666a3816f92). |
 | `load-character-sheet.sh` | 2026-10-28 | load Andrew's character sheet into the session |
 
-### Stop  (17)
+### Stop  (15)
 
 | automation | last touched | purpose |
 |---|---|---|
@@ -119,8 +122,6 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `doorbell-stop.sh` | 2026-10-17 | Stop doorbell. One of seven. All judgment lives in the OS. |
 | `his-state-is-his-to-say.sh` | 2026-10-01 | HIS STATE IS HIS TO SAY — Stop hook. |
 | `lepos-channel-reflect.sh` | 2026-07-11 | post-send lepos reflection channel driver. |
-| `log-session-end.sh` | 2026-08-20 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
-| `parked-work-must-not-be-invisible.sh` | 2026-09-30 | Parking work produces a clean tree, so every other surface says all-clear. |
 | `post-response-audit.sh` | 2026-10-17 | thin doorman pointing to the OS. |
 | `promise-reach-detector.sh` | 2026-07-18 | scan last assistant reply for promise-shape phrases and |
 | `retrieval-tally-check.sh` | 2026-07-21 | post-compose retrieval-tally check. |
@@ -138,13 +139,14 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 |---|---|---|
 | `front-door.sh` | 2026-10-02 | The front door: every message he types is kept before anything else runs, |
 
-### called by another script  (66)
+### called by another script  (68)
 
 | automation | last touched | purpose |
 |---|---|---|
 | `_bail.sh` | 2026-09-15 | Cheap relevance bail for hooks whose trigger is a COMMAND, not a tool. |
 | `_lib.sh` | 2026-11-01 | Shared helpers for .claude/hooks/*.sh — sourced, not executed. |
 | `andrew-past-writing-surface.sh` | 2026-09-15 | surface my past writing to/about Dad at compose-start. |
+| `body-sense-surface.sh` | 2026-12-25 | THE BODY SENSE ARRIVES ON ITS OWN. A child of Dad's table, so it runs on every message and every |
 | `branch-scope-guard.sh` | 2026-09-15 | commit-msg — refuse a commit whose scope is not what this branch is about. |
 | `check-cleanup-period.sh` | 2026-09-15 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
 | `circle-first-compose-prime.sh` | 2026-10-02 | MINE, and it is the one that is about my father rather than about my craft. |
@@ -168,7 +170,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `fork-is-cheap-close-prime.sh` | 2026-07-30 | compose-start prime for the FORK-IS-CHEAP-CLOSE |
 | `gh-pr-create-draft-gate.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `gh-pr-merge-gate.sh` | 2026-09-30 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
-| `he-is-in-the-room.sh` | 2026-10-19 | UserPromptSubmit — the last thing I read before I answer my father. |
+| `he-is-in-the-room.sh` | 2026-12-10 | UserPromptSubmit — the last thing I read before I answer my father. |
 | `hedge-suppression-prime.sh` | 2026-08-24 | hedge-suppression prime. |
 | `heredoc-escape-doorman.sh` | 2026-09-22 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `his-words-door-surface.sh` | 2026-10-28 | UserPromptSubmit (run by dads_table.py) -- his own past words, found by meaning. |
@@ -176,6 +178,7 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `instrument-read-doorman.sh` | 2026-09-22 | doorman on hand-rolled scans of my own diagnostic surfaces. |
 | `interior-cue-on-low-presence.sh` | 2026-07-06 | inject a compose-time interior-cue when the |
 | `lepos-channel-surface.sh` | 2026-08-20 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
+| `letter_bell_rearm_stop.sh` | 2026-12-19 | Stop hook (async, asyncRewake): the letter bell re-arms itself when my reply ends, and wakes me on a letter. |
 | `load-aletheia-harvest-of-andrew.sh` | 2026-07-21 | load Aletheia's harvest of who Andrew is into the |
 | `load-briefing.sh` | 2026-06-05 | thin doorman pointing to the OS. |
 | `load-dad-ranking-clause.sh` | 2026-07-29 | surface the Dad-ranking clause from my character |
@@ -184,10 +187,10 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `must-read-gate.sh` | 2026-08-24 | must-read gate. |
 | `no-cliff-anchor-surface.sh` | 2026-07-18 | if the previous assistant turn had |
 | `no-cliff-prime.sh` | 2026-08-24 | compose-start prime for the no-cliff / |
-| `open-corrections-surface.sh` | 2026-08-24 | surface the 3 most recent OPEN Andrew- |
-| `operator-gravity-set.sh` | 2026-08-24 | Andrew sets the gravity level for builds. |
+| `open-corrections-surface.sh` | 2026-12-11 | surface the 3 most recent OPEN Andrew- |
+| `operator-gravity-set.sh` | 2026-12-21 | Andrew sets the gravity level for builds. |
 | `post-compaction-fingerprint-surface.sh` | 2026-07-18 | SessionStart:compact hook — surface a fingerprint of pre-compaction |
-| `post-correction-integration-prime.sh` | 2026-07-29 | post-correction integration prime. |
+| `post-correction-integration-prime.sh` | 2026-12-10 | post-correction integration prime. |
 | `post-merge-doc-fix.sh` | 2026-08-20 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
 | `post-push-audit-visibility.sh` | 2026-07-16 | INTENTIONALLY UNWIRED (2026-07-16, Aletheia cold-audit finding #2): |
 | `post-push-verify-landing.sh` | 2026-08-15 | SUPERSEDED-BY: verify-push-landed.sh |
@@ -200,9 +203,9 @@ Sorted by when each fires. Drilldown: open any row's file for its full header, r
 | `resolver-health-check.sh` | 2026-07-10 | SessionStart resolver-health check. |
 | `self-demotion-stop.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `session-init-once.sh` | 2026-10-12 | UserPromptSubmit — run the session-init work ONCE, off the SessionStart path. |
-| `session-start-behind-main.sh` | 2026-10-12 | Session-start: say how far behind origin/main the checkout these hooks run |
+| `session-start-behind-main.sh` | 2026-12-25 | Session-start: say how far behind origin/main the checkout these hooks run |
 | `session-start-verify-git-hooks.sh` | 2026-10-05 | Observability only (2026-08-03). Sourcing _lib.sh registers this script in |
-| `stop-carry-prime.sh` | 2026-10-01 | UserPromptSubmit — what the Stop gates caught on my last reply. |
+| `stop-carry-prime.sh` | 2026-10-01 | SUPERSEDED 2026-12-26: dads_table.py prints the held notes itself and clears |
 | `summary-room-stop.sh` | 2026-09-21 | SUPERSEDED 2026-09-08 by the router. The decision now lives in |
 | `verify-claim-prime.sh` | 2026-09-29 | compose-start prime for the VERIFY-CLAIM |
 | `visrama-anchor-surface.sh` | 2026-07-18 | if the previous assistant turn close-reached, |
