@@ -11,7 +11,7 @@ src/divineos/
   __init__.py                  Package init
   __main__.py                  python -m divineos entry point
   seed.json                    Initial knowledge seed (versioned)
-  cli/                         CLI package (522 commands across 122 modules)
+  cli/                         CLI package (530 commands across 122 modules)
     __init__.py                Entry point and command registration
     _helpers.py                Shared CLI utilities
     _wrappers.py               Output formatting wrappers
@@ -80,6 +80,7 @@ src/divineos/
     sleep_commands.py          Offline consolidation (sleep cycle)
     progress_commands.py       Progress dashboard (measurable metrics)
     letter_seen_commands.py    `divineos letter mark-on-read` — letter-on-read routing (migrated from .claude/hooks/post-read-mark-letter-seen.sh, 2026-06-24, per prereg-a30e8ff6cf0a)
+    night_letter_commands.py   `divineos night-letter add` — the one door to the shared night letter: adds this seat's section to the end, cannot change what is there (per prereg-6e5224fbf16a, after the 2026-12-07 overwrite)
     push_commands.py           `divineos push <branch>` — foreground push with file-lock + ledger-event alarms (per prereg-a9ecf79d250d, anti-silent-failure root fix for the 2026-06-24 stuck-branches incident)
     context_tokens_commands.py  `divineos context-tokens` — honest token-count gauge from Claude Code session transcript (anti-fabrication; per prereg-986ee5dda7be)
     context_dedup_commands.py  `divineos dedup-stats` — per-source token savings from Warden-pattern context dedup (Andrew 2026-07-01 visibility ask)
@@ -111,6 +112,7 @@ src/divineos/
     prior_art_commands.py      already-built — station 0: does this exist before I build it
     game_walk_commands.py      `divineos game-walk file` — enumerate the routes around a mechanism and cost each one. Required on every council-tier edit since 2026-09-16; prints the walk back so a thin one is visibly thin at filing time rather than discovered later.
     landing_commands.py        `divineos landing` — where each waiting fix stands toward the external auditor (NEVER TOLD, NO ANSWER, CHANGED, CONFIRMED, READY), worked out from the letters and live heads; `--request` prints the confirm-only letter. Read-only.
+    cold_read_commands.py      `divineos cold-read start <branch>` — the starter page for a cold read: what is right first (facts only: files, tests, symbols, and the changed tests run with and without the change, a skip must say why), then findings as pairs, then a grade slot. Judges none of the reader's words. Dad 2026-11-27: so what works is recognized as well as what doesnt.
     operator_ask_commands.py   `divineos ask-andrew` / `asks` / `ask-resolve` — the reachable surface for core/operator_asks.py, which had a store and no command from 2026-08-19 until 2026-09-16 and so sat empty, indistinguishable from nothing needing him. An open ask now HOLDS new substrate work (.claude/hooks/an-open-ask-holds-the-work.sh), which is the half of his correction the re-raise never covered: *"when you ask me something, and never wait for my reply.. why bother asking?"*
     psf_commands.py            pending structural-fix obligations (list, mark-done)
     question_hold_commands.py  question-hold / release: see or escape the wait a question to Dad opens
@@ -473,7 +475,7 @@ src/divineos/
       ledger.py                VOID separate hash-chained ledger.
       mode_marker.py           VOID adversarial-mode marker — write/read/clear protocol.
       persona_loader.py        VOID persona loader — parses markdown persona definitions.
-      engine.py                VOID engine — TRAP / ATTACK / EXTRACT / SEAL / SHRED orchestrator.
+      engine.py                VOID engine — OPEN / TEST / RECORD / SEAL / CLOSE orchestrator.
     supervisor/
       __init__.py              Supervisor — circuit-breaker / chronic-failure handling (claim 0d628d8e).
       circuit_breaker.py       Circuit-breaker primitive — three-strikes module-tripping with explicit reset.
@@ -745,7 +747,6 @@ src/divineos/
     work_item_doorman.py       The doorman at the reach: no code edit without an open piece of work.
     hook_context_merge.py      Read what the session-init children printed and merge it into one answer.
     slashed_ref_path_check.py  Refuse a git argument the Windows shell will rewrite before git sees it.
-    night_letter_overwrite_check.py  Refuse a Write over an existing shared night letter; creation allowed. Exits: an Edit append or a shell append.
     task_belt.py               The task belt: the pile ranked, a small current list pulled from it, done archived.
     retry_scope.py             The one reader for the retry-scope instruction every blocking Stop gate carries.
     andrew_digest.py           The file he can actually read, and the thing that will not let me skip it.
@@ -798,12 +799,16 @@ src/divineos/
     memory_saved_warm.py       A saved memory is made findable by the house, not by me remembering.
     my_posts_since_his_last.py A count of my own posts since his last real message, put in front of me at the start of every turn.
     memory_floor.py            The memory floor card: how my memory works, printed at every session start.
+    night_letter.py            The shared night letter to Dad is added to, never written whole. Its guard refuses Write, Edit and MultiEdit on a night letter, creation included.
+    append_whole.py            Add bytes to the end of a file as ONE step, whoever else is writing to it.
     reach_open_prs.py          Open pull requests as prior art for `reach open`.
     push_gate_verdict.py       Did the push gate's suite FAIL, or could the gate not run it at all?
     dream_files.py             Which files under dreams/ count as dreams. Read-only, shared by both indexes.
     pain_hold.py               Lines of Dad's old hurt that the memory link must not hand back unasked.
+    cold_read_starter.py       The starter page for a cold read: what is right first, then findings as pairs.
     both_houses.py             A job lands only when it works in both running checkouts.
     parked_work.py             Say, at the end of a reply, when a change-set was just parked in a stash.
+    main_state.py              Is the main house passing its own checks right now?
 
   analysis/
     _session_types.py          Session analysis type definitions

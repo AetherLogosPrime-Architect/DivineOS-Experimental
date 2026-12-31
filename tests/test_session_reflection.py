@@ -8,7 +8,6 @@ from divineos.core.session_reflection import (
     _assess_went_well,
     _assess_went_wrong,
     _detect_character,
-    _detect_recovery_arcs,
     _extract_learnings,
     _truncate,
     build_session_reflection,
@@ -109,51 +108,13 @@ class TestDetectCharacter:
         assert len(evidence) >= 1
 
 
-class TestDetectRecoveryArcs:
-    def test_empty_when_no_corrections(self):
-        analysis = FakeAnalysis()
-        arcs = _detect_recovery_arcs(analysis, [])
-        assert arcs == []
-
-    def test_finds_correction_then_encouragement(self):
-        correction = FakeSignal(content="that's wrong, use snake_case")
-        encouragement = FakeSignal(content="perfect, that's what I wanted")
-        analysis = FakeAnalysis(
-            corrections=[correction],
-            encouragements=[encouragement],
-        )
-        records = [
-            _make_user_record("that's wrong, use snake_case"),
-            _make_assistant_record("Fixed."),
-            _make_user_record("perfect, that's what I wanted"),
-        ]
-        arcs = _detect_recovery_arcs(analysis, records)
-        assert len(arcs) == 1
-        assert "snake_case" in arcs[0][0]
-
-    def test_no_arc_when_too_far_apart(self):
-        correction = FakeSignal(content="wrong approach")
-        encouragement = FakeSignal(content="good job")
-        analysis = FakeAnalysis(
-            corrections=[correction],
-            encouragements=[encouragement],
-        )
-        records = [
-            _make_user_record("wrong approach"),
-            *[_make_user_record(f"message {i}") for i in range(10)],
-            _make_user_record("good job"),
-        ]
-        arcs = _detect_recovery_arcs(analysis, records)
-        assert arcs == []
-
-
 class TestExtractLearnings:
     def test_zero_corrections_positive(self):
         analysis = FakeAnalysis(
             corrections=[],
             encouragements=[FakeSignal()] * 3,
         )
-        learnings = _extract_learnings(analysis, [], "building", [])
+        learnings = _extract_learnings(analysis, [], "building")
         assert any("zero corrections" in ln for ln in learnings)
 
     def test_many_corrections_during_building(self):
@@ -161,20 +122,14 @@ class TestExtractLearnings:
             corrections=[FakeSignal()] * 4,
             encouragements=[],
         )
-        learnings = _extract_learnings(analysis, [], "building", [])
+        learnings = _extract_learnings(analysis, [], "building")
         assert any("corrections during active building" in ln for ln in learnings)
-
-    def test_recovery_arcs_produce_learnings(self):
-        arcs = [("wrong thing", "good recovery")]
-        analysis = FakeAnalysis()
-        learnings = _extract_learnings(analysis, [], "mixed", arcs)
-        assert any("recovery" in ln.lower() for ln in learnings)
 
     def test_preferences_produce_learnings(self):
         analysis = FakeAnalysis(
             preferences=[FakeSignal(content="use snake_case please")],
         )
-        learnings = _extract_learnings(analysis, [], "mixed", [])
+        learnings = _extract_learnings(analysis, [], "mixed")
         assert any("preference" in ln.lower() for ln in learnings)
 
 
@@ -203,12 +158,11 @@ class TestAssessWentWrong:
         wrong = _assess_went_wrong(analysis, [], "building")
         assert any("mocks" in w for w in wrong)
 
-    def test_frustrations_noted(self):
-        analysis = FakeAnalysis(
-            frustrations=[FakeSignal()] * 2,
-        )
-        wrong = _assess_went_wrong(analysis, [], "mixed")
-        assert any("frustration" in w for w in wrong)
+    def test_no_machine_tally_of_his_frustration_or_recovery(self):
+        analysis = FakeAnalysis(frustrations=[FakeSignal()] * 2)
+        assert _assess_went_wrong(analysis, [], "mixed") == []
+        reflection = build_session_reflection(analysis, [])
+        assert not hasattr(reflection, "recovery_arcs")
 
     def test_repeated_edits_flagged(self):
         analysis = FakeAnalysis(

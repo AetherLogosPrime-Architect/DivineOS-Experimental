@@ -811,6 +811,13 @@ def register(cli: click.Group) -> None:
         branch = pr.get("headRefName", "")
         pr_title = pr.get("title", "") or f"PR #{pr_number}"
 
+        # Said here because every merge passes here; refuses nothing (the mend for a red main stamps too).
+        from divineos.core import main_state
+
+        said = main_state.red_line()
+        if said:
+            click.secho(said, fg="red")
+
         # THE STATIONS DECIDE READINESS, AND THIS IS THE ONLY PLACE THAT CAN ASK
         # THEM IN TIME.
         #
