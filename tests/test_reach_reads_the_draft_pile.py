@@ -125,6 +125,38 @@ def test_a_search_that_cannot_encode_says_so_instead_of_finding_nothing(
     assert [origin for _artifact, origin in items] == ["draft-pile:could-not-look"]
 
 
+def test_paragraphs_that_failed_to_encode_are_said_and_counted(tmp_path: Path, monkeypatch):
+    """Aletheia, 2026-12-24: ignoring the failed count went unnoticed."""
+    from divineos.core import semantic_search
+
+    monkeypatch.setattr(reach_check, "model_status", lambda: (True, "ready"))
+    monkeypatch.setattr(semantic_search, "index_corpus", lambda *a, **k: {"chunks_failed": 3})
+    monkeypatch.setattr(semantic_search, "search", lambda *a, **k: [])
+    monkeypatch.setattr(semantic_search, "embed", lambda *a, **k: [1.0])
+    pile = _pile(tmp_path, fold_stop_hooks_draft=_ROUTER_DRAFT)
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert [origin for _artifact, origin in items] == ["draft-pile:could-not-look"]
+    assert "3 paragraphs could not be encoded" in items[0][0]
+
+
+def test_an_archived_draft_that_main_carries_is_labelled_on_main(tmp_path: Path, monkeypatch):
+    """Aletheia, 2026-12-24: reading main's drafts without the archive went unnoticed."""
+    _model_or_skip()
+
+    def fake_git(args):
+        names = ["docs/drafts/top.md"]
+        if "-r" in args:
+            names.append("docs/drafts/archive/fold_stop_hooks_draft.md")
+        return "\n".join(names)
+
+    monkeypatch.setattr(reach_check, "_git", fake_git)
+    pile = _pile(tmp_path)
+    (pile / "archive").mkdir()
+    (pile / "archive" / "fold_stop_hooks_draft.md").write_text(_ROUTER_DRAFT, encoding="utf-8")
+    items = reach_check.find_in_draft_pile(_SYMPTOM, drafts_dir=pile, db_path=tmp_path / "d.db")
+    assert "[on-main]" in items[0][0]
+
+
 def test_a_flood_is_capped_and_the_cap_is_said(tmp_path: Path):
     """Beer: twenty-six items would be answered in bulk. Cap, and never cap silently."""
     _model_or_skip()

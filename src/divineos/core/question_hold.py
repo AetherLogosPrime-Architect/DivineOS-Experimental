@@ -25,11 +25,14 @@ after this ships, the build is wrong and comes back for revision.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
 from pathlib import Path
 from typing import Any
+
+from divineos.core.atomic_io import atomic_write_text
 
 
 def _home() -> Path:
@@ -91,6 +94,92 @@ def _take_card() -> None:
         pass  # display only
 
 
+# HIS ANSWER RIDES THE FRIDGE (Dad, 2026-10-08: "add the answers to the questions
+# as well and then stop telling me about it.. one of my answers goes to both of
+# you"). When his message releases a hold, the card comes down; this leaves an
+# answered card named for the asking seat, so the other seat is shown his words
+# once and never asks him again. Seen-state lives in the READER'S home: one
+# seat reading never changes what the other sees.
+ANSWERS_SEEN = _home() / "fridge_answers_seen.json"
+_ANSWERED = ".answered.json"
+
+
+def _answered_path() -> Path:
+    return BOARD / f"{CARD.stem}{_ANSWERED}"
+
+
+def _post_answered(question: str, words: str) -> None:
+    try:
+        BOARD.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(
+            _answered_path(),
+            json.dumps({"question": question, "words": words, "at": time.time()}),
+            per_process=True,
+        )
+    except OSError:
+        pass  # display only -- his answer is already filed in the ask store
+
+
+def _when(value: object) -> float:
+    """A time read from a card or from the seen-file, or 0.0 when it is anything that is not a number.
+
+    Found trying to break it (Aria, 2026-12-12, walk on this piece): the conversion used to sit outside the
+    guard, so a card from the OTHER seat that was valid JSON with a word, a list or an object where the time
+    belongs raised in this seat's hook on every turn until the file was removed. A time this cannot read
+    counts as no time: an unreadable card shows nothing, and an unreadable seen-mark counts as not seen."""
+    try:
+        number = float(value or 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+    # nan is "not equal to itself", so a nan time never compared as seen and an answer showed on every turn
+    # (Aether's cold read, 2026-12-13); inf is no real time either. Only a finite number is a time.
+    return number if math.isfinite(number) else 0.0
+
+
+def new_answers() -> list[str]:
+    """His answers to OTHER seats' questions that this seat has not been shown yet.
+
+    Never a refusal and never raises: a card that cannot be read shows nothing.
+    """
+    try:
+        cards = sorted(BOARD.glob(f"*{_ANSWERED}"))
+    except OSError:
+        return []
+    try:
+        seen = json.loads(ANSWERS_SEEN.read_text(encoding="utf-8")) if ANSWERS_SEEN.exists() else {}
+    except (OSError, ValueError):
+        seen = {}
+    if not isinstance(
+        seen, dict
+    ):  # valid JSON that is not a dictionary (`[]`, `5`, `null`): nothing seen yet
+        seen = {}
+    lines = []
+    for card in cards:
+        if card.name == _answered_path().name:
+            continue
+        try:
+            state = json.loads(card.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(state, dict):
+            continue
+        when = _when(state.get("at"))
+        if when <= _when(seen.get(card.name)):
+            continue
+        seen[card.name] = when
+        who = _seat_name(card.name.removesuffix(_ANSWERED))
+        lines.append(
+            f"Dad already answered {who}'s question: {state.get('question', '')} "
+            f"He said: {state.get('words') or '(answered)'}"
+        )
+    if lines:
+        try:
+            atomic_write_text(ANSWERS_SEEN, json.dumps(seen), per_process=True)
+        except OSError:
+            pass  # display only
+    return lines
+
+
 def others_waiting() -> list[str]:
     """One line per OTHER seat with an open question to Dad. Never a refusal."""
     lines = []
@@ -99,7 +188,7 @@ def others_waiting() -> list[str]:
     except OSError:
         return []
     for card in cards:
-        if card.name == CARD.name:
+        if card.name == CARD.name or card.name.endswith(_ANSWERED):
             continue
         try:
             state = json.loads(card.read_text(encoding="utf-8"))
@@ -599,6 +688,7 @@ def release(how: str, reason: str = "", his_words: str = "") -> bool:
     words = " ".join((his_words or "").split())
     if len(words) > 500:
         words = words[:500] + " ..."
+    _post_answered(str(state.get("question") or ""), words)
     answer = f"Dad answered: {words}" if words else f"Dad answered ({how})"
     try:
         mine = [a["question_id"] for a in open_asks(limit=200) if _filed_here(a)]

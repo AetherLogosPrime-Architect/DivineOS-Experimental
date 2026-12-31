@@ -86,11 +86,22 @@ say_verdict() {
 
 # Capture which branch is being pushed (last positional argument that
 # doesn't start with --). Used for the post-push verification step.
+# The remote is the first word git knows as a remote (2026-12-05: a push to the Vault landed and
+# this wrapper called it a failure, because the after-push check asked origin whatever was pushed).
+PUSH_REMOTE="origin"
+REMOTE_SEEN=""
 TARGET_BRANCH=""
 for arg in "$@"; do
     case "$arg" in
-        -*|origin) ;;
-        *) TARGET_BRANCH="$arg" ;;
+        -*) ;;
+        *)
+            if [[ -z "$REMOTE_SEEN" ]] && git remote 2>/dev/null | grep -qx -- "$arg"; then  # fail-soft: no repository means no remote names, and the arg then falls through to be the branch as before
+                PUSH_REMOTE="$arg"
+                REMOTE_SEEN=1
+            else
+                TARGET_BRANCH="$arg"
+            fi
+            ;;
     esac
 done
 
@@ -120,6 +131,27 @@ case "$TARGET_BRANCH" in
         TARGET_BRANCH="${TARGET_BRANCH##*:}"
         ;;
 esac
+
+# A DESTINATION WRITTEN IN FULL (HEAD:refs/heads/x) IS THE SAME BRANCH AS HEAD:x (2026-12-12). The check below asks
+# the remote for refs/heads/<branch>, so a full-form destination was asked for as refs/heads/refs/heads/x, found
+# nowhere, and a push that had landed was reported as PUSH_FAILED_silently. The left half keeps its own form: a
+# local ref resolves either way.
+TARGET_BRANCH="${TARGET_BRANCH#refs/heads/}"
+
+# A PUSH DURING AN UNFINISHED MERGE SENDS THE OLD COMMIT (2026-12-12, #825). I chained "commit the merge, then
+# push", the commit step printed nothing, and the merge sat staged. HEAD was still the old commit, the remote
+# already had it, and this wrapper compared two equal things and printed PUSHED+VERIFIED for a push of nothing.
+# It cannot know what I meant to push, but git itself says when a merge is unfinished (MERGE_HEAD exists), and a
+# push in that state is never what anyone meant. This asks git and nothing else, and it sits BEFORE the push
+# because the pre-push suite takes minutes and a refusal after it would arrive after the cost. If git cannot
+# answer (not a repository) it carries on as it always did.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then  # fail-soft: no MERGE_HEAD, or no repository, means there is no unfinished merge to refuse on, and the push goes on as before
+    echo ""
+    echo "[divineos-push] REFUSED: an unfinished merge is in progress in this work copy, so HEAD is still the old commit and a push would send nothing new."
+    echo "[divineos-push] Finish the merge with a commit (or abort it with 'git merge --abort'), then push."
+    say_verdict "REFUSED exit=24 -- an unfinished merge is in progress, so HEAD is still the old commit and a push would send nothing new"
+    exit 24
+fi
 
 # Run the actual push. NO pipe — let the output go through unmodified.
 # This is the only way to preserve exit code without arithmetic on
@@ -199,7 +231,7 @@ fi
 # Look up the remote ref. Sleep briefly to let GitHub propagate (rare
 # but not zero).
 sleep 1
-REMOTE_SHA="$(git ls-remote origin "refs/heads/$TARGET_BRANCH" 2>/dev/null | awk '{print $1}')"
+REMOTE_SHA="$(git ls-remote "$PUSH_REMOTE" "refs/heads/$TARGET_BRANCH" 2>/dev/null | awk '{print $1}')"  # fail-soft: an unreachable remote yields an empty sha, which the check just below reports as the failed push it is
 
 if [[ -z "$REMOTE_SHA" ]]; then
     echo ""
@@ -218,7 +250,7 @@ if [[ "$LOCAL_SHA" != "$REMOTE_SHA" ]]; then
 fi
 
 echo ""
-echo "[divineos-push] verified: $TARGET_BRANCH at $LOCAL_SHA on origin"
+echo "[divineos-push] verified: $TARGET_BRANCH at $LOCAL_SHA on $PUSH_REMOTE"
 echo "[divineos-push] result: exit=0 (PUSHED+VERIFIED)"
 say_verdict "PUSHED+VERIFIED exit=0 -- the remote carries the revision named above"
 exit 0

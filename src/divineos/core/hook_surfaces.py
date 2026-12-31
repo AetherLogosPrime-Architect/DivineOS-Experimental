@@ -965,11 +965,17 @@ def _last_assistant_text(payload: dict) -> str:
     return "\n".join(_last_assistant_blocks(payload))
 
 
-def _last_assistant_blocks(payload: dict) -> list[str]:
+def _last_assistant_blocks(payload: dict, since_refusal: str | None = None) -> list[str]:
     """The pieces ``_last_assistant_text`` joins, in the order said: one per stretch of text between tool calls.
 
     Kept apart so a surface that must not measure across pieces (the summary room: a summary ends where the
     piece it was written in ends) can know where each one stops. Empty when there is nothing to read.
+
+    ``since_refusal`` also bounds the walk at the last user-role record carrying that marker, the way his own
+    message does. A refusal is recorded as harness feedback, which is not his message, so without this a gate
+    that refuses keeps judging the sentence it already refused: the no-fix gate refused one design sentence
+    about a dozen times on 2026-12-04, once after every follow-up, until he interrupted. Only user-role
+    records bound it, so my own text quoting the marker does not.
     """
     path = _transcript_file(payload)
     if path is None:
@@ -985,6 +991,24 @@ def _last_assistant_blocks(payload: dict) -> list[str]:
                 if _is_his_record(rec):
                     reached_his_turn = True
                     break
+                if since_refusal:
+                    from divineos.core.his_message import continues_a_turn
+
+                    msg = rec.get("message")
+                    # Real refusals are stamped type "user" with isMeta true (18 of 18 on the
+                    # 2026-12-04 transcript). Requiring both keeps a quoted marker in an echo of my
+                    # own reply, or in a copy of a request, from moving the bound (Aria's reading).
+                    # The meta flag is asked of the one reader of his records, never read here
+                    # (the One Reader of Him check, found by Aria 2026-12-05).
+                    if (
+                        rec.get("type") == "user"
+                        and continues_a_turn(rec)
+                        and isinstance(msg, dict)
+                        and msg.get("role") == "user"
+                        and since_refusal in _text_of_content(msg.get("content"))
+                    ):
+                        reached_his_turn = True
+                        break
                 text = _assistant_text_of(rec)
                 if text.strip():
                     blocks.append(text)
@@ -992,7 +1016,16 @@ def _last_assistant_blocks(payload: dict) -> list[str]:
                 return list(reversed(blocks))
         return []
 
-    return _memo(path, "last_assistant_blocks", scan)
+    return _memo(path, f"last_assistant_blocks:{since_refusal or ''}", scan)
+
+
+def _assistant_text_since_refusal(payload: dict, marker: str) -> str:
+    """What I said this turn AFTER the last refusal carrying ``marker``; the whole turn if none.
+
+    Before any refusal this reads the whole turn, so a slip in an early block is still caught the first
+    time. After one, only what came later is judged, so a refused sentence is not refused twice.
+    """
+    return "\n".join(_last_assistant_blocks(payload, since_refusal=marker))
 
 
 def _this_turns_action_stream(payload: dict) -> str:
@@ -1647,6 +1680,16 @@ def _turn_started_by_him(payload: dict) -> bool | None:
     return started_by_him
 
 
+def _storable(text: str) -> str:
+    """The same text with anything the ledger cannot encode replaced, so it can be stored.
+
+    Found by trying to break the piece (Aria, 2026-12-12, walk on it): the excerpt is a slice of whatever was in
+    the draft, and a lone surrogate in it made the ledger's write fail. The refusal's own guard swallows a failed
+    log line on purpose (the refusal matters more), so the event was silently never recorded and the review of
+    this door would have counted one use too few without any sign."""
+    return text.encode("utf-8", errors="replace").decode("utf-8")
+
+
 def trial_in_days_surface(payload: dict) -> SurfaceOutcome | None:
     """A trial measured in days, written into a draft, is refused once, where it is typed.
 
@@ -1698,7 +1741,20 @@ def trial_in_days_surface(payload: dict) -> SurfaceOutcome | None:
         log_event(
             "TRIAL_IN_DAYS_REFUSED",
             "system",
-            {"path": path, "found": [h.duration for h in hits][:4]},
+            {
+                "path": path,
+                "found": [h.duration for h in hits][:4],
+                # The passage itself, as the refusal showed him. The review reads each refusal one by one, and
+                # a draft is usually rewritten after it is refused, so a phrase alone cannot be judged later.
+                "hits": [
+                    {
+                        "duration": _storable(h.duration),
+                        "trial_word": _storable(h.trial_word),
+                        "excerpt": _storable(h.excerpt),
+                    }
+                    for h in hits[:4]
+                ],
+            },
             validate=False,
         )
     except Exception:  # noqa: BLE001 -- the refusal matters more than its log line
@@ -1853,8 +1909,14 @@ def no_fix_claim_surface(payload: dict) -> SurfaceOutcome | None:
     the text a text-gate inspects. Satisfaction is a walk or a search in the
     action stream, and the honest escape is to scope the claim to the container
     that failed, which the detector deliberately lets through.
+
+    WHAT IT JUDGES: only what I said AFTER its last refusal (the whole turn if
+    there has been none, so a first slip is still caught). Reading the whole
+    turn kept an already-refused sentence in view, so the gate refused the same
+    sentence after every follow-up, a dozen times on 2026-12-04, until Dad
+    interrupted. The family-words door got this same bound on 2026-10-18.
     """
-    text = _last_assistant_text(payload)
+    text = _assistant_text_since_refusal(payload, "BLOCKED by no_fix_claim")
     if not text.strip():
         return SurfaceOutcome(name="no_fix_claim", state="nothing-to-say")
     try:
@@ -2023,11 +2085,16 @@ def waiting_claim_surface(payload: dict) -> SurfaceOutcome | None:
         from divineos.core import landing_status
         from divineos.core.waiting_claim import assess, real_head_of, render_block
 
-        from pathlib import Path
-
         from divineos.core.his_lessons_shelf import seat
 
-        verdict = assess(text, landing_status.read_letters(), real_head_of, me=seat(Path.cwd()))
+        me = seat()
+        if me == "unknown-seat":
+            return SurfaceOutcome(
+                name=name,
+                error="cannot tell which seat this is, so no letter of mine can be looked for",
+                state="could-not-run",
+            )
+        verdict = assess(text, landing_status.read_letters(), real_head_of, me=me)
         block = render_block(verdict)
     except Exception as exc:  # noqa: BLE001
         return SurfaceOutcome(
@@ -2364,6 +2431,39 @@ def slashed_ref_path_surface(payload: dict) -> SurfaceOutcome | None:
         name="slashed_ref_path",
         refused=True,
         reason=check.refusal_message(command),
+        state="spoke",
+    )
+
+
+def night_letter_overwrite_surface(payload: dict) -> SurfaceOutcome | None:
+    """Refuse a Write over an existing shared night letter (two seats append to it).
+
+    Fails soft: a broken check here says so and lets the write through, since
+    walling every Write behind a broken guard costs more than one letter.
+    """
+    if (payload.get("tool_name") or "").lower() != "write":
+        return SurfaceOutcome(name="night_letter_overwrite", state="nothing-to-say")
+    tool_input = payload.get("tool_input") or {}
+    file_path = tool_input.get("file_path") or tool_input.get("path") or ""
+    try:
+        from divineos.core import night_letter_overwrite_check as check
+
+        refuse = check.should_refuse("Write", file_path)
+    except Exception as exc:  # noqa: BLE001
+        return SurfaceOutcome(
+            name="night_letter_overwrite",
+            error=(
+                f"{type(exc).__name__}: {exc} — night-letter overwrites are currently "
+                "unguarded. Absent, not satisfied."
+            ),
+            state="could-not-run",
+        )
+    if not refuse:
+        return SurfaceOutcome(name="night_letter_overwrite", state="nothing-to-say")
+    return SurfaceOutcome(
+        name="night_letter_overwrite",
+        refused=True,
+        reason=check.refusal_message(file_path),
         state="spoke",
     )
 
@@ -2725,9 +2825,9 @@ def stop_runs_killed_surface(payload: dict) -> SurfaceOutcome | None:
 def _this_seat() -> str:
     # The front door files under the same fallback, so the refusal and the
     # store always agree about which seat a message of his belongs to.
-    from divineos.core.sibling_audit_rounds import this_seat
+    from divineos.core.sibling_audit_rounds import acting_seat
 
-    return this_seat() or "unknown-seat"
+    return acting_seat()
 
 
 def _sort_first_outcome(name: str, verdict_of) -> SurfaceOutcome:  # noqa: ANN001
@@ -2829,6 +2929,9 @@ def install() -> None:
         register("PreToolUse", "cd_drift", cd_drift_surface)
     if "slashed_ref_path" not in registered("PreToolUse"):
         register("PreToolUse", "slashed_ref_path", slashed_ref_path_surface)
+    # Registered in the same change as the surface: Write replaced a shared night letter.
+    if "night_letter_overwrite" not in registered("PreToolUse"):
+        register("PreToolUse", "night_letter_overwrite", night_letter_overwrite_surface)
     # 2026-09-23, registered in the same change that adds it. Andrew found words
     # in his mouth he never said, one of them a rule that held drafts still for
     # weeks. This is the door on every path a quote of him is written through.

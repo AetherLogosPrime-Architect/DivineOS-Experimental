@@ -527,9 +527,10 @@ def find_in_draft_pile(
     unread: list[tuple[str, str]] = []
     failed = counts["chunks_failed"]
     if failed or (not hits and semantic_search.embed(symptom) is None):
+        what = f"{failed} paragraphs" if failed else "the question itself"
         unread.append(
             (
-                f"docs/drafts/  NOT FULLY SEARCHED BY MEANING ({failed} paragraphs could not be "
+                f"docs/drafts/  NOT FULLY SEARCHED BY MEANING ({what} could not be "
                 "encoded); read the drafts on this topic by hand before writing another",
                 "draft-pile:could-not-look",
             )
