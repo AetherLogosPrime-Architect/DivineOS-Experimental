@@ -2,21 +2,31 @@
 
 His words: *"they are also badly truncated.. do you even care?"* (2026-09-10), and again on 2026-12-31 when the list of what he is owed showed his oldest asks as fragments: *"So the row of my fucking words is horribly truncated.."*.
 
-## What is wrong
+## What was wrong
 
-Three places in the house print his words under the label "his words" and cut them:
+Printers of his words under the label "his words" cut them by their own slice, and on most of them nothing on the line said so. On main:
 
-- `core/andrew_request_repeats.py`, in `surface()`: `item.verbatim[:100]`, the "STILL OWED TO HIM" list.
-- `core/hook_surfaces.py`, around line 1662: `row.verbatim[:110]`, the lines at the top of a turn.
-- `core/work_item_doorman.py`: `_ASK_WORDS_CHARS = 160`, the words printed by the door that asks which ask a piece of work answers. This one adds " ..." and the other two add nothing, so a cut and a whole sentence look the same.
+- `core/andrew_request_repeats.py`, `surface()`: `item.verbatim[:100]`, the "STILL OWED TO HIM" list. No marker.
+- `core/hook_surfaces.py`: `row.verbatim[:110]`, the lines at the top of a turn. No marker.
+- `core/his_words_door.py`: `first.text[:160]`, the "first:" line of "He has asked this before". No marker.
+- `cli/his_words_commands.py`: the lookup `his-words find` cut each message at 600 and the "Nearest" hit at 500. No marker. This one is the door to the whole, so a pointer to "the whole in his record" would have pointed at a cut.
 
-A message of his of 40 words becomes half a sentence, and on two of the three nothing on the line says it was shortened.
+Measured from his store on 2026-12-31: of 18 open asks, 13 are longer than 100 characters, 8 longer than 160, one is 3,702 characters. A limit of 600, which my first draft proposed, would have cut the ask that matters most (Aether's read caught it).
 
-## What changes
+## What changed
 
-One function, `his_words_shown(text, limit)`, in the module that already owns how his words are cleaned (`core/his_words_corpus.py`, read before it is chosen). It returns his text whole when it fits in a generous limit (600 characters), and otherwise the first part followed by `[cut: N more characters, whole in his record]`. The three places call it. A cut is never silent, and the limit lives in one place.
+One function, `his_words_shown(text, limit=None)`, in `core/his_message.py`. Whitespace collapsed, nothing else changed. With no limit it returns his message whole. A surface that truly cannot carry a whole message passes a limit, and the cut then ends with `[cut: N more characters; the whole: divineos his-words find "<his first five words>"]`. The four printers above call it with no limit.
 
-What this does not do: it does not decide which of his words matter, and it does not reach the lookup that finds the long ones, which caps its own output (noted for a separate change).
+WHY `his_message.py` AND NOT `his_words_corpus.py`: the whole text of `his_words_corpus.py` is hashed into the door's cleaner stamp. Adding a function there retired the embedded index and marked the kept-out list as made under another cleaner, which would have brought back the lines kept out of the door on 2026-12-31. Found by running the neighbours of the first version, which failed. `his_message.py` is hashed only through named cleaning functions, and this is not one of them.
+
+The invariant the tests pin: shown length plus the count in the marker equals the length of his message. The tests run the owed list and the lookup on a message of his longest size (3,702 characters) and require it whole, and scan the four files for a slice of his text coming back.
+
+## Not covered, named
+
+- `core/briefing_dashboard.py` prints `said[:110]`; on reading, that line prints my own obligation's excerpt, not his words, so it is not a printer of him.
+- `core/ask_after_his_words.py` (cut at 400, with "...") and `core/work_item_doorman.py` (`_ASK_WORDS_CHARS = 160`) exist only in the window trees, not on main. They are left for their own carry, and the same function applies.
+- A repo-wide scan for any line that prints his text through a slice (the Breaker lens: "an enumeration is complete only by luck") is owed as a follow-up; the four-file scan here is a list of what is known.
+- One neighbouring test, `test_his_words_door.py::test_nothing_close_is_silent_not_wallpaper`, fails on untouched main as well as here: it reads the real kept-out list, which carries my window's cleaner stamp. Not caused by this change.
 
 ## Falsifier
 
@@ -24,4 +34,4 @@ Any line labelled "his words" that is shorter than the message it came from and 
 
 ## Order
 
-Reach: `reach-b1f49fe92fcf` (looked first: no draft for this exists in docs/drafts; PR 975 came up and is about a different gate). Then the council walk, tests first and seen failing, then the one function and the three calls, then Aether's cold read, then Aletheia.
+Reach `reach-b1f49fe92fcf`; walks `walk-6549af420f49` (thin, nine findings) and `walk-e1e0d7b9a838` (each lens's methods and questions answered, eight lenses); test written first and seen failing; Aether's read of the design (dropped the 600) and of the diff (this draft line corrected on his read); Aletheia next.
