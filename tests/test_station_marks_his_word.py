@@ -44,7 +44,7 @@ def test_unbound_work_cannot_be_closed_by_him_either():
 def test_a_bound_row_he_has_not_closed_stays_missing():
     rid = rr.open_request(_HIS_WORDS, _PLAIN)
     sm.open_item("item-1")
-    sm.bind_to_request("item-1", rid)
+    sm.bind_to_request("item-1", rid, "tied for this test, said in plain words")
     result = sm.check("item-1", "his_word")
     assert result.state == sm.MISSING
     assert _PLAIN in result.why
@@ -54,7 +54,7 @@ def test_a_bound_row_he_has_not_closed_stays_missing():
 def test_his_words_are_the_only_thing_that_satisfies_it():
     rid = rr.open_request(_HIS_WORDS, _PLAIN)
     sm.open_item("item-1")
-    sm.bind_to_request("item-1", rid)
+    sm.bind_to_request("item-1", rid, "tied for this test, said in plain words")
     rr.mark_landed(rid, "that actually landed, i can see the difference")
     result = sm.check("item-1", "his_word")
     assert result.state == sm.SATISFIED
@@ -65,7 +65,7 @@ def test_a_repeat_reopens_the_station_after_i_thought_it_was_done():
     """He says it again, so it did not land, whatever the record said."""
     rid = rr.open_request(_HIS_WORDS, _PLAIN)
     sm.open_item("item-1")
-    sm.bind_to_request("item-1", rid)
+    sm.bind_to_request("item-1", rid, "tied for this test, said in plain words")
     rr.mark_landed(rid, "that landed, thank you for doing it")
     assert sm.check("item-1", "his_word").state == sm.SATISFIED
 
@@ -77,7 +77,7 @@ def test_an_unreadable_store_is_could_not_look_not_he_said_nothing(monkeypatch):
     """The collapse that would let a broken database read as his silence."""
     rid = rr.open_request(_HIS_WORDS, _PLAIN)
     sm.open_item("item-1")
-    sm.bind_to_request("item-1", rid)
+    sm.bind_to_request("item-1", rid, "tied for this test, said in plain words")
 
     import sqlite3
 
@@ -106,7 +106,7 @@ def test_the_board_cannot_read_finished_while_he_is_still_waiting():
     """
     rid = rr.open_request(_HIS_WORDS, _PLAIN)
     sm.open_item("item-1")
-    sm.bind_to_request("item-1", rid)
+    sm.bind_to_request("item-1", rid, "tied for this test, said in plain words")
 
     unmet = sm.unmet_sentences("item-1")
     assert any("he has not said this landed" in s for s in unmet), (

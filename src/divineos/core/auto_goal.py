@@ -157,6 +157,33 @@ def derive_goal_text(prompt: str, max_chars: int = 120) -> str:
     return trimmed.rstrip() + "..."
 
 
+_TAGS_OPENING_A_LINE = re.compile(
+    r"(?im)^[ \t]*<(task-notification|system-reminder|ci-monitor-event|agent-message|persisted-output"
+    r"|local-command-stdout)\b[\s\S]*?(?:</\1>|\Z)"
+)
+# The harness's own banner, the exact boilerplate it writes: the bracketed line AND the sentence it always carries
+# next. His own mention of the banner ("When you see [SYSTEM NOTIFICATION - NOT USER INPUT] please build ...")
+# is not followed by that sentence, so it stays whole. Cut to the end of the banner's paragraph.
+_BANNER_BLOCK = re.compile(
+    r"\[SYSTEM NOTIFICATION[^\]\n]*\]\s*This is an automated[\s\S]*?(?:\n[ \t]*\n|\Z)",
+    re.IGNORECASE,
+)
+
+
+def _his_part(prompt: str) -> str:
+    """The words to file as his goal, once the message is known to hold something of his.
+
+    The machine's text is cut by WHERE it stands, not by what it says: a notice block that OPENS a line goes, and the
+    harness's own banner (the bracketed line plus its fixed sentence) goes wherever it sits. A tag written inside
+    his own sentence (`Fix the way a <system-reminder> tag is shown`) is his word and stays whole, as does his
+    mention of the banner. Aletheia, #907 holds 2026-12-21: the first repair stripped only a message that started
+    with `<`, so a banner-led notice kept its whole tag block and was filed as his goal.
+    """
+    text = _BANNER_BLOCK.sub(" ", prompt)
+    text = _TAGS_OPENING_A_LINE.sub(" ", text)
+    return text.strip()
+
+
 def derive_and_set_goal_from_prompt(prompt: str) -> str | None:
     """Derive a goal from prompt and set it if no session-fresh goal exists.
 
@@ -168,12 +195,21 @@ def derive_and_set_goal_from_prompt(prompt: str) -> str | None:
     raising. The composer should never be blocked by auto-goal failure —
     the existing manual 'divineos goal add' path always remains available.
     """
-    if not is_work_shape_prompt(prompt):
-        return None
-
     try:
+        from divineos.core.harness_envelopes import nothing_of_his
         from divineos.core.hud_state import add_goal, has_session_fresh_goal
     except _AG_ERRORS:
+        return None
+
+    # A turn the harness starts by itself (a Stop-hook notice, a doorbell) arrives through the same door as
+    # his words, and was being filed as his goal (goals 1 and 2 on Aria's list, 6 on Aether's, 2026-12-08).
+    # Judged by the house's one list of what is the machine's, at the moment of filing: any cleanup after is
+    # the later event, by which time the goal gate has already read the noise as his ask (walk-9a4c272c5b2b).
+    if nothing_of_his(prompt):
+        return None
+    prompt = _his_part(prompt)
+
+    if not is_work_shape_prompt(prompt):
         return None
 
     try:
