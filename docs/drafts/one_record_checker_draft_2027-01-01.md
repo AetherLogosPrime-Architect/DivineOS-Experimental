@@ -6,7 +6,7 @@
 
 **The one thing the old one did better.** It listed a scrambled entry. The live one raises on the first and checks nothing after it.
 
-**Change.** Carry that into `ledger_verify` (type `malformed_payload`), then move the old module and its test to `docs/archives/retired_modules/` with a receipt.
+**Change.** Carry that into `ledger_verify` (type `malformed_payload`), then move the old module and its test to `archive/superseded/event_verifier_2027-01-01/` with a receipt.
 
 **Not carried.** Its markdown report and single-event lookup (no caller asks for either; `export_to_markdown` exists), and its separate "missing hash" label (an empty hash already fails as a mismatch).
 
