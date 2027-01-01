@@ -196,7 +196,9 @@ def _why_file_stays_shut(md: Path, resolved_root: Path) -> str | None:
         return "its real location could not be read"
     if not _inside_or_equal(real, resolved_root):
         return "it leads outside the registered folder"
-    if any(_is_protected_part(part) for part in real.parts):
+    # The folders ABOVE the file, never its own name: a dream called ..._a_vault.md is a dream, and the folder
+    # rule exists to keep out a vault checkout, which is a folder (dream 68 was shut by its own title).
+    if any(_is_protected_part(part) for part in real.parts[:-1]):
         return "it is inside the vault or a git directory, which is protected"
     for protected in _protected_paths():
         if _inside_or_equal(real, protected):
@@ -204,23 +206,52 @@ def _why_file_stays_shut(md: Path, resolved_root: Path) -> str | None:
     return None
 
 
-def _markdown_files(root: Path) -> list[Path]:
+def _markdown_files(root: Path, resolved_root: Path, sink: list[str]) -> list[Path]:
     """Every .md under ``root``, walking THROUGH directory links, the same way on every machine.
 
     ``Path.rglob`` follows a Windows junction but not a Linux symlink, so a link inside a read folder was opened
     and judged on one machine and skipped without a word on the other (GitHub's runner, #878). Walking with
-    ``followlinks`` makes both machines meet the file and judge it by where it really is, so a link that leads
-    out is said aloud everywhere. A folder already walked (by real path) is not walked again, so a link that
-    points back up the tree cannot loop.
+    ``followlinks`` makes both machines meet the file and judge it by where it really is. A folder already
+    walked (by real path) is not walked again, so a link that points back up the tree cannot loop.
+
+    The walk stops at two kinds of folder and says it ONCE for each (Aletheia, #878, 2026-12-22: a link to a
+    3,000-file folder put 3,000 lines in the problem list, and a link into his shelf named every file): a link
+    that leads out of the registered folder, and a folder whose own name is protected (a vault checkout, a
+    ``.git``). Nothing under either is listed, so nothing under either can be named. The line names the link or
+    folder inside the registered folder, never the place a link points to, which is what may sit under his shelf.
     """
     found: list[Path] = []
     walked: set[str] = set()
+    is_junction = getattr(os.path, "isjunction", lambda _p: False)
     for here, dirs, files in os.walk(root, followlinks=True):
         real = os.path.realpath(here)
         if real in walked:
             dirs[:] = []
             continue
         walked.add(real)
+        for name in list(dirs):
+            path = Path(here) / name
+            if _is_protected_part(name):
+                sink.append(
+                    f"not opened {path.as_posix()}: inside the vault or a git directory, which is protected"
+                )
+                dirs.remove(name)
+            elif path.is_symlink() or is_junction(path):
+                # A link is judged by where it REALLY leads, not by its own harmless-looking name: out of the
+                # folder, or into a protected-named folder that is still inside it (Aletheia, #934).
+                target = path.resolve()
+                if not _inside_or_equal(target, resolved_root):
+                    sink.append(
+                        f"not opened {path.as_posix()}: a link inside the folder leads out of it; "
+                        "nothing under it was listed"
+                    )
+                    dirs.remove(name)
+                elif any(_is_protected_part(part) for part in target.parts):
+                    sink.append(
+                        f"not opened {path.as_posix()}: a link inside the folder leads into the vault or "
+                        "a git directory, which is protected; nothing under it was listed"
+                    )
+                    dirs.remove(name)
         # A directory named like a markdown file is met too (as rglob met it), so it is said, not skipped.
         found.extend(Path(here) / name for name in (*files, *dirs) if name.lower().endswith(".md"))
     return sorted(found)
@@ -258,7 +289,7 @@ def registered_items(
             sink.append(f"could not read {root.as_posix()}: the folder is missing")
             continue
         resolved_root = root.resolve()
-        for md in _markdown_files(root):
+        for md in _markdown_files(root, resolved_root, sink):
             kept_out = _why_file_stays_shut(md, resolved_root)
             if kept_out:
                 sink.append(f"not opened {md.as_posix()}: {kept_out}")
