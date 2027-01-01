@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 _NOTICE_OPENERS = (
@@ -211,6 +211,85 @@ def his_part(text: str) -> str:
     refused (Aletheia, hold on #672, 2026-10-16).
     """
     return _his_part(text)
+
+
+_FIRST_WORDS_IN_MARKER = 5
+_MARKER_KEY_CHARS = 60
+
+
+def his_words_shown(text: str, limit: int | None = None) -> str:
+    """His message as a reader is shown it: whole, or marked as cut with the way to the whole.
+
+    Dad, 2026-09-10 and 2026-12-31: printers of his words cut them by their own slice (100, 110, 160 characters, and the
+    lookup at 600) and said nothing, so his oldest asks read as fragments ending mid-word. Aether's read: no default
+    limit at all; measured from his store, his longest open ask is 3,702 characters, so a guessed number would have
+    cut the ask that matters most. A surface that truly cannot carry a whole message passes a limit, and the cut then
+    carries the count left out and a lookup command that returns the whole (the lookup is this function with no limit,
+    so the pointer is true).
+
+    Whitespace is collapsed to single spaces and nothing else is changed. The invariant a test pins: the length of the
+    shown part plus the count named in the marker equals the length of his collapsed message.
+
+    WHY HERE AND NOT IN core/his_words_corpus.py (found by running the neighbours, 2026-12-31): the whole text of that
+    file is hashed into the door's cleaner stamp, so adding a function there retired the embedded index and marked the
+    kept-out list as made under another cleaner, which would have brought back the lines kept out of the door today.
+    This module is hashed only through named cleaning functions, and this is not one of them.
+    """
+    whole = " ".join((text or "").split())
+    if limit is None or len(whole) <= limit:
+        return whole
+    kept = whole[:limit].rstrip()
+    # A message with no spaces has one enormous "word": the lookup key stays a short prefix, never the lot.
+    lead = (
+        " ".join(whole.split()[:_FIRST_WORDS_IN_MARKER])[:_MARKER_KEY_CHARS]
+        .rstrip()
+        .replace('"', "'")
+    )
+    return f'{kept} [cut: {len(whole) - len(kept)} more characters; the whole: divineos his-words find "{lead}"]'
+
+
+# One block of his words is given this many characters to split across its asks. The router withholds a whole
+# table part past 10,000 bytes (Aletheia, hold on #980, 2026-12-31: three asks of 3,500 characters printed whole
+# made the owed block 11,100 and none of it arrived), so the block gets a share and leaves the rest of the table
+# its room. The door's "first:" line is not in this: it prints one passage of his message, and the door
+# splits every message into passages of about PASSAGE_CHARS before anything is printed.
+BLOCK_BUDGET = 6000
+
+
+LABEL_CHARS = 300
+_LEAST_FOR_HIS_WORDS = 600
+
+
+def label_shown(label: str) -> str:
+    """The short plain line beside one of his asks, capped. It is my summary of him, not his words, so a cut
+    ends in an ellipsis and not in the pointer a cut of his own words carries.
+
+    Aletheia's residual on #980 (2026-01-01): the label beside each ask was outside the share, and one real
+    label in his store is 3,661 characters, which withheld the block again beside long words.
+    """
+    whole = " ".join((label or "").split())
+    return whole if len(whole) <= LABEL_CHARS else whole[:LABEL_CHARS].rstrip() + " ..."
+
+
+def words_budget(budget: int, labels: Sequence[str]) -> int:
+    """What is left for his words once the labels printed beside them are taken out of the block's budget."""
+    return max(budget - sum(len(label) for label in labels), _LEAST_FOR_HIS_WORDS)
+
+
+def his_words_shares(texts: Sequence[str], budget: int = BLOCK_BUDGET) -> list[str]:
+    """Several of his messages shown under one budget: short ones whole, long ones cut and marked.
+
+    The budget is split fairly: the shortest is given what it needs, and what is left is shared by the rest, so a
+    small ask is never cut to pay for a big one. A message that is cut carries the marker of `his_words_shown`, so
+    the way to the whole is always named. Order is kept.
+    """
+    wholes = [" ".join((t or "").split()) for t in texts]
+    left = budget
+    take = [0] * len(wholes)
+    for place, i in enumerate(sorted(range(len(wholes)), key=lambda k: len(wholes[k]))):
+        take[i] = min(len(wholes[i]), left // (len(wholes) - place))
+        left -= take[i]
+    return [his_words_shown(w, limit=t) for w, t in zip(wholes, take, strict=True)]
 
 
 def continues_a_turn(record: dict) -> bool:

@@ -138,13 +138,17 @@ def register(cli: click.Group) -> None:
 
     @his_group.command("owed")
     def owed_cmd() -> None:
-        """What of his is still open, whole, oldest first, with how long each has waited.
+        """What of his is still open, oldest first, with how long each has waited.
 
         The one place a seat can read his open asks on demand. The prompt surface
         collapses a repeat by design, and the night notes tell a seat to take his
-        open asks first, so there has to be a command that prints them whole. The
-        count and the age are read from the store each time and never typed into a
-        note (walk-cced8dbc830e, walk-f5e595249763). Read-only.
+        open asks first, so there has to be a command that prints them. Short asks
+        come out whole; one screen is the limit, shared across the asks, so a huge
+        row cannot flood it (the test pins that), and a row that is cut says how
+        many characters were left out and the command that returns the whole
+        (`divineos his-words find`). The count and the age are read from the store
+        each time and never typed into a note (walk-cced8dbc830e,
+        walk-f5e595249763). Read-only.
         """
         from divineos.core import andrew_request_repeats as repeats
 
@@ -157,7 +161,7 @@ def register(cli: click.Group) -> None:
         if not owed:
             click.echo("Nothing of his is open in the record.")
             return
-        click.echo(repeats.surface())
+        click.echo(repeats.surface(budget=2400))
 
     @his_group.command("door")
     @click.option(

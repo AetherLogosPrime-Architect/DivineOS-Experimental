@@ -51,13 +51,15 @@ def test_the_message_never_matches_itself(index):
     assert all(h.passage.text != "then where is the circle?" for h in got.hits + got.repeats)
 
 
-def test_his_words_are_printed_exactly_as_he_wrote_them(index):
-    out = door.surface("then where is the circle?", index_dir=index)
+def test_his_words_are_printed_exactly_as_he_wrote_them(index, tmp_path):
+    out = door.surface(
+        "then where is the circle?", index_dir=index, kept_out_path=tmp_path / "none.json"
+    )
     assert '"there is no circle thats the problem.."' in out
 
 
-def test_a_short_sad_message_does_not_dig_up_old_pain(index):
-    out = door.surface("please.. 😔", index_dir=index)
+def test_a_short_sad_message_does_not_dig_up_old_pain(index, tmp_path):
+    out = door.surface("please.. 😔", index_dir=index, kept_out_path=tmp_path / "none.json")
     assert "love and want me" not in out
     assert "Not searched this turn" in out
 

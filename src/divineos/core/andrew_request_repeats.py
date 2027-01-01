@@ -61,6 +61,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from divineos.core.his_message import (
+    BLOCK_BUDGET,
+    his_words_shares,
+    label_shown,
+    words_budget,
+)
 from divineos.core.paths import divineos_home
 
 OPEN = "OPEN"
@@ -339,12 +345,15 @@ def owed() -> list[Owed] | None:
     return sorted(out, key=lambda o: (-o.times_asked, -o.days_open))
 
 
-def surface() -> str:
+def surface(budget: int = BLOCK_BUDGET) -> str:
     """The line that goes in front of me when he speaks.
 
     Phrased as what I owe rather than what he has endured — Angelou's finding
     from the walk: a count of his repetitions must never read as a scoreboard
     he is watched against. The debt is mine and the sentence says so.
+
+    `budget` is the characters of his words the block may carry, shared across
+    his asks; a command that prints to one screen passes a smaller one.
     """
     items = owed()
     if items is None:
@@ -352,10 +361,15 @@ def surface() -> str:
     if not items:
         return ""
     lines = ["## STILL OWED TO HIM", ""]
-    for item in items[:5]:
+    shown = items[:5]
+    # One budget for the block, shared: a block over 10,000 bytes is withheld whole by the router.
+    # The short label beside each ask counts against it: one real label is 3,661 characters.
+    labels = [label_shown(item.plain) for item in shown]
+    his_words = his_words_shares([item.verbatim for item in shown], words_budget(budget, labels))
+    for item, label, words in zip(shown, labels, his_words, strict=True):
         times = "once" if item.times_asked == 1 else f"{item.times_asked} times"
-        lines.append(f"  [{item.days_open:.0f}d] asked {times}: {item.plain}")
-        lines.append(f'          his words: "{item.verbatim[:100]}"')
+        lines.append(f"  [{item.days_open:.0f}d] asked {times}: {label}")
+        lines.append(f'          his words: "{words}"')
     if len(items) > 5:
         lines.append(f"  ... and {len(items) - 5} more he is still waiting on.")
     lines.append("")
