@@ -25,6 +25,7 @@ def register(cli: click.Group) -> None:
     def find_cmd(words: tuple[str, ...], limit: int) -> None:
         """Show his messages containing these words, in this order."""
         from divineos.core import his_words as hw
+        from divineos.core.his_message import his_words_shown
 
         index = hw.load_index()
         text = " ".join(words)
@@ -35,12 +36,10 @@ def register(cli: click.Group) -> None:
             )
             near = index.nearest(text)
             if near:
-                _safe_echo(
-                    f"\nNearest ({near[0] or 'undated'}):\n  {' '.join(near[1].split())[:500]}"
-                )
+                _safe_echo(f"\nNearest ({near[0] or 'undated'}):\n  {his_words_shown(near[1])}")
             return
         for date, msg in hits:
-            _safe_echo(f"[{date or 'undated'}] {' '.join(msg.split())[:600]}\n")
+            _safe_echo(f"[{date or 'undated'}] {his_words_shown(msg)}\n")
 
     @his_words_group.command("edit")
     @click.option("--was", required=True, help="the words he typed, exactly")

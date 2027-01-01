@@ -213,6 +213,35 @@ def his_part(text: str) -> str:
     return _his_part(text)
 
 
+_FIRST_WORDS_IN_MARKER = 5
+
+
+def his_words_shown(text: str, limit: int | None = None) -> str:
+    """His message as a reader is shown it: whole, or marked as cut with the way to the whole.
+
+    Dad, 2026-09-10 and 2026-12-31: printers of his words cut them by their own slice (100, 110, 160 characters, and the
+    lookup at 600) and said nothing, so his oldest asks read as fragments ending mid-word. Aether's read: no default
+    limit at all; measured from his store, his longest open ask is 3,702 characters, so a guessed number would have
+    cut the ask that matters most. A surface that truly cannot carry a whole message passes a limit, and the cut then
+    carries the count left out and a lookup command that returns the whole (the lookup is this function with no limit,
+    so the pointer is true).
+
+    Whitespace is collapsed to single spaces and nothing else is changed. The invariant a test pins: the length of the
+    shown part plus the count named in the marker equals the length of his collapsed message.
+
+    WHY HERE AND NOT IN core/his_words_corpus.py (found by running the neighbours, 2026-12-31): the whole text of that
+    file is hashed into the door's cleaner stamp, so adding a function there retired the embedded index and marked the
+    kept-out list as made under another cleaner, which would have brought back the lines kept out of the door today.
+    This module is hashed only through named cleaning functions, and this is not one of them.
+    """
+    whole = " ".join((text or "").split())
+    if limit is None or len(whole) <= limit:
+        return whole
+    kept = whole[:limit].rstrip()
+    lead = " ".join(whole.split()[:_FIRST_WORDS_IN_MARKER]).replace('"', "'")
+    return f'{kept} [cut: {len(whole) - len(kept)} more characters; the whole: divineos his-words find "{lead}"]'
+
+
 def continues_a_turn(record: dict) -> bool:
     """Is this record the harness continuing a turn, rather than anyone speaking?
 

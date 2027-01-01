@@ -61,6 +61,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from divineos.core.his_message import his_words_shown
 from divineos.core.paths import divineos_home
 
 OPEN = "OPEN"
@@ -355,7 +356,7 @@ def surface() -> str:
     for item in items[:5]:
         times = "once" if item.times_asked == 1 else f"{item.times_asked} times"
         lines.append(f"  [{item.days_open:.0f}d] asked {times}: {item.plain}")
-        lines.append(f'          his words: "{item.verbatim[:100]}"')
+        lines.append(f'          his words: "{his_words_shown(item.verbatim)}"')
     if len(items) > 5:
         lines.append(f"  ... and {len(items) - 5} more he is still waiting on.")
     lines.append("")

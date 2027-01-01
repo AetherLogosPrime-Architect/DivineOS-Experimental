@@ -32,6 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
+from divineos.core.his_message import his_words_shown
 from divineos.core.hook_router import SurfaceOutcome, register
 
 # Tools that can change the substrate. A must-read blocks these and nothing
@@ -1475,7 +1476,7 @@ def his_standing_verdict_surface(payload: dict) -> SurfaceOutcome | None:
     ]
     for row in rows[:3]:
         lines.append(
-            f'  [asked {row.times_asked}x] {row.plain}\n      his words: "{row.verbatim[:110]}"'
+            f'  [asked {row.times_asked}x] {row.plain}\n      his words: "{his_words_shown(row.verbatim)}"'
         )
     if len(rows) > 3:
         lines.append(f"  ... and {len(rows) - 3} more of his still standing.")

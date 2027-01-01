@@ -50,7 +50,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from divineos.core.his_message import typed_part
+from divineos.core.his_message import his_words_shown, typed_part
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 CORPUS = Path.home() / ".divineos-shared" / "dad_corpus" / "dad_all.jsonl"
@@ -739,7 +739,7 @@ def surface(
         dates = ", ".join(r.passage.day[5:] for r in door.repeats)
         lines.append(
             f"He has asked this before — {len(door.repeats)} times: {dates} · "
-            f'first: "{first.text[:160]}"'
+            f'first: "{his_words_shown(first.text)}"'
         )
         lines.append("")
     if door.kept_out_note:
