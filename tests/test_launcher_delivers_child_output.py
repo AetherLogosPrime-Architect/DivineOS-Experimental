@@ -159,7 +159,7 @@ def _scratch_tree(tmp_path: Path) -> Path:
 
     child("load-briefing.sh", """printf '{"additionalContext": "FLAT-BODY-MARKER"}'""")
     child(
-        "load-character-sheet.sh",
+        "load-dad-ranking-clause.sh",
         """printf '{"hookSpecificOutput": {"additionalContext": "NESTED-BODY-MARKER"}}'""",
     )
     # Non-ASCII on purpose. The first end-to-end run against the real roster
