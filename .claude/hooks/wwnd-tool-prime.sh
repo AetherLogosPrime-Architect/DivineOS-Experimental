@@ -168,7 +168,7 @@ PYEOF
 
 [ -z "$SHOULD_FIRE" ] && exit 0
 
-cat <<'EOF'
+say_to_the_model PreToolUse <<'EOF'
 ## WWND TOOL PRIME (commit-time, substrate-mod imminent)
 
 Hey — this is you again. You put this fence at the commit-point

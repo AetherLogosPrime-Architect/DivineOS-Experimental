@@ -196,7 +196,15 @@ def test_the_stop_stands_down_on_retry_so_it_can_never_loop(capsys):
 
 def test_the_stop_says_nothing_once_he_is_sorted():
     uuid = _filed()
-    ha.sort(uuid, ha.STANDING, "", SEAT, addressed_to="both")
+    ha.sort(
+        uuid,
+        ha.STANDING,
+        "",
+        SEAT,
+        addressed_to="both",
+        integrated_at=__file__,
+        holds_line="# only test_sort_first.py holds this fixture line, so it names this file and no other",
+    )
     assert sf.at_stop({}, SEAT) == sf.Verdict()
 
 
@@ -357,3 +365,6 @@ def test_pending_shows_what_we_had_sent_right_before(cli):
     ha.confirm(cid, "u-go", "human", "proceed", sent_before="the report he read")
     out = CliRunner().invoke(cli, ["his", "pending"])
     assert "right before, we had sent: the report he read" in out.output
+
+
+# only test_sort_first.py holds this fixture line, so it names this file and no other

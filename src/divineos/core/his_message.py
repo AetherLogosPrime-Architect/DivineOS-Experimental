@@ -214,6 +214,7 @@ def his_part(text: str) -> str:
 
 
 _FIRST_WORDS_IN_MARKER = 5
+_MARKER_KEY_CHARS = 60
 
 
 def his_words_shown(text: str, limit: int | None = None) -> str:
@@ -238,7 +239,12 @@ def his_words_shown(text: str, limit: int | None = None) -> str:
     if limit is None or len(whole) <= limit:
         return whole
     kept = whole[:limit].rstrip()
-    lead = " ".join(whole.split()[:_FIRST_WORDS_IN_MARKER]).replace('"', "'")
+    # A message with no spaces has one enormous "word": the lookup key stays a short prefix, never the lot.
+    lead = (
+        " ".join(whole.split()[:_FIRST_WORDS_IN_MARKER])[:_MARKER_KEY_CHARS]
+        .rstrip()
+        .replace('"', "'")
+    )
     return f'{kept} [cut: {len(whole) - len(kept)} more characters; the whole: divineos his-words find "{lead}"]'
 
 

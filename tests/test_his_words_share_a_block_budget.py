@@ -84,6 +84,31 @@ def test_the_budget_leaves_the_router_room_for_the_rest_of_the_table():
     assert BLOCK_BUDGET <= 6000
 
 
+def test_his_owed_fits_one_screen_and_says_a_cut_row_was_cut(monkeypatch):
+    """`divineos his owed` is read on a screen: a huge row is cut to the screen's share and marked.
+
+    Found by the merge test of #980 into main (2026-12-31): #907's own test says a huge row cannot flood
+    the screen, and his words-whole change printed 12,349 characters for a 6,000-character row. Both are
+    kept: the screen gets 2,400 characters of his words, and the cut names the way to the whole.
+    """
+    from click.testing import CliRunner
+
+    from divineos.cli import cli
+
+    item = repeats.Owed(
+        request_id=1, plain="ask", verbatim=_long("huge", 6000), times_asked=1, days_open=3.0
+    )
+    monkeypatch.setattr(repeats, "owed", lambda: [item])
+    result = CliRunner().invoke(cli, ["his", "owed"])
+    assert result.exit_code == 0
+    block = result.output[
+        result.output.index("## STILL OWED") :
+    ]  # not the install warning before it
+    assert len(block) < 3000
+    assert _MARKER.search(block) is not None
+    assert 'his words: "huge i have to beg and cry' in block
+
+
 def test_the_door_line_with_a_very_long_first_ask_prints_a_passage_not_the_whole(tmp_path):
     """Aletheia: the door line with a long first ask deserves the same check.
 

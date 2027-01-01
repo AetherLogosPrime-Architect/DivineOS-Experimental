@@ -29,6 +29,8 @@ Whole and unlimited was wrong for a block of several asks. The router withholds 
 
 The door's "first:" line was checked by running it: the door splits every message into passages of about 400 characters before printing, so that line shows one passage of a long ask and needs no share. A test pins that, and fails if the door ever prints a whole long message there.
 
+Two things the merge of this branch into main taught (its merge test, 2026-12-31 night): (1) #907's `divineos his owed` is read on one screen and its own test says a huge row cannot flood it, so the command gives the block a screen-sized share (2,400 characters) and a cut row says so and names the way to the whole; the block's default stays 6,000. (2) The marker's lookup key was his first five words, and a message with no spaces has one 6,000-character "word", which made the marker itself 6,000 characters; the key is now at most 60 characters. Both have tests.
+
 Related and not this change: Aletheia's second letter (his table is cut to a preview, 2026-12-31) is the same fault in the router's packing, where his words fall off the visible preview behind parts about us. Aether takes that one.
 
 ## Not covered, named

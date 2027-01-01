@@ -76,6 +76,15 @@ def test_a_text_with_no_spaces_is_still_cut_and_marked():
     assert shown.startswith("x" * 100)
 
 
+def test_the_marker_stays_short_when_the_message_has_one_enormous_word():
+    """Found by #980's merge test: the lookup key was his first five words, and one of them was 6,000 characters."""
+    shown = his_words_shown("x" * 6000 + "\nsecond line", limit=2400)
+    match = _MARKER.search(shown)
+    assert match is not None
+    assert len(shown) < 2400 + 200
+    assert len(match.group(2)) <= 60
+
+
 def test_the_owed_list_prints_his_longest_ask_whole(monkeypatch):
     from divineos.core import andrew_request_repeats as repeats
 

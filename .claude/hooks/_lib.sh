@@ -617,6 +617,22 @@ except Exception:
 " 2>/dev/null
 }
 
+# say_to_the_model <event>  (text on stdin)
+#   On a tool moment plain stdout is recorded as success and never shown to the
+#   model; only this nested form arrives (measured 2026-11-28, core/hook_router).
+#   Encoded by Python so quotes and newlines cannot break it. Any failure is
+#   silence and exit 0: an advisory never blocks.
+say_to_the_model() {
+  local py
+  py="$(find_divineos_python)" || return 0
+  "$py" -c '
+import json, sys
+text = sys.stdin.buffer.read().decode("utf-8", "replace").strip()
+if text:
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": sys.argv[1], "additionalContext": text}}))
+' "$1" 2>/dev/null || true  # fail-soft: an unsent warning must never stop the tool call
+}
+
 # hook_say_nothing_ran <command>
 #   Print, to stderr, what did NOT run -- for a refused line that joined more
 #   than one clause. Call it immediately before `exit 2`.

@@ -142,11 +142,12 @@ def test_the_fire_door_opens_in_the_new_words_and_rings_under_the_new_name(tmp_p
             ],
         )
         assert result.exit_code == 0, result.output
-        rows = [
-            json.loads(ln)
-            for ln in (tmp_path / "bypass_events.jsonl").read_text(encoding="utf-8").splitlines()
-            if ln.strip()
-        ]
+        log = tmp_path / "bypass_events.jsonl"
+        assert log.exists(), (
+            "the correction exited clean but left no bypass row in the folder it was "
+            "given; what the command itself said:\n" + result.output
+        )
+        rows = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert [r["env_var"] for r in rows] == ["structure-not-yet-found"]
 
 

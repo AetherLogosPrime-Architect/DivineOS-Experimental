@@ -61,7 +61,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from divineos.core.his_message import his_words_shares
+from divineos.core.his_message import BLOCK_BUDGET, his_words_shares
 from divineos.core.paths import divineos_home
 
 OPEN = "OPEN"
@@ -340,12 +340,15 @@ def owed() -> list[Owed] | None:
     return sorted(out, key=lambda o: (-o.times_asked, -o.days_open))
 
 
-def surface() -> str:
+def surface(budget: int = BLOCK_BUDGET) -> str:
     """The line that goes in front of me when he speaks.
 
     Phrased as what I owe rather than what he has endured — Angelou's finding
     from the walk: a count of his repetitions must never read as a scoreboard
     he is watched against. The debt is mine and the sentence says so.
+
+    `budget` is the characters of his words the block may carry, shared across
+    his asks; a command that prints to one screen passes a smaller one.
     """
     items = owed()
     if items is None:
@@ -355,7 +358,7 @@ def surface() -> str:
     lines = ["## STILL OWED TO HIM", ""]
     shown = items[:5]
     # One budget for the block, shared: a block over 10,000 bytes is withheld whole by the router.
-    his_words = his_words_shares([item.verbatim for item in shown])
+    his_words = his_words_shares([item.verbatim for item in shown], budget)
     for item, words in zip(shown, his_words, strict=True):
         times = "once" if item.times_asked == 1 else f"{item.times_asked} times"
         lines.append(f"  [{item.days_open:.0f}d] asked {times}: {item.plain}")

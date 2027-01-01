@@ -136,6 +136,22 @@ def _conn() -> sqlite3.Connection:
             seat        TEXT NOT NULL,
             linked_at   REAL NOT NULL
         );
+        -- Where a standing instruction of his was built in (the file that holds
+        -- it), recorded at sort time. Its own table, so no ALTER is needed on a
+        -- store both seats already opened. See standing_home().
+        CREATE TABLE IF NOT EXISTS standing_homes (
+            uuid        TEXT PRIMARY KEY,
+            path        TEXT NOT NULL,
+            at          REAL NOT NULL
+        );
+        -- The exact whole line, in that file, that carries the instruction, recorded at sort time beside the
+        -- path. Its own table for the same reason as standing_homes: no ALTER on a store both seats opened.
+        -- A standing sort made before this has no row here and says so; it is never shown as holding.
+        CREATE TABLE IF NOT EXISTS standing_lines (
+            uuid        TEXT PRIMARY KEY,
+            line        TEXT NOT NULL,
+            at          REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS could_not_file (
             id          INTEGER PRIMARY KEY,
             ref         TEXT NOT NULL,
@@ -398,6 +414,161 @@ def _sortable(conn: sqlite3.Connection, sort_id: str) -> bool:
     return row is not None
 
 
+def _checked_home(kind: str, integrated_at: str | None) -> str | None:
+    """The resolved path a standing sort names, or None for the other kinds.
+
+    Refuses before anything is written. A readable existing file anywhere on
+    this machine counts, since the memory folder is outside the repo and is the
+    main legitimate home; confining it to the repo would refuse that.
+    """
+    if kind != STANDING:
+        if integrated_at is not None:
+            raise HisAsksRefused(
+                "integrated_at belongs to a standing sort only; it cannot dress up another kind"
+            )
+        return None
+    given = (integrated_at or "").strip()
+    if not given:
+        raise HisAsksRefused(
+            "a standing sort must say where the instruction was built in, or it is a shelf with "
+            "a label. Pass --integrated-at <a file that exists: a gate, a memory, a doc>. If "
+            "nowhere holds it yet, the honest sort is build, which opens a row."
+        )
+    path = Path(given).expanduser()
+    if not path.is_file():
+        raise HisAsksRefused(
+            f"{given} is not a file that exists. A standing sort names a real place; a "
+            "directory or a missing file is not one."
+        )
+    return str(path.resolve())
+
+
+_MIN_LINE = 12
+# A line that more than this many OTHER files in the file's own folder hold is not specific to it (Aether's cold
+# read, 2026-12-09: `from __future__ import annotations` passed for any python file). A count of files, never a
+# judgement of words, and bounded so a sort never hangs.
+_MAX_SHARERS = 3
+_MAX_SCANNED = 2000
+_MAX_FILE_BYTES = 1_000_000
+
+
+def _others_holding(home: Path, line: str) -> int:
+    """How many OTHER files in this file's own folder hold ``line`` as a whole line, counted only up to the limit.
+
+    Not recursive: the siblings are where a copied or common line would be. Regular files of a megabyte or less
+    only; a file that cannot be read is skipped, never counted either way. It stops as soon as the count passes
+    the limit (the answer is then known) or after a bounded number of files, and a folder it could not finish
+    scanning is judged by what it did read: the check refuses what it can show is common, never what it could
+    not look at.
+    """
+    try:
+        siblings = sorted(p for p in home.parent.iterdir() if p.is_file() and p != home)
+    except OSError:
+        return 0
+    found = 0
+    for path in siblings[:_MAX_SCANNED]:
+        try:
+            if path.stat().st_size > _MAX_FILE_BYTES:
+                continue
+        except OSError:
+            continue
+        lines = _lines_of(path)
+        if lines is not None and line in lines:
+            found += 1
+            if found > _MAX_SHARERS:
+                return found
+    return found
+
+
+def _lines_of(path: Path) -> list[str] | None:
+    """The stripped lines of a file, or None when it cannot be read: a fact, not a guess."""
+    try:
+        return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _checked_line(kind: str, holds_line: str | None, home: str | None) -> str | None:
+    """The whole line a standing sort names as the one that holds the instruction, or None for other kinds.
+
+    Aether's cold read of the first standing-home piece (2026-12-09): any readable file passed, so one path
+    pasted every time passed every standing sort. The line must be a WHOLE line of that file (matched after
+    trimming, never a substring, never a similarity score), long enough to stand for an instruction, and is
+    refused before anything is written. A presence check and nothing more: a reader still judges whether the
+    line answers his words, and this says so rather than pretending to judge it.
+    """
+    if kind != STANDING:
+        if holds_line is not None:
+            raise HisAsksRefused(
+                "holds_line belongs to a standing sort only; it cannot dress up another kind"
+            )
+        return None
+    line = (holds_line or "").strip()
+    if not line:
+        raise HisAsksRefused(
+            "a standing sort must also name the line that holds the instruction: pass --holds-line "
+            '"<the exact line in that file>". One path pasted every time is a shelf with a label; '
+            "the line is what makes each sort name a real place."
+        )
+    if len(line) < _MIN_LINE:
+        raise HisAsksRefused(
+            f"a line of fewer than {_MIN_LINE} characters cannot stand for an instruction: any file "
+            "has one. Name the whole line that carries it."
+        )
+    lines = _lines_of(Path(home or ""))
+    if lines is None:
+        raise HisAsksRefused(f"{home} could not be read, so the line cannot be checked in it")
+    if line not in lines:
+        raise HisAsksRefused(
+            "that line is not a whole line of the file. The check is for the exact line (surrounding "
+            "space aside), not part of one and not a likeness: copy the line itself."
+        )
+    if _others_holding(Path(home or ""), line) > _MAX_SHARERS:
+        raise HisAsksRefused(
+            f"that line is not specific to this file: more than {_MAX_SHARERS} other files in the same "
+            "folder hold the same whole line, so it could name any of them. Name a line that only this "
+            'file has (pass it as --holds-line "<that line>"). A line every file has holds nothing.'
+        )
+    return line
+
+
+def standing_holds(sort_id: str) -> tuple[str, bool | None] | None:
+    """The line a standing sort named, and whether it is still in the file NOW.
+
+    Three answers, never two: True (the line is there), False (the file reads and the line is gone), None
+    (the file could not be read, which is not the same as the line being gone). None for the whole call when
+    the sort recorded no line (a sort made before the line was required): it is never shown as holding.
+    """
+    conn = _conn()
+    try:
+        line = conn.execute("SELECT line FROM standing_lines WHERE uuid = ?", (sort_id,)).fetchone()
+        home = conn.execute("SELECT path FROM standing_homes WHERE uuid = ?", (sort_id,)).fetchone()
+    finally:
+        conn.close()
+    if line is None:
+        return None
+    lines = _lines_of(Path(str(home[0]))) if home is not None else None
+    return (str(line[0]), None if lines is None else str(line[0]) in lines)
+
+
+def standing_home(sort_id: str) -> tuple[str, bool] | None:
+    """Where a standing sort says it was built in, and whether that file exists NOW.
+
+    None when the sort has no recorded home (build and not_an_ask sorts, and
+    standing sorts made before the home was required). The second value is
+    re-checked on every read: a file deleted after the sort is shown as
+    missing, never silently fine.
+    """
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT path FROM standing_homes WHERE uuid = ?", (sort_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return (str(row[0]), Path(str(row[0])).is_file())
+
+
 def sort(
     sort_id: str,
     kind: str,
@@ -407,8 +578,16 @@ def sort(
     addressed_to: str,
     supersedes: int | None = None,
     preceded_by: str | None = None,
+    integrated_at: str | None = None,
+    holds_line: str | None = None,
 ) -> int:
     """Say what a message of his is, and who he said it to. Returns the id.
+
+    A ``standing`` sort opens no request row, so it was the one-line way to not
+    build anything. It must therefore name ``integrated_at``: a file that exists,
+    where the instruction was built in (a gate, a memory, a doc). Existing is not
+    holding -- only a reader can tell that -- so the place is recorded at sort
+    time and shown wherever the sort is read (walk-ca2e40b078ee, 2026-12-09).
 
     A ``not_an_ask`` sort is refused unless what we sent him right before is on
     record -- captured by the door, or quoted here as ``preceded_by`` when the
@@ -455,6 +634,10 @@ def sort(
             raise HisAsksRefused(f"there is no sort #{supersedes} to supersede")
         if supersedes is not None and len(why) < 10:
             raise HisAsksRefused("superseding a sort needs a reason anyone can read")
+        # After the already-sorted checks, so a second sort of the same message is still refused for
+        # that reason first; before anything is written, so a refusal here writes nothing.
+        home = _checked_home(kind, integrated_at)
+        line = _checked_line(kind, holds_line, home)
         candidate = _candidate_of(conn, sort_id)
         on_record = conn.execute(
             "SELECT 1 FROM sent_before WHERE candidate_id = ?", (candidate,)
@@ -481,10 +664,58 @@ def sort(
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (sort_id, kind, why, seat, addressed_to, time.time(), supersedes),
         )
+        if home is not None:
+            conn.execute(
+                "INSERT OR REPLACE INTO standing_homes (uuid, path, at) VALUES (?, ?, ?)",
+                (sort_id, home, time.time()),
+            )
+        if line is not None:
+            conn.execute(
+                "INSERT OR REPLACE INTO standing_lines (uuid, line, at) VALUES (?, ?, ?)",
+                (sort_id, line, time.time()),
+            )
         conn.commit()
-        return int(cur.lastrowid or 0)
+        sort_row = int(cur.lastrowid or 0)
+        if kind == BUILD:
+            _open_row_for(conn, sort_id, why, seat, candidate)
+        return sort_row
     finally:
         conn.close()
+
+
+def _open_row_for(
+    conn: sqlite3.Connection, sort_id: str, why: str, seat: str, candidate: str | None
+) -> None:
+    """A message sorted as a build opens the row that holds it, in his words, and is linked to it.
+
+    2026-12-08, Dad's eight hours: ``andrew_request_repeats.open_request`` had no caller in src, so the row
+    that says "he asked for this" was opened by hand if at all, and a step that depends on my choosing to do
+    it is the step the cheap road runs through. His sort is already committed when this runs, so a failure
+    here never costs him the sort; it is written to ``could_not_file`` instead of swallowed. His text goes in
+    untouched; the plain sentence is the sorter's reason, or his own words when the reason is too short for
+    the row. A message that already has a link (a supersede, a re-sort) opens nothing a second time.
+    """
+    from divineos.core import andrew_request_repeats as repeats
+
+    if conn.execute("SELECT 1 FROM links WHERE uuid = ?", (sort_id,)).fetchone():
+        return
+    row = conn.execute(
+        "SELECT his_text FROM messages WHERE candidate_id = ?", (candidate,)
+    ).fetchone()
+    if row is None:
+        return
+    his_text = str(row[0])
+    plain = why if len(why) >= 20 else his_text
+    try:
+        request_id = repeats.open_request(his_text, plain)
+    except repeats.RequestRefused as exc:
+        could_not_file(f"sort {sort_id}", f"the request row was not opened: {exc}", seat)
+        return
+    conn.execute(
+        "INSERT INTO links (uuid, request_id, seat, linked_at) VALUES (?, ?, ?, ?)",
+        (sort_id, int(request_id), seat, time.time()),
+    )
+    conn.commit()
 
 
 def addressed_to(sort_id: str) -> str | None:
