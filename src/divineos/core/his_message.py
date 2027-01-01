@@ -476,6 +476,13 @@ _NOTICE_BLOCK = re.compile(
     r"(?:(?!(?:<|&lt;)\1\b)[\s\S])*?(?:</|&lt;/)\1\s*(?:>|&gt;)[ \t]*(?=\r?\n|\Z)",
     re.IGNORECASE | re.MULTILINE,
 )
+# The harness's whole banner: the bracketed line and the fixed sentence it always carries, to the end of that
+# paragraph (a blank line in either line ending). One rule, shared with the goal filing (auto_goal). His own
+# mention of the banner is not followed by that sentence, so it stays whole (#907; #824 hold, 2026-12-22).
+BANNER_BLOCK = re.compile(
+    r"\[SYSTEM NOTIFICATION[^\]\n]*\]\s*This is an automated[\s\S]*?(?=\r?\n[ \t]*\r?\n|\Z)",
+    re.IGNORECASE,
+)
 # "[SYSTEM NOTIFICATION - NOT USER INPUT] ..." is the banner LINE only, and only at a line start.
 # A mention of it mid-sentence is his words, and the line right after it (no blank line) is his.
 _NOTICE_BANNER = re.compile(
@@ -493,5 +500,5 @@ def without_notices(text: str) -> str:
     would force every index to re-embed.
     """
     original = text or ""
-    cut = _NOTICE_BANNER.sub(" ", _NOTICE_BLOCK.sub(" ", original))
+    cut = _NOTICE_BANNER.sub(" ", BANNER_BLOCK.sub(" ", _NOTICE_BLOCK.sub(" ", original)))
     return original if cut == original else cut.strip()

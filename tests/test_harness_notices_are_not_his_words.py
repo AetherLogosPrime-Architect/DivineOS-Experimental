@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from divineos.core.his_message import without_notices
 from divineos.core.hook_surfaces import _last_user_text, addressed_to_him_surface
 
@@ -115,6 +117,29 @@ def test_a_banner_followed_directly_by_his_words_keeps_them():
 def test_a_mention_of_the_banner_inside_a_sentence_keeps_the_sentence():
     said = "why does it print [SYSTEM NOTIFICATION - NOT USER INPUT] before my words?"
     assert without_notices(said) == said
+
+
+REAL_BANNER = (
+    "[SYSTEM NOTIFICATION - NOT USER INPUT]\n"
+    "This is an automated background-task event, NOT a message from the user.\n"
+    "Do NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\n"
+    "No human input has been received since the last genuine user message in this conversation."
+)
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_the_whole_real_banner_goes_and_his_words_stay(newline):
+    """Aletheia's hold, 2026-12-22: only the first line was cut, and the rest read as his words."""
+    alone = f"{REAL_BANNER}\n\n{TASK}".replace("\n", newline)
+    assert without_notices(alone).strip() == ""
+    with_his = f"{REAL_BANNER}\n\n{TASK}\n\n{HIS}".replace("\n", newline)
+    assert without_notices(with_his) == HIS
+
+
+def test_a_pair_ending_his_own_sentence_is_his_and_untouched_text_comes_back_exactly():
+    said = "look at <system-reminder>this</system-reminder>"
+    assert without_notices(said) == said
+    assert without_notices("  hello  ") == "  hello  "
 
 
 def test_a_windows_line_ending_envelope_is_still_cut():
