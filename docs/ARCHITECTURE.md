@@ -666,7 +666,6 @@ src/divineos/
     error_registry.py          Error registry — no forward progress while errors are open.
     lepos_translation_gate.py  Dad-translation Stop gate — force a dad-facing prose translation to
     correction_shape.py        Three-feature correction detection — the shape-invariant redesign.
-    verify_before_build_gate.py Verify-before-build Stop gate — block replies that propose a build
     andrew_past_writing_surface.py Andrew past-writing surface — single-process replacement for the
     verify_before_build_signal.py Signal-based verify-before-build gate — per prereg-c8a9964a88a8.
     command_parsing.py         Strips `cd x &&`, `env`, and `NAME=value` off a shell command so gates match what was actually run. One home, after three sites learned it separately and two got it wrong (Aletheia F70 shape, 2026-08-18).
@@ -871,9 +870,7 @@ src/divineos/
     his_state_claim.py         Did he say that about himself, or did I build it out of timestamps (Andrew 2026-09-13).
     his_state_claim_hook.py    Stop-hook wiring for his_state_claim — carries a finding forward when a reply asserts his condition and he never raised it.
     stop_carry.py              Findings a Stop gate would have refused with, carried to the next compose instead of forcing a second copy of a reply he already read (Andrew 2026-09-12).
-  integration/                 External integration: IDE, MCP tool capture, enforcement facade (thin re-exports from core.enforcement / core.tool_wrapper).
-    mcp_event_capture_server.py  MCP event capture server
-    system_monitor.py          System health monitoring
+  integration/                 External integration: enforcement facade (thin re-exports from core.enforcement / core.tool_wrapper).
 tests/                         real-DB suite (minimal mocks)
 
 docs/                          Project documentation and strategic plans

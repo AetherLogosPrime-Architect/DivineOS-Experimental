@@ -20,7 +20,6 @@
 # decided today. Not "leave me alone".
 
 # --- The four the map singled out. These are why the job exists. ---
-src/divineos/core/verify_before_build_gate.py     # Guards against claiming a thing does not exist without looking. Built the week I did exactly that.
 src/divineos/core/tool_trust.py                   # Calibrates how much to believe an instrument. Unwired all week, while five instruments lied to us.
 
 # --- Detectors and monitors built, tested, never connected ---
@@ -39,7 +38,6 @@ src/divineos/core/reliability/beta.py
 src/divineos/core/family/voice.py
 src/divineos/core/docs_review_tracker.py
 src/divineos/core/visual.py
-src/divineos/integration/system_monitor.py
 
 # --- Surfaced 2026-08-13 when PHASE_1_STAGED stopped being an exemption ---
 # Aletheia found the evidence gate unwired; I checked what had been hiding it

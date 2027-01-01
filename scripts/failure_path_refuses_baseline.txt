@@ -131,7 +131,6 @@ src/divineos/core/sis_tiers.py:_ensure_tfidf
 src/divineos/core/structural_promotion_check.py:emit_structural_promotion_question
 src/divineos/core/subprocess_jobs.py:_pid_alive
 src/divineos/core/tool_trust.py:record_check
-src/divineos/core/verify_before_build_gate.py:_has_recent_walk_record
 src/divineos/core/verify_before_build_signal.py:check_and_consume_bypass
 src/divineos/core/visual.py:_ensure_heif_opener
 src/divineos/event/event_validation.py:is_valid_content

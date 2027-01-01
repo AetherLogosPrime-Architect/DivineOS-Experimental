@@ -364,3 +364,17 @@ def _real_repo_config_tripwire():
             "repo in it, so a later git command discovered the real repo by\n"
             "walking up the tree. Check the exit status of every git init."
         )
+
+
+@pytest.fixture(autouse=True)
+def _tests_do_not_inherit_the_hooks_git_env(monkeypatch):
+    """A test never runs git under the hook's own repository settings.
+
+    Found 2027-01-01: the pre-push gate exports GIT_DIR (and friends) for the hook that calls it, so
+    every `git -C <temp repo> ...` in a test ran against the PUSHING repository instead, the module
+    checklist file went from 21 passed to 40 errors, and the tripwire above caught writes landing on
+    the real repository's config. A test that wants a git directory sets its own; it never gets the
+    hook's by accident. tests/test_tests_do_not_inherit_the_push_gates_git_env.py pins this.
+    """
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"):
+        monkeypatch.delenv(key, raising=False)

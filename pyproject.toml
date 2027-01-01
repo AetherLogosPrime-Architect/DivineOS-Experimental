@@ -111,7 +111,6 @@ source = ["divineos"]
 branch = true
 omit = [
     "src/divineos/hooks/hook_diagnostics.py",
-    "src/divineos/integration/mcp_event_capture_server.py",
 ]
 
 [tool.coverage.report]
