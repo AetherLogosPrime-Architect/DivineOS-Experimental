@@ -23,7 +23,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 NEVER_TOLD = "NEVER TOLD"
@@ -162,6 +162,71 @@ def confirms_from_letters(letters: Mapping[str, str]) -> dict[int, list[str]]:
         for number, sha in _CONFIRM.findall(text):
             found.setdefault(int(number), []).append(sha.lower())
     return found
+
+
+_TAKEN_BACK = re.compile(r"^\s*(?:\*\*)?(?:HOLD|HELD|WITHDRAWN)\b[^\n]*", re.MULTILINE)
+_WRITTEN = re.compile(r"\*\*Written:\*\*\s*(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})")
+
+
+def _letter_moment(name: str, text: str) -> str:
+    """When she wrote it, as sortable text: her Written line, else the date in the file name."""
+    written = _WRITTEN.search(text)
+    if written:
+        return written.group(1).replace("T", " ")
+    day = _letter_day(name)
+    return day.isoformat() if day else ""
+
+
+def taken_back(letters: Mapping[str, str], pr: int, head_sha: str) -> bool:
+    """Whether her newest word on this fix at this head is a HOLD or a WITHDRAWN.
+
+    A tie, or a moment that cannot be read, counts as taken back: her no is the brake.
+    """
+    yes: list[str] = []
+    no: list[str] = []
+    head = head_sha.lower()
+    for name, text in letters.items():
+        if not name.startswith(_HER_LETTERS):
+            continue
+        moment = _letter_moment(name, text)
+        for number, sha in _CONFIRM.findall(text):
+            if int(number) == pr and head.startswith(sha.lower()):
+                yes.append(moment)
+        for line in _TAKEN_BACK.findall(text):
+            for number, sha in _HOLD_PR.findall(line):
+                if int(number) == pr and head.startswith(sha.lower()):
+                    no.append(moment)
+    return any(not n or not any(_clearly_later(y, n) for y in yes) for n in no)
+
+
+def _clearly_later(yes: str, no: str) -> bool:
+    """A later day, or the same day when both carry a time and the yes's is later."""
+    if yes[:10] != no[:10]:
+        return yes[:10] > no[:10]
+    return len(yes) > 10 and len(no) > 10 and yes > no
+
+
+def she_quoted(letters: Mapping[str, str], tag: str, words: str, after: float = 0.0) -> bool:
+    """Whether a letter of hers carries the line ``<tag>: "<words>"``.
+
+    Code cannot read what he meant. She can, so lifting his stop or widening a list takes her
+    reading, written by her, with his words in it. ``after`` is when the thing she lifts was
+    set (a file time): only a letter whose Written line is later counts, and a letter with no
+    time on it does not count, so an old line of hers cannot lift a newer stop.
+    """
+    since = datetime.fromtimestamp(after).strftime("%Y-%m-%d %H:%M") if after else ""
+    wanted = " ".join(f'{tag}: "{words.strip()}"'.lower().split())
+    return any(
+        wanted == " ".join(line.strip().lower().split())
+        for name, text in letters.items()
+        if name.startswith(_HER_LETTERS) and _written_after(text, since)
+        for line in text.splitlines()
+    )
+
+
+def _written_after(text: str, since: str) -> bool:
+    written = _WRITTEN.search(text)
+    return written is not None and written.group(1).replace("T", " ") > since
 
 
 def _letter_day(name: str) -> date | None:
