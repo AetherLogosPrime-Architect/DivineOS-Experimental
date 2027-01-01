@@ -258,10 +258,11 @@ def test_a_refused_prompt_keeps_the_held_note(tmp_path):
     assert [f.reason for f in pending()] == ["still unread"]
 
 
-def test_a_note_on_a_big_turn_is_near_the_top_and_stays_held(tmp_path):
+def test_a_block_too_big_for_the_page_goes_to_the_drawer_and_the_note_is_seen(tmp_path):
     """Aletheia 2026-12-27: past 10,000 characters the harness files the output
-    away and shows only the first 2,000. A note printed last and then cleared was
-    shelved and marked read in one breath again."""
+    away and shows only the first 2,000, so a note could be cleared unseen. Since
+    2026-12-31 the page is packed under the cap: a block that cannot fit is pointed
+    to instead of printed, so the held note is on the page and may be cleared."""
     carry("order-question-repeated", "he was asked which order a second time")
     script = tmp_path / "loud.py"
     script.write_text("print('## HE HAS SAID THIS BEFORE')\nprint('x' * 11000)\n", encoding="utf-8")
@@ -269,9 +270,11 @@ def test_a_note_on_a_big_turn_is_near_the_top_and_stays_held(tmp_path):
     done = _run_table(tmp_path, [loud])
     out = done.stdout.decode("utf-8", "replace")
     assert done.returncode == 0, done.stderr[:400]
-    assert len(out) > 10_000, "the control did not make a big turn"
-    assert "asked which order" in out[:2000], "not inside what the preview shows"
-    assert [f.reason for f in pending()] == ["he was asked which order a second time"]
+    assert len(out) <= 10_000, "the page passed what the harness will show"
+    assert "NOT ON THIS PAGE" in out and "x" * 11000 not in out
+    assert "asked which order" in out
+    assert pending() == [], "shown but not cleared, so it would repeat for ever"
+    assert "x" * 11000 in (tmp_path / "drawer.md").read_text(encoding="utf-8")
 
 
 def test_only_what_was_shown_is_cleared(tmp_path):
