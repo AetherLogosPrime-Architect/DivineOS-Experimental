@@ -24,6 +24,17 @@ def _write(tmp_path, entries):
     return path
 
 
+def _drive_batches(monkeypatch):
+    """A window whose loaders read vectors in one batch from a store (Aether's does, ahead of main) must be driven
+    the same way, or no row loads and the calm version is never looked at."""
+    monkeypatch.setattr(
+        mlr,
+        "_vectors_now",
+        lambda texts: [mlr._embed_text_impl(t) for t in texts],
+        raising=False,
+    )
+
+
 def _no_shelf(monkeypatch):
     """Main's loaders ask his shelf (rows he has held) before loading a row, by text and by meaning, and an
     unreadable shelf makes a lane stay silent. These tests are about the CALM VERSION, not the shelf (main has its
@@ -31,6 +42,7 @@ def _no_shelf(monkeypatch):
     monkeypatch.setattr(
         mlr, "_shelf_skipper", lambda lane, **kw: lambda text, shown, embedding: False
     )
+    _drive_batches(monkeypatch)
 
 
 def _loaded(monkeypatch, texts):
@@ -167,6 +179,7 @@ def _shelf_holding(monkeypatch, raw_words):
     """A shelf that holds exactly one row, by its RAW words, and says what it was asked. The shelf holds the raw
     words (the skipper's own docstring says its same-text check runs on BOTH the raw row and the version that will be
     shown), so a loader must hand it the raw text, never only the calm one."""
+    _drive_batches(monkeypatch)
     asked = []
 
     def skipper(lane, **kw):
