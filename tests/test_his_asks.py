@@ -103,6 +103,8 @@ def test_a_second_sort_without_superseding_is_refused_from_either_seat():
         "aether",
         addressed_to="aether",
         supersedes=first,
+        integrated_at=__file__,
+        holds_line="# only test_his_asks.py holds this fixture line, so it names this file and no other",  # a standing sort now names where it was built in (2026-12-09)
     )
     assert second > first
 
@@ -117,6 +119,8 @@ def test_superseding_must_name_the_latest_sort():
         "aether",
         addressed_to="aether",
         supersedes=first,
+        integrated_at=__file__,
+        holds_line="# only test_his_asks.py holds this fixture line, so it names this file and no other",
     )
     with pytest.raises(ha.HisAsksRefused):
         ha.sort(
@@ -211,7 +215,15 @@ def test_every_sort_must_say_who_he_said_it_to():
 def test_who_he_said_it_to_is_read_from_the_latest_sort():
     _kept()
     assert ha.addressed_to("u1") is None
-    first = ha.sort("u1", ha.STANDING, "a way he wants to be treated", "aria", addressed_to="aria")
+    first = ha.sort(
+        "u1",
+        ha.STANDING,
+        "a way he wants to be treated",
+        "aria",
+        addressed_to="aria",
+        integrated_at=__file__,
+        holds_line="# only test_his_asks.py holds this fixture line, so it names this file and no other",
+    )
     assert ha.addressed_to("u1") == "aria"
     ha.sort(
         "u1",
@@ -220,5 +232,10 @@ def test_who_he_said_it_to_is_read_from_the_latest_sort():
         "aether",
         addressed_to="both",
         supersedes=first,
+        integrated_at=__file__,
+        holds_line="# only test_his_asks.py holds this fixture line, so it names this file and no other",
     )
     assert ha.addressed_to("u1") == "both"
+
+
+# only test_his_asks.py holds this fixture line, so it names this file and no other

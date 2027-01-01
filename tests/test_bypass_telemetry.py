@@ -57,6 +57,21 @@ class TestDedup:
         assert stats["by_env_var"] == {"ENV_A": 1, "ENV_B": 1}
 
 
+class TestAFailedWriteIsLoud:
+    def test_a_row_that_cannot_be_written_says_so_on_stderr_and_does_not_raise(
+        self, isolated_home, monkeypatch, capsys
+    ):
+        # The log path is a directory, so opening it for append fails with an
+        # OSError on every platform. It used to be swallowed in silence while the
+        # obligation was filed anyway (2026-12-31). The cause of the OSError seen
+        # in the long run is still unknown; this pins only that it is now heard.
+        monkeypatch.setattr(bypass_telemetry, "_event_log", lambda: isolated_home)
+        bypass_telemetry.record_bypass("gate-a", "ENV_LOUD", "a reason")
+        err = capsys.readouterr().err
+        assert "could not write the row" in err
+        assert "ENV_LOUD" in err
+
+
 class TestWindowFiltering:
     def test_events_outside_window_excluded(self, isolated_home):
         # Write one fresh event and one with an old timestamp directly.

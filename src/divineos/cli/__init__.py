@@ -394,6 +394,7 @@ from divineos.cli import (  # noqa: E402
     talk_to_commands,
     progress_commands,
     letter_seen_commands,
+    night_letter_commands,
     push_commands,
     stamp_ready_command,
     ship_command,
@@ -434,6 +435,7 @@ from divineos.cli import (  # noqa: E402
     backlog_commands,
     wiring_commands,
     prs_commands,
+    cold_read_commands,
     landing_commands,
     replant_commands,
     automerge_commands,
@@ -447,6 +449,7 @@ from divineos.cli import (  # noqa: E402
     must_read_commands,
     his_commands,
     linkage_commands,
+    reflection_note_commands,
 )
 
 actor_registry_commands.register(cli)
@@ -513,6 +516,7 @@ insight_commands.register(cli)
 sleep_commands.register(cli)
 progress_commands.register(cli)
 letter_seen_commands.register(cli)
+night_letter_commands.register(cli)
 push_commands.register(cli)
 stamp_ready_command.register(cli)
 ship_command.register(cli)
@@ -539,6 +543,7 @@ class_fix_commands.register(cli)
 prior_art_commands.register(cli)
 game_walk_commands.register(cli)
 landing_commands.register(cli)
+cold_read_commands.register(cli)
 operator_ask_commands.register(cli)
 reach_commands.register(cli)
 synchronicity_commands.register(cli)
@@ -581,6 +586,7 @@ check_similar_commands.register(cli)
 multiplex_commands.register(cli)
 foundations_commands.register(cli)
 wiring_commands.register(cli)
+reflection_note_commands.register(cli)
 
 # Mansion ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â functional internal space (optional, personal)
 try:

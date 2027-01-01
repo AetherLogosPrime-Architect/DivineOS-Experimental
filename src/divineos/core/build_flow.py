@@ -246,6 +246,28 @@ READING_DECLARATION = "**Reading:**"
 NO_READING = "none"
 
 
+_FRONT_MATTER_KEY_VALUE = re.compile(r"[A-Za-z0-9_-]+:(\s.*)?")
+_FRONT_MATTER_MAX_CLOSE = 12
+
+
+def _front_matter_end(lines: list[str]) -> int:
+    """Where the header starts: 0, or the line after a leading front-matter block.
+
+    A block counts only when line 1 is exactly `---`, a closing `---` follows within 12
+    lines, and every line between is `key: value`. Anything else is not front matter and
+    the header starts at 0 as it always did. The block is skipped, never read, so a
+    `Reading` inside it credits nothing.
+    """
+    if not lines or lines[0].strip() != "---":
+        return 0
+    for index in range(1, min(len(lines), _FRONT_MATTER_MAX_CLOSE + 1)):
+        if lines[index].strip() == "---":
+            return index + 1
+        if not _FRONT_MATTER_KEY_VALUE.fullmatch(lines[index].strip()):
+            return 0
+    return 0
+
+
 def header_lines(text: str) -> Iterator[str]:
     """The stripped lines of a letter's HEADER, under the one set of line rules the house uses.
 
@@ -257,7 +279,8 @@ def header_lines(text: str) -> Iterator[str]:
     (Aletheia's ask on the baton, 2026-10-16: a private copy had missed the indent and fence rules).
     """
     in_fence = False
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for line in lines[_front_matter_end(lines) :]:
         stripped = line.strip()
         if stripped == "---":
             return
@@ -1252,8 +1275,17 @@ def check_build_station(changed_paths: Sequence[str]) -> StationResult:
     )
 
 
-def check_test_station(changed_paths: Sequence[str], dark: Sequence[str] | None) -> StationResult:
+def check_test_station(
+    changed_paths: Sequence[str],
+    dark: Sequence[str] | None,
+    base_dark: Sequence[str] | None,
+    not_run: str | None = None,
+) -> StationResult:
     """Station 5 -- dogfooding, wiring, automation. Does it run in the real loop.
+
+    ``not_run``: why the request's own tree was never probed (it is not from this house), said in the detail
+    instead of the generic could-not-read line, so a stranger's request is seen and named and never read as a
+    fault of the board. It changes the words only; the status stays CANNOT_CHECK.
 
     THE station, and the reason these five got written. Andrew 2026-09-07,
     after four separate dark things surfaced in one day: the board checked
@@ -1292,18 +1324,44 @@ def check_test_station(changed_paths: Sequence[str], dark: Sequence[str] | None)
     problems: list[str] = []
     if not tests:
         problems.append(f"{len(code)} code file(s) changed and no test touched")
-    if dark is None:
-        problems.append("could not read the dark-surface list, so wiring is unverified")
-    elif dark:
-        problems.append(f"{len(dark)} surface(s) built and reachable by nothing: {dark[0]}")
+
+    # A request answers for what BECAME dark on its branch, not for what it was cut from.
+    # ``base_dark`` is the list at the request's MERGE-BASE with main, never today's main: a
+    # request cut from an older main carries what was unwired then, and comparing with
+    # current main charged it for holes main had closed since (65 of 81 requests, one
+    # surface, 2026-12-03). Matching file paths was blind (deleting a surface's caller, or
+    # adding a dark one outside core/, passed); comparing the two lists is not. Unreadable
+    # on either side is could-not-check, never a quiet clean.
+    unreadable = dark is None or base_dark is None
+    new_dark: list[str] = []
+    if dark is None and not_run:
+        problems.append(not_run)
+        if base_dark is None:
+            problems.append(
+                "the dark-surface list at its merge-base with main could not be read either"
+            )
+    elif dark is None or base_dark is None:
+        problems.append(
+            "could not read the dark-surface list on both trees, so wiring is unverified"
+        )
+    else:
+        carried = set(base_dark)
+        new_dark = [d for d in dark if d not in carried]
+        if new_dark:
+            problems.append(
+                f"{len(new_dark)} surface(s) newly built and reachable by nothing: {new_dark[0]}"
+                + (f" (+{len(new_dark) - 1} more)" if len(new_dark) > 1 else "")
+            )
 
     if not problems:
+        if dark:
+            note = f"{len(dark)} dark at its merge-base too, none new from this request"
+        else:
+            note = "nothing left unreachable"
         return StationResult(
-            "5-test",
-            Status.SATISFIED,
-            f"{len(tests)} test file(s) touched, nothing left unreachable",
+            "5-test", Status.SATISFIED, f"{len(tests)} test file(s) touched, {note}"
         )
-    if dark is None:
+    if unreadable:
         return StationResult("5-test", Status.CANNOT_CHECK, "; ".join(problems))
     return StationResult("5-test", Status.MISSING, "; ".join(problems))
 

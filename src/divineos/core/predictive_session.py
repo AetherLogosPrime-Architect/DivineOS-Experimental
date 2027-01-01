@@ -346,7 +346,7 @@ def predict_session_needs(
             next_profile = SESSION_PROFILES.get(next_step, {})
             predictions.append(
                 {
-                    "prediction": f"After {profile['description'].lower()}, you typically {next_profile.get('description', next_step).lower()}",
+                    "prediction": f"After {profile['description'].lower()}, you typically {str(next_profile.get('description', next_step)).lower()}",
                     "source": "session_profile",
                     "confidence": profile["confidence"] * 0.7,
                     "action": next_step,
