@@ -811,6 +811,13 @@ def register(cli: click.Group) -> None:
         branch = pr.get("headRefName", "")
         pr_title = pr.get("title", "") or f"PR #{pr_number}"
 
+        # Said here because every merge passes here; refuses nothing (the mend for a red main stamps too).
+        from divineos.core import main_state
+
+        said = main_state.red_line()
+        if said:
+            click.secho(said, fg="red")
+
         # THE STATIONS DECIDE READINESS, AND THIS IS THE ONLY PLACE THAT CAN ASK
         # THEM IN TIME.
         #
@@ -844,6 +851,22 @@ def register(cli: click.Group) -> None:
                 "[!] --despite-stations needs a real reason (twenty characters or "
                 "more). Naming why is the whole cost of the exit.",
                 fg="red",
+            )
+            raise click.exceptions.Exit(1)
+
+        # HIS RULE, AND NO FLAG GOES ROUND IT (Dad, 2026-12-24): a job lands only when it
+        # works in both running windows. His yes stays recorded; only the landing waits.
+        from divineos.core import both_houses
+
+        held = both_houses.hold(Path.cwd(), f"origin/{branch}")
+        if held:
+            click.secho(
+                f"[!] PR #{pr_number} is held, not working in both windows: {held}.", fg="red"
+            )
+            click.secho(
+                "    Carry it into each window named, then run this again. Its author carries "
+                "it into their own window and asks the other seat to carry it into theirs.",
+                fg="bright_black",
             )
             raise click.exceptions.Exit(1)
 

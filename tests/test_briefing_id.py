@@ -183,3 +183,65 @@ class TestCliRoundtrip:
         bad = runner.invoke(cli, ["briefing-id", "deadbeef"])
         assert bad.exit_code == 0
         assert "[stale]" in bad.output
+
+
+class TestChallengeSaysRunItBare:
+    """2026-12-11: a piped answer was refused twice, because the gate reads a longer line as ordinary work."""
+
+    def test_the_message_says_to_run_it_bare_and_names_the_pipe(self):
+        text = briefing_id.challenge_message(10)
+        assert "bare" in text
+        assert "pipe" in text.lower()
+
+    def test_the_original_instructions_are_still_there(self):
+        text = briefing_id.challenge_message(10)
+        assert "from memory" in text
+        assert "do NOT look it up" in text
+        assert "divineos briefing-id <id>" in text
+        assert "reload it" in text
+
+
+class TestTheMessageDescribesWhatTheGateReallyAccepts:
+    """Walk walk-dc8fa388bf2a (Aria, 2026-12-12): the first wording said any pipe after the command makes the gate
+    refuse it. The gate lets a leading `cd <folder> &&` and a trailing head, tail or grep through, so that was
+    wrong in the direction that sends a reader away from something fine. The shapes the message names are pinned
+    against the real gate function, so the words and the gate cannot drift apart."""
+
+    ID = "d3a6e8132e1c98543802381e0ac1ef5d"
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            "divineos briefing-id {id}",
+            'cd "C:/some folder" && divineos briefing-id {id}',
+            "divineos briefing-id {id} | tail -1",
+            "divineos briefing-id {id} | head -3",
+            "divineos briefing-id {id} 2>&1 | grep ok",
+        ],
+    )
+    def test_the_shapes_the_message_says_pass_do_pass(self, shape):
+        from divineos.hooks.pre_tool_use_gate import _is_bypass_command
+
+        assert _is_bypass_command(shape.format(id=self.ID)) is True
+
+    @pytest.mark.parametrize(
+        "shape",
+        [
+            "divineos briefing-id {id} | cut -c1-80",
+            "divineos briefing-id {id} 2>&1 | tail -2 | cut -c1-160",
+            "divineos briefing-id {id}; echo done",
+            "divineos briefing-id {id} && echo done",
+            "echo hi && divineos briefing-id {id}",
+        ],
+    )
+    def test_the_shapes_the_message_says_do_not_pass_do_not(self, shape):
+        from divineos.hooks.pre_tool_use_gate import _is_bypass_command
+
+        assert _is_bypass_command(shape.format(id=self.ID)) is False
+
+    def test_the_message_names_what_passes_and_what_does_not(self):
+        text = briefing_id.challenge_message(10)
+        assert "cd <folder> &&" in text
+        assert "tail" in text and "head" in text and "grep" in text
+        assert "cut" in text
+        assert "chained before" in text

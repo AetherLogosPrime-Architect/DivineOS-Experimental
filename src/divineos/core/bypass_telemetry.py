@@ -56,6 +56,7 @@ __guardrail_required__ = True
 
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -276,8 +277,18 @@ def record_bypass(
     try:
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(event) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        # Loud, never raising (Aether + Aria, 2026-12-31). This used to be a
+        # silent `pass`, and the obligation below is filed regardless, so a
+        # failed write left a filed obligation with no telemetry row and no
+        # word anywhere. It showed up as one test failing only deep inside a
+        # long run (the fire-door test), with the cause of the OSError still
+        # UNKNOWN when this line was added -- the print is how it gets found.
+        print(
+            f"[bypass-telemetry] could not write the row for {env_var!r} to {log}: "
+            f"{type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
     # 2026-07-22 (task #18, prereg-30485a180429, council-411666e581dd):
     # every bypass event auto-files a pending investigation obligation
     # via structural_fix_tracker. The obligation surfaces in the

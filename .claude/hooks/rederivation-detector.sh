@@ -122,7 +122,7 @@ grep -qxF "$SIG" "$SEEN" 2>/dev/null && exit 0  # fail-soft: a missing spoken-fi
 printf '%s\n' "$SIG" >> "$SEEN" 2>/dev/null || true  # fail-soft: advisory hook: any failure here must end in silence rather than interfering with the inspected command
 
 NEEDLE=$(printf '%s' "$SIG" | awk '{print $NF}')
-cat >&2 <<EOF
+say_to_the_model PreToolUse <<EOF
 
 ## RE-DERIVATION SIGNAL — '$SIG' has now been run $VARIANTS different ways
 
