@@ -249,3 +249,68 @@ class TestTheSurfaceThatActuallyRuns:
         assert out is not None
         assert out.error and "no timing log" in out.error
         assert not out.output
+
+
+class TestItIsSaidOnce:
+    """Dad 2026-12-23: fix the noise. The same report followed nearly every tool
+    call and was skimmed. Saying less may only drop words this context already
+    holds, so every doubt speaks."""
+
+    def _say(self, monkeypatch, tmp_path, *rows):
+        from divineos.core import refusal_stretches as rs
+        from divineos.core.hook_surfaces import refusal_stretch_surface
+
+        log = tmp_path / "hook_timing.jsonl"
+        log.write_text(chr(10).join(rows) + chr(10), encoding="utf-8")
+        monkeypatch.setattr(rs, "default_log", lambda: log)
+        monkeypatch.setattr(rs, "said_dir", lambda: tmp_path / "said")
+        return refusal_stretch_surface({"session_id": SESSION})
+
+    def test_a_helpers_hearing_does_not_use_up_my_telling(self, monkeypatch, tmp_path):
+        from divineos.core import refusal_stretches as rs
+        from divineos.core.hook_surfaces import refusal_stretch_surface
+
+        log = tmp_path / "hook_timing.jsonl"
+        log.write_text(chr(10).join([_row(SESSION, "a.sh", 2)] * 2) + chr(10), encoding="utf-8")
+        monkeypatch.setattr(rs, "default_log", lambda: log)
+        monkeypatch.setattr(rs, "said_dir", lambda: tmp_path / "said")
+        helper = {"session_id": SESSION, "agent_id": "helper-1"}
+        assert refusal_stretch_surface(helper) is not None
+        assert refusal_stretch_surface(helper) is None
+        assert refusal_stretch_surface({"session_id": SESSION}) is not None
+
+    def test_an_unchanged_stretch_is_silent_the_second_time(self, monkeypatch, tmp_path):
+        rows = [_row(SESSION, "a.sh", 2)] * 2
+        assert self._say(monkeypatch, tmp_path, *rows) is not None
+        assert self._say(monkeypatch, tmp_path, *rows) is None
+
+    def test_a_small_rise_stays_silent_and_a_doubling_speaks(self, monkeypatch, tmp_path):
+        a = _row(SESSION, "a.sh", 2)
+        assert self._say(monkeypatch, tmp_path, a, a) is not None
+        assert self._say(monkeypatch, tmp_path, a, a, a) is None
+        assert self._say(monkeypatch, tmp_path, a, a, a, a) is not None
+
+    def test_a_newly_repeating_gate_speaks(self, monkeypatch, tmp_path):
+        a, b = _row(SESSION, "a.sh", 2), _row(SESSION, "b.sh", 2)
+        assert self._say(monkeypatch, tmp_path, a, a) is not None
+        assert self._say(monkeypatch, tmp_path, a, a, b) is None
+        assert self._say(monkeypatch, tmp_path, a, a, b, b) is not None
+
+    def test_it_speaks_again_after_the_memory_is_cleared(self, monkeypatch, tmp_path):
+        rows = [_row(SESSION, "a.sh", 2)] * 2
+        self._say(monkeypatch, tmp_path, *rows)
+        for f in (tmp_path / "said").iterdir():
+            f.unlink()
+        assert self._say(monkeypatch, tmp_path, *rows) is not None
+
+    def test_an_unwritable_memory_speaks_rather_than_hides(self, monkeypatch, tmp_path):
+        (tmp_path / "said").write_text("a file where the folder should be", encoding="utf-8")
+        rows = [_row(SESSION, "a.sh", 2)] * 2
+        assert self._say(monkeypatch, tmp_path, *rows) is not None
+        assert self._say(monkeypatch, tmp_path, *rows) is not None
+
+    def test_the_squeeze_hook_clears_the_memory(self):
+        from pathlib import Path
+
+        hook = Path(__file__).resolve().parents[1] / ".claude" / "hooks" / "post-compact.sh"
+        assert ".divineos/refusal_said" in hook.read_text(encoding="utf-8")

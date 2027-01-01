@@ -50,6 +50,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from divineos.core.atomic_io import atomic_write_text
+
 
 def default_log() -> Path | None:
     """Where the shared hook library's exit trap writes, or None.
@@ -180,6 +182,51 @@ def read_stretch(session: str, log: Path | None = None) -> Stretch:
     if earliest is not None and latest is not None and latest > earliest:
         span = round((latest - earliest) / 3_600_000, 1)
     return Stretch(total=total, by_hook=counts, span_hours=span)
+
+
+def said_dir() -> Path | None:
+    """Where each session's last-told counts are kept, beside the timing log.
+
+    ``post-compact.sh`` empties it: what was told belongs to a context, and a
+    squeeze ends the context while the session id carries on.
+    """
+    log = default_log()
+    return None if log is None else log.parent / "refusal_said"
+
+
+def is_news(session: str, stretch: Stretch, agent: str = "") -> bool:
+    """True when this context has not been told this yet.
+
+    2026-12-23. The whole report followed nearly every tool call and became
+    wallpaper. News is a gate that newly repeats, or a repeating gate whose
+    count has doubled since it was last told. Every doubt answers True: saying
+    less may only drop words already said.
+    """
+    folder = said_dir()
+    if folder is None:
+        return True
+    repeating = {name: n for name, n in stretch.by_hook.items() if n >= 2}
+    # A helper shares my session id and has its own context, so it keeps its
+    # own note and never uses up my telling.
+    who = "".join(c for c in session if c.isalnum() or c in "-_")[:64]
+    helper = "".join(c for c in agent if c.isalnum() or c in "-_")[:64]
+    path = folder / (who + ("." + helper if helper else "") + ".json")
+    try:
+        told = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        told = {}
+    if not isinstance(told, dict):
+        told = {}
+    news = any(
+        not isinstance(told.get(name), int) or n >= 2 * told[name] for name, n in repeating.items()
+    )
+    if news:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(path, json.dumps(repeating), per_process=True)
+        except OSError:
+            pass  # unremembered means it is said again, which is the safe side
+    return news
 
 
 def describe(stretch: Stretch) -> str:

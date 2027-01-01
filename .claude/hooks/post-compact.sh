@@ -22,6 +22,8 @@ PYTHON_BIN="$(find_divineos_python)" || exit 0
 # forget costs one over-suppressed prime, while exiting here would cost the
 # whole post-compaction reload below.
 "$PYTHON_BIN" -c "from divineos.core.context_dedup import on_compaction; on_compaction()" 2>/dev/null || true  # fail-soft: a failed forget costs one over-suppressed prime, while exiting here would cost the entire post-compaction reload below
+# The refusal report is said once per context (core/refusal_stretches.is_news); forget that it was.
+rm -f "${HOME:-/tmp}/.divineos/refusal_said/"*.json 2>/dev/null || true  # fail-soft: at worst the report stays quiet until a count doubles
 
 # Get ONLY the brief HUD (6 essential slots) instead of full dump
 hud_brief=$(divineos hud --brief 2>/dev/null)
