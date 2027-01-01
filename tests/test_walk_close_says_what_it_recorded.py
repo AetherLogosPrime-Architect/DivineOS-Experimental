@@ -17,7 +17,7 @@ from click.testing import CliRunner
 from divineos.cli.council_walk_commands import register
 from divineos.core import council_walk as cw
 
-from _walk_helpers import apply_delivered
+from _walk_helpers import add_breaking_round, apply_delivered
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -50,6 +50,7 @@ def _ready_walk() -> str:
         apply_delivered(
             cw, opened["walk_id"], lens, "a finding that is long enough to count: " + lens
         )
+    add_breaking_round(cw, opened["walk_id"])
     return opened["walk_id"]
 
 
@@ -105,6 +106,7 @@ def _walk_with_scope(scope: tuple[str, ...]) -> str:
         apply_delivered(
             cw, opened["walk_id"], lens, "a finding that is long enough to count: " + lens
         )
+    add_breaking_round(cw, opened["walk_id"])
     return opened["walk_id"]
 
 
