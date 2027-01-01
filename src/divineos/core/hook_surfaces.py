@@ -1154,6 +1154,15 @@ def _recent_assistant_texts(payload: dict, count: int = 2) -> list[str]:
 _TRANSCRIPT_AUDITS: tuple[tuple[str, str, str], ...] = (
     ("hedge_audit", "divineos.core.hedge_audit", "run_hedge_audit"),
     ("theater_audit", "divineos.core.theater_audit", "run_theater_audit"),
+    # Moved in from .claude/hooks/retrieval-tally-check.sh 2026-10-08, the first end-of-reply
+    # script to come inside. A failure here now says could-not-run; the shell version
+    # swallowed every error.
+    ("retrieval_tally", "divineos.core.retrieval_tally", "run_retrieval_tally"),
+    (
+        "continuity_frame_detector",
+        "divineos.core.operating_loop.continuity_frame_detector",
+        "run_continuity_audit",
+    ),
 )
 
 
@@ -1177,6 +1186,36 @@ def _transcript_audit_surface(name: str, module: str, attr: str):
 
     surface.__name__ = f"{name}_surface"
     return surface
+
+
+def front_door_settle_surface(payload: dict) -> SurfaceOutcome | None:
+    """Confirm what he typed onto his record, from the transcript. Never refuses.
+
+    Moved in 2026-12-27 from ``front-door.sh settle``. It is named in the router's ``RUN_FIRST``.
+    The ``keep`` half stays its own prompt hook. Not being able to settle is said, never passed.
+    """
+    name = "front_door_settle"
+    path = payload.get("transcript_path")
+    if not path:
+        return SurfaceOutcome(
+            name=name, error="no transcript path; nothing settled", state="could-not-run"
+        )
+    try:
+        from divineos.core import front_door
+        from divineos.core.sibling_audit_rounds import acting_seat
+
+        settled = front_door.settle(path, acting_seat())
+    except Exception as exc:  # noqa: BLE001 -- his reply never waits on this door
+        return SurfaceOutcome(
+            name=name, error=f"{type(exc).__name__}: {exc}", state="could-not-run"
+        )
+    if settled is None:
+        return SurfaceOutcome(
+            name=name,
+            error="his record could not be read; nothing settled",
+            state="could-not-run",
+        )
+    return SurfaceOutcome(name=name, state="nothing-to-say")
 
 
 def parked_work_surface(payload: dict) -> SurfaceOutcome | None:
@@ -3061,6 +3100,8 @@ def install() -> None:
     # before reporting, so the recorders below it still do their work on a turn
     # that is about to be sent back. That is deliberate -- a refused reply is
     # still a reply I wrote, and the spans in it are still worth recording.
+    if "front_door_settle" not in registered("Stop"):
+        register("Stop", "front_door_settle", front_door_settle_surface)
     for name, module, attr in _TRANSCRIPT_AUDITS:
         if name not in registered("Stop"):
             register("Stop", name, _transcript_audit_surface(name, module, attr))
