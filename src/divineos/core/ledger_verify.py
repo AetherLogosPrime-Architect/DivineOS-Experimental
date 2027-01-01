@@ -166,6 +166,14 @@ def verify_all_events(skip_types: list[str] | None = None) -> dict[str, Any]:
                     {"event_id": event_id, "reason": str(exc), "type": "malformed_payload"}
                 )
                 continue
+            # Valid JSON that is not an object ([1, 2], 5) crashes the checks below (Aletheia, 2027-01-01).
+            if not isinstance(payload, dict):
+                failed += 1
+                reason = f"payload is a {type(payload).__name__}, not an object"
+                failures.append(
+                    {"event_id": event_id, "reason": reason, "type": "malformed_payload"}
+                )
+                continue
 
             # First check: verify hash matches
             is_hash_valid, hash_reason = verify_event_hash(event_id, payload, stored_hash)
