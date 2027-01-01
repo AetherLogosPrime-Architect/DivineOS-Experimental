@@ -26,7 +26,7 @@ The invariant the tests pin: shown length plus the count in the marker equals th
 - `core/briefing_dashboard.py` prints `said[:110]`; on reading, that line prints my own obligation's excerpt, not his words, so it is not a printer of him.
 - `core/ask_after_his_words.py` (cut at 400, with "...") and `core/work_item_doorman.py` (`_ASK_WORDS_CHARS = 160`) exist only in the window trees, not on main. They are left for their own carry, and the same function applies.
 - A repo-wide scan for any line that prints his text through a slice (the Breaker lens: "an enumeration is complete only by luck") is owed as a follow-up; the four-file scan here is a list of what is known.
-- One neighbouring test, `test_his_words_door.py::test_nothing_close_is_silent_not_wallpaper`, fails on untouched main as well as here: it reads the real kept-out list, which carries my window's cleaner stamp. Not caused by this change.
+- One neighbouring test, `test_his_words_door.py::test_nothing_close_is_silent_not_wallpaper`, stopped the first push (the push gate, 2026-12-31). Proven not mine: run on a clean copy of main at afab42c34 it fails the same way. It read the real kept-out list in his home folder, whose cleaner stamp differs from the code's, so the door printed the stale-list note instead of silence. Fixed in this branch: that test, and the two beside it that also call the door, now pass their own empty kept-out file.
 
 ## Falsifier
 
