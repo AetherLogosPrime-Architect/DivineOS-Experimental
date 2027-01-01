@@ -386,8 +386,9 @@ def _set_table(note_printed: list) -> int:
         print(f"[clock] could not read the time: {exc}", file=sys.stderr)
     sys.stdout.flush()
 
-    # Near the top, so a turn too big to arrive whole still shows it.
-    note_printed.extend(_show_held_notes())
+    # Everything from here down is about me. It is gathered now and printed by the packer AFTER what is about
+    # him, so a page too long for the harness to show loses our part and not his (Aletheia, 2026-12-31).
+    ours: list[tuple[str, str]] = []
 
     # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
     # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
@@ -399,18 +400,19 @@ def _set_table(note_printed: list) -> int:
 
             # The same decision the table already made above about who opened this turn: _HIS_TURN is False for a
             # notice or a scheduled wake, including the case where the record carried no stamp.
-            print(table_text(str(transcript), began_from=opened if _HIS_TURN else "notice"))
-            print()
+            ours.append((table_text(str(transcript), began_from=opened if _HIS_TURN else "notice"), "posts"))
     except Exception as exc:  # noqa: BLE001 -- losing the count must never cost him his words
         print(f"[my posts since his last message] could not count: {exc}", file=sys.stderr)
     sys.stdout.flush()
 
+    used = getattr(sys.stdout, "seen", 0)
     try:
-        return _the_rest(payload)
+        return _the_rest(payload, used, ours, note_printed)
     except Exception as exc:
         # Loud, not silent (Aria, station four): say so on the table and in the drawer.
         msg = f"THE TABLE BROKE after his words: {type(exc).__name__}: {exc}"
         print(msg)
+        _pack(getattr(sys.stdout, "seen", 0), ours)
         try:
             DRAWER.parent.mkdir(parents=True, exist_ok=True)
             DRAWER.write_text(msg + "\n", encoding="utf-8")
@@ -597,8 +599,8 @@ def _room_for_this_turn(picture: str, payload: bytes) -> str:
     )
 
 
-def _show_held_notes() -> list:
-    """Print what the end-of-reply checks held. Returns the findings it printed.
+def _held_notes(budget: int) -> tuple[str, list]:
+    """What the end-of-reply checks held, and the findings in it. The packer prints it if it fits.
 
     Printed here and not by a child: a child's output reaches the table only under a heading this file names, so
     ``stop-carry-prime.sh`` had its note filed in the drawer and had already cleared it (seen 2026-12-26). Printing
@@ -606,19 +608,15 @@ def _show_held_notes() -> list:
     """
     # Under pytest the real held notes are never read or cleared unless a test names its own file.
     if os.environ.get("PYTEST_CURRENT_TEST") and "DIVINEOS_STOP_CARRY" not in os.environ:
-        return []
+        return "", []
     try:
         sys.path.insert(0, str(HOOKS_DIR.parent.parent / "src"))
         from divineos.hooks.stop_carry import compose_within
 
-        block, shown = compose_within()
-        if block:
-            print(f"{block}\n")
-            sys.stdout.flush()
-        return shown
+        block, shown = compose_within(budget)
+        return (block or ""), shown
     except Exception as exc:  # noqa: BLE001 -- said, never swallowed, and nothing is cleared
-        print(f"[held notes] could not read them, so they are still held: {exc}")
-        return []
+        return f"[held notes] could not read them, so they are still held: {exc}", []
 
 
 def _clear_held_notes(shown: list) -> None:
@@ -630,7 +628,61 @@ def _clear_held_notes(shown: list) -> None:
         print(f"[held notes] shown but not cleared: {exc}", file=sys.stderr)
 
 
-def _the_rest(payload: bytes) -> int:
+def _size(text: str) -> int:
+    """The same count ``_Counted`` keeps, including the blank line print adds."""
+    return len(text) + text.count("\n") + 3
+
+
+def _sections(text: str) -> list[str]:
+    """Cut a note's kept lines at each heading, so each block is placed on its own rank."""
+    blocks: list[list[str]] = []
+    for line in text.splitlines():
+        if line.startswith("## ") or not blocks:
+            blocks.append([])
+        blocks[-1].append(line)
+    joined = ["\n".join(b).rstrip() for b in blocks]
+    return [b for b in joined if b.strip()]
+
+
+# Room kept back for the drawer line and for one pointer per block still waiting.
+_DRAWER_LINE_ROOM = 400
+_POINTER_ROOM = 170
+
+
+def _pack(
+    used: int, blocks: list[tuple[str, str]], waiting_after: int = 0
+) -> tuple[list[str], list[str]]:
+    """Print each (text, key) that fits under SEEN_CAP, in the order given.
+
+    Past the cap the harness shows only the start of the page, so what is printed first wins: the
+    order given is the whole rule. A block that does not fit is not cut; it goes to the drawer and
+    one line says it is there. Returns (keys printed, overflow texts).
+    """
+    placed: list[str] = []
+    overflow: list[str] = []
+    waiting = [(text.rstrip(), key) for text, key in blocks if text.strip()]
+    for index, (text, key) in enumerate(waiting):
+        later = len(waiting) - index - 1 + waiting_after
+        if used + _size(text) + _DRAWER_LINE_ROOM + later * _POINTER_ROOM <= SEEN_CAP:
+            print(text)
+            print()
+            used += _size(text)
+            placed.append(key)
+            continue
+        first = text.splitlines()[0][:100]
+        pointer = f"NOT ON THIS PAGE, no room (whole in the drawer): {first}"
+        print(pointer)
+        used += _size(pointer)
+        overflow.append(text + "\n")
+    return placed, overflow
+
+
+# The smallest room worth cutting a held note into, and what its own closing lines add.
+_HELD_MIN_ROOM = 600
+_HELD_TAIL_ROOM = 250
+
+
+def _the_rest(payload: bytes, used: int, ours: list, note_printed: list) -> int:
     children = json.loads(CHILDREN_FILE.read_text(encoding="utf-8"))
 
     def _timed(child: dict) -> tuple[tuple, float]:
@@ -664,6 +716,28 @@ def _the_rest(payload: bytes) -> int:
             went.append("drawer")
         notes.append(_note(name, out, problem, went, secs))
     tally_trouble = _keep_tally(payload, notes, table_secs)
+    noted = len(drawer)
+
+    # The one order the page is printed in, and so the order things are lost in when it is too long: who he is,
+    # what he has said and taught and what the link found, then ours, the ritual last.
+    sections = [block for section in his for block in _sections(section)]
+    ritual = [b for b in sections if "COMPACTION" in b.splitlines()[0]]
+    first: list[tuple[str, str]] = []
+    if picture.strip():
+        first.append((_room_for_this_turn(picture, payload), "room"))
+    first += [(b, "his") for b in sections if b not in ritual]
+    later = ours + [(b, "ritual") for b in ritual]
+    _, overflow = _pack(used, first, waiting_after=len(later) + 1)
+    drawer += overflow
+    used = getattr(sys.stdout, "seen", used)
+    # The held notes are SIZED to what his side left, never a fixed block: a fixed one that did not fit was
+    # never cleared and, being oldest first, never would (Aletheia's hold on #982, 2026-12-31).
+    room = SEEN_CAP - used - _DRAWER_LINE_ROOM - len(later) * _POINTER_ROOM - _HELD_TAIL_ROOM
+    held_block, held = _held_notes(max(room, _HELD_MIN_ROOM))
+    placed, overflow = _pack(used, [(held_block, "held")] + later)
+    drawer += overflow
+    if "held" in placed:
+        note_printed.extend(held)
 
     try:
         DRAWER.parent.mkdir(parents=True, exist_ok=True)
@@ -672,16 +746,10 @@ def _the_rest(payload: bytes) -> int:
     except OSError as exc:
         where = f"NOT WRITTEN ({exc})"
 
-    for section in his:
-        print(section)
-        print()
     # HIS_ROOM is no longer printed. Andrew 2026-10-03: "so just remove it..";
     # the circle was turned into a side show, and he asked for it gone.
-    if picture.strip():
-        print(_room_for_this_turn(picture, payload).rstrip())
-        print()
     line = (
-        f"The drawer: {len(drawer)} notes about me, at {where}. "
+        f"The drawer: {noted} notes about me, at {where}. "
         "Open it when working, never before answering him."
     )
     if broken:
