@@ -53,10 +53,12 @@ before this file. From station 3 forward it holds itself.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 import sqlite3
+import subprocess
 import time
 from dataclasses import dataclass
 from enum import Enum
@@ -121,16 +123,97 @@ def load_exempt_prefixes() -> tuple[str, ...] | None:
     return tuple(out)
 
 
-def _repo_relative(path: str) -> str | None:
-    """Path as repo-relative posix, or None when it is outside the repo.
+_GIT_FOLDER_VARS = frozenset({"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"})
 
-    Outside the repo means the shared letters directory and anything else on
-    the machine: not code in this tree, so not this gate's business.
+
+def _git_lines(folder: Path, *args: str) -> list[str] | None:
+    """Lines git prints for `git -C folder args`, or None when git could not answer.
+
+    Git's own folder variables are dropped from the environment: a push runs its
+    checks with GIT_DIR set, and that would make every question here answer for the
+    wrong repository.
+    """
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_FOLDER_VARS}
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(folder), *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env=env,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.splitlines()
+
+
+@functools.lru_cache(maxsize=None)
+def _common_dir(root: Path) -> str | None:
+    """The git common directory of the tree at root: what every worktree of one house shares."""
+    lines = _git_lines(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not lines:
+        return None
+    return os.path.normcase(str(Path(lines[0]).resolve()))
+
+
+def _room_of_this_house(path: Path) -> Path | None:
+    """Root of the git tree holding this path when that tree is a room of this house.
+
+    A worktree of this repository is the house in another room, not the shared letters
+    folder. One fact says which folders are rooms of one house: they share a git common
+    directory. So that is the test, and there is no list of copy names to keep.
+
+    The path may not exist yet (a Write creates it), so the nearest folder that does is
+    asked. When git cannot answer but the folder carries a `.git` marker, it claims to be
+    a tree and is held, not waved through: skipping it would be the quiet gap this exists
+    to close. A different repository, or no git tree at all, is outside.
+    """
+    folder = next((p for p in (path, *path.parents) if p.is_dir()), None)
+    if folder is None:
+        return None
+    lines = _git_lines(
+        folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"
+    )
+    if lines is not None and len(lines) >= 2:
+        top = Path(lines[0]).resolve()
+        ours = _common_dir(REPO_ROOT)
+        if ours is None or os.path.normcase(str(Path(lines[1]).resolve())) == ours:
+            return top
+        return None
+    for candidate in (folder, *folder.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _repo_relative(path: str) -> str | None:
+    """Path as repo-relative posix, or None when it is outside this house.
+
+    Inside the house means the tree this code runs in AND any other worktree of the
+    same repository: the doorman used to resolve against its own tree only, so an
+    edit in a work copy, where nearly all work is built, was never held to one of his
+    open asks (found 2026-09-24, pinned, and closed 2026-12-31). The shared letters
+    folder and any other repository are outside: not this gate's business. A path in
+    another room is made relative to that room's own root, so the prose list and the
+    bind check read it the way they read the same file at home.
     """
     try:
         resolved = Path(path).resolve()
+    except OSError:
+        return None
+    try:
         return resolved.relative_to(REPO_ROOT).as_posix()
-    except (OSError, ValueError):
+    except ValueError:
+        pass
+    room = _room_of_this_house(resolved)
+    if room is None:
+        return None
+    try:
+        return resolved.relative_to(room).as_posix()
+    except ValueError:
         return None
 
 
