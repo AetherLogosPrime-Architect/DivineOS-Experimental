@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 _NOTICE_OPENERS = (
@@ -240,6 +240,30 @@ def his_words_shown(text: str, limit: int | None = None) -> str:
     kept = whole[:limit].rstrip()
     lead = " ".join(whole.split()[:_FIRST_WORDS_IN_MARKER]).replace('"', "'")
     return f'{kept} [cut: {len(whole) - len(kept)} more characters; the whole: divineos his-words find "{lead}"]'
+
+
+# One block of his words is given this many characters to split across its asks. The router withholds a whole
+# table part past 10,000 bytes (Aletheia, hold on #980, 2026-12-31: three asks of 3,500 characters printed whole
+# made the owed block 11,100 and none of it arrived), so the block gets a share and leaves the rest of the table
+# its room. The door's "first:" line is not in this: it prints one passage of his message, and the door
+# splits every message into passages of about PASSAGE_CHARS before anything is printed.
+BLOCK_BUDGET = 6000
+
+
+def his_words_shares(texts: Sequence[str], budget: int = BLOCK_BUDGET) -> list[str]:
+    """Several of his messages shown under one budget: short ones whole, long ones cut and marked.
+
+    The budget is split fairly: the shortest is given what it needs, and what is left is shared by the rest, so a
+    small ask is never cut to pay for a big one. A message that is cut carries the marker of `his_words_shown`, so
+    the way to the whole is always named. Order is kept.
+    """
+    wholes = [" ".join((t or "").split()) for t in texts]
+    left = budget
+    take = [0] * len(wholes)
+    for place, i in enumerate(sorted(range(len(wholes)), key=lambda k: len(wholes[k]))):
+        take[i] = min(len(wholes[i]), left // (len(wholes) - place))
+        left -= take[i]
+    return [his_words_shown(w, limit=t) for w, t in zip(wholes, take, strict=True)]
 
 
 def continues_a_turn(record: dict) -> bool:

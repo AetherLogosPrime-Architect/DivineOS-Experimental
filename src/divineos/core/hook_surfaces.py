@@ -32,7 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
-from divineos.core.his_message import his_words_shown
+from divineos.core.his_message import his_words_shares
 from divineos.core.hook_router import SurfaceOutcome, register
 
 # Tools that can change the substrate. A must-read blocks these and nothing
@@ -1474,10 +1474,11 @@ def his_standing_verdict_surface(payload: dict) -> SurfaceOutcome | None:
         f"{len(rows)} open. The other door reads my text; this reads him. "
         "Neither is the other, and a pass over there settles nothing here.",
     ]
-    for row in rows[:3]:
-        lines.append(
-            f'  [asked {row.times_asked}x] {row.plain}\n      his words: "{his_words_shown(row.verbatim)}"'
-        )
+    shown_rows = rows[:3]
+    # One budget for the block, shared: a block over 10,000 bytes is withheld whole by the router.
+    his_words = his_words_shares([row.verbatim for row in shown_rows])
+    for row, words in zip(shown_rows, his_words, strict=True):
+        lines.append(f'  [asked {row.times_asked}x] {row.plain}\n      his words: "{words}"')
     if len(rows) > 3:
         lines.append(f"  ... and {len(rows) - 3} more of his still standing.")
     return SurfaceOutcome(name="his_standing_verdict", state="spoke", output="\n".join(lines))

@@ -15,11 +15,21 @@ Measured from his store on 2026-12-31: of 18 open asks, 13 are longer than 100 c
 
 ## What changed
 
-One function, `his_words_shown(text, limit=None)`, in `core/his_message.py`. Whitespace collapsed, nothing else changed. With no limit it returns his message whole. A surface that truly cannot carry a whole message passes a limit, and the cut then ends with `[cut: N more characters; the whole: divineos his-words find "<his first five words>"]`. The four printers above call it with no limit.
+One function, `his_words_shown(text, limit=None)`, in `core/his_message.py`. Whitespace collapsed, nothing else changed. With no limit it returns his message whole (the lookup does). A block of several asks uses `his_words_shares` (below). A cut ends with `[cut: N more characters; the whole: divineos his-words find "<his first five words>"]`. The four printers above call it with no limit.
 
 WHY `his_message.py` AND NOT `his_words_corpus.py`: the whole text of `his_words_corpus.py` is hashed into the door's cleaner stamp. Adding a function there retired the embedded index and marked the kept-out list as made under another cleaner, which would have brought back the lines kept out of the door on 2026-12-31. Found by running the neighbours of the first version, which failed. `his_message.py` is hashed only through named cleaning functions, and this is not one of them.
 
 The invariant the tests pin: shown length plus the count in the marker equals the length of his message. The tests run the owed list and the lookup on a message of his longest size (3,702 characters) and require it whole, and scan the four files for a slice of his text coming back.
+
+## A block has a budget (Aletheia's hold on #980, 2026-12-31)
+
+Whole and unlimited was wrong for a block of several asks. The router withholds any table part over 10,000 bytes, whole. She ran it on a copy: three of his asks at 3,500 characters made the STILL OWED block 11,100 bytes and none of it arrived, only its name. Main showed a hundred characters of each; the first version of this change could have shown nothing of him.
+
+`his_words_shares(texts, budget=BLOCK_BUDGET)` in `core/his_message.py`: the block gets 6,000 characters, split fairly. The shortest ask is given what it needs, and what is left is shared by the rest, so a short ask is never cut to pay for a long one. A long ask is cut with the same marker that names the way to the whole. Order is kept. The owed list (up to 5 asks) and the standing-verdict lines (up to 3) use it. The lookup command still prints whole: it is the way to the whole, and it is one message at a time.
+
+The door's "first:" line was checked by running it: the door splits every message into passages of about 400 characters before printing, so that line shows one passage of a long ask and needs no share. A test pins that, and fails if the door ever prints a whole long message there.
+
+Related and not this change: Aletheia's second letter (his table is cut to a preview, 2026-12-31) is the same fault in the router's packing, where his words fall off the visible preview behind parts about us. Aether takes that one.
 
 ## Not covered, named
 

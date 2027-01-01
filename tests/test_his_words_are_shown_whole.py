@@ -119,8 +119,8 @@ def test_no_printer_slices_his_text_again():
     )
     for path in PRINTERS:
         source = path.read_text(encoding="utf-8")
-        assert "his_words_shown(" in source, (
-            f"{path.name} prints his words and must call his_words_shown"
+        assert "his_words_shown(" in source or "his_words_shares(" in source, (
+            f"{path.name} prints his words and must call his_words_shown or his_words_shares"
         )
         for number, line in enumerate(source.splitlines(), start=1):
             if "his words" in line or "first:" in line or "Nearest" in line:
