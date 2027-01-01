@@ -125,7 +125,7 @@ PYEOF
 AGE="${RESULT%%|*}"
 TEXT="${RESULT#*|}"
 
-cat <<EOF
+say_to_the_model PreToolUse <<EOF
 
 ## SAFE-OPPOSITE CHECK — you are writing a fix, $AGE minute(s) after a correction
 

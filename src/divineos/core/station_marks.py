@@ -374,18 +374,102 @@ def record_run(item_id: str, argv: list[str], cwd: str | None = None) -> Path:
     return target
 
 
-def bind_to_request(item_id: str, request_id: int) -> None:
-    """Say which of his asks this work answers. The one half of it that is mine.
+HOW_FLOOR_CHARS = 20
+
+
+def require_how(how: str) -> str:
+    """The sentence, stripped, or a refusal that names the floor. The one place the floor is checked."""
+    sentence = (how or "").strip()
+    if len(sentence) < HOW_FLOOR_CHARS:
+        raise MarkRefused(
+            f"a tie needs one sentence, in plain words someone else can read, saying how this work answers "
+            f"his ask (at least {HOW_FLOOR_CHARS} characters; you gave {len(sentence)})"
+        )
+    return sentence
+
+
+def _same_sentence(sentence: str) -> str:
+    return " ".join(sentence.lower().split())
+
+
+def how_is_used_on_another_tie(how: str, item_id: str) -> bool:
+    """True when another item's tie already carries this sentence, ignoring case and spacing.
+
+    Looks at ties to his asks and to his corrections alike. Counts a tie file it cannot read as not matching:
+    refusing on a file I cannot parse would hold the work for a fault in someone else's record, which is the
+    lock-on-a-broken-store failure this door is built to avoid.
+    """
+    root = divineos_home() / "build_items"
+    if not root.is_dir():
+        return False
+    wanted = _same_sentence(how)
+    for folder in root.iterdir():
+        if folder.name == item_id:
+            continue
+        for name in ("bound_request.json", "bound_correction.json"):
+            tie = folder / name
+            if not tie.is_file():
+                continue
+            try:
+                stored = json.loads(tie.read_text(encoding="utf-8")).get("how")
+            except (OSError, ValueError, AttributeError):
+                # fail-soft: a tie file I cannot parse is another item's record; refusing on it would hold this work
+                continue
+            if isinstance(stored, str) and _same_sentence(stored) == wanted:
+                return True
+    return False
+
+
+def _refuse_a_repeated_sentence(sentence: str, item_id: str) -> None:
+    if how_is_used_on_another_tie(sentence, item_id):
+        raise MarkRefused(
+            "that is the same sentence another tie already carries; say how THIS work answers "
+            "his words, in words that are about this work"
+        )
+
+
+def bind_to_request(item_id: str, request_id: int, how: str) -> None:
+    """Say which of his asks this work answers, and in one sentence HOW. The one half of it that is mine.
 
     Deliberately separated from the station itself. Choosing what a piece of
     work is FOR is a judgement I have to make and can get wrong; whether it
     landed is his and cannot be mine. Splitting them keeps the second half out
     of my reach even when the first half is wrong.
+
+    THE SKIP IS GONE (Dad 2026-12-14, 6:44 PM: "If you can skip it then its not working is it?"). The old
+    ``declare_unbound`` let me grant myself an exemption with one word and counted it at no cost. The only ways
+    through the door now are this tie, with a sentence somebody else can read, and the counted bypass.
+
+    The same sentence on two ties is refused (Aria's walk-790bf877a045, Shannon): a repeated sentence carries no
+    information about either piece of work, it only satisfies a length floor.
     """
     if not opened(item_id):
         raise MarkRefused(f"there is no open work item called {item_id}")
+    sentence = require_how(how)
+    _refuse_a_repeated_sentence(sentence, item_id)
     path = _item_dir(item_id) / "bound_request.json"
-    path.write_text(json.dumps({"request_id": int(request_id)}), encoding="utf-8")
+    path.write_text(json.dumps({"request_id": int(request_id), "how": sentence}), encoding="utf-8")
+
+
+def bound_request_of(item_id: str) -> int | None:
+    """Which of his asks this work is tied to; None only when it is tied to nothing.
+
+    Public so the command that ties work to an ask can refuse a silent re-tie
+    (walk-db6ad9d8e7b7, Breaker): a second bind that overwrote the first would
+    let me re-point finished work at an easier row. A file that EXISTS but
+    cannot be read is not "tied to nothing" -- it raises, because treating a
+    corrupted tie as absent would let the command overwrite it.
+    """
+    bound = _item_dir(item_id) / "bound_request.json"
+    if not bound.exists():
+        return None
+    try:
+        return int(json.loads(bound.read_text(encoding="utf-8"))["request_id"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise MarkRefused(
+            f"the tie for {item_id} exists but cannot be read ({exc.__class__.__name__}); "
+            "fix or remove it by hand rather than binding over it"
+        ) from exc
 
 
 def _his_word(item_id: str) -> StationResult:
