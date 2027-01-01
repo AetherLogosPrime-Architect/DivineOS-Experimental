@@ -20,6 +20,7 @@
 #
 # WHAT EACH ENDING DOES (a bell that ends for any reason must say so or be re-armed, never be lost):
 #   fresh heartbeat (a bell is up)      exit 0 at once, silent: one bell, no churn
+#   fresh heartbeat, another window's   this window takes the watch: a ring into an old window wakes no one
 #   letter arrived / peer-down alarm    exit 2, the bell's lines on stderr: this is the wake
 #   DOORBELL FAULT / NOT ARMED          exit 2, loud: "could not look" is never "nothing arrived"
 #   expired (8h), starter gone, replaced exit 0, silent: the next Stop re-arms
@@ -62,8 +63,15 @@ if [ -f "$BEAT" ]; then
   age=$(( now_s - $(stat -c %Y "$BEAT" 2>/dev/null || echo 0) ))  # fail-soft: an unreadable heartbeat reads as old, so the bell is started, never assumed up
   # a negative age is a heartbeat dated in the future (clock set back, copied file): not proof a bell is up
   if [ "$age" -ge 0 ] && [ "$age" -lt 60 ]; then
-    log "skipped: a bell is already up (heartbeat ${age}s old)"
-    exit 0
+    # Up, but for whom? A bell recorded for a different window is taken over by this one, the window that just
+    # replied; arming replaces the older bell quietly. No record, or no id of my own, leaves the bell alone.
+    holder="$(cat "$SHARED/.${MEMBER}_doorbell_window" 2>/dev/null)"  # fail-soft: no record reads as unknown, and unknown leaves the running bell alone
+    mine="${CLAUDE_CODE_SESSION_ID:-}"
+    if [ -z "$holder" ] || [ -z "$mine" ] || [ "$holder" = "$mine" ]; then
+      log "skipped: a bell is already up (heartbeat ${age}s old)"
+      exit 0
+    fi
+    log "taking over: the running bell belongs to another window"
   fi
 fi
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
