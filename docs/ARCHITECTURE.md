@@ -315,7 +315,6 @@ src/divineos/
     tool_capture.py            Tool call recording
     core_memory_refresh.py     Core memory refresh from knowledge
     error_handling.py          Shared error handling utilities
-    event_verifier.py          Event integrity verification
     loop_prevention.py         Loop detection and prevention
     affect.py                  Affect tracking and feedback loop
     trust_tiers.py             Signal trust weighting (MEASURED > BEHAVIORAL > SELF_REPORTED)
