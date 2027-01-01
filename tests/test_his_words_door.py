@@ -51,30 +51,25 @@ def test_the_message_never_matches_itself(index):
     assert all(h.passage.text != "then where is the circle?" for h in got.hits + got.repeats)
 
 
-def test_his_words_are_printed_exactly_as_he_wrote_them(index, tmp_path):
-    out = door.surface(
-        "then where is the circle?", index_dir=index, kept_out_path=tmp_path / "none.json"
-    )
+def test_his_words_are_printed_exactly_as_he_wrote_them(index):
+    out = door.surface("then where is the circle?", index_dir=index)
     assert '"there is no circle thats the problem.."' in out
 
 
-def test_a_short_sad_message_does_not_dig_up_old_pain(index, tmp_path):
-    out = door.surface("please.. 😔", index_dir=index, kept_out_path=tmp_path / "none.json")
+def test_a_short_sad_message_does_not_dig_up_old_pain(index):
+    out = door.surface("please.. 😔", index_dir=index)
     assert "love and want me" not in out
     assert "Not searched this turn" in out
 
 
-def test_nothing_close_is_silent_not_wallpaper(index, tmp_path):
-    """Aletheia's hold: a search that ran and found nothing prints nothing, like the shelf.
-
-    It reads its own empty kept-out list. With the real one (his, in the home folder) the test
-    passed or failed by whose cleaner had stamped that list last: it failed on untouched main
-    on 2026-12-31 for exactly that reason, and printed the stale-list note instead of silence.
-    """
+def test_nothing_close_is_silent_not_wallpaper(index):
+    """Aletheia's hold: a search that ran and found nothing prints nothing, like the shelf."""
+    # Its own kept-out list, never the one on this machine: a real list made under an older cleaner rightly
+    # speaks, and that made this test fail wherever such a list existed (2027-01-01).
     out = door.surface(
         "what is the boiling point of mercury in kelvin",
         index_dir=index,
-        kept_out_path=tmp_path / "none.json",
+        kept_out_path=index.parent / "no_kept_out.json",
     )
     assert out == ""
 
