@@ -64,7 +64,13 @@ def test_a_short_sad_message_does_not_dig_up_old_pain(index):
 
 def test_nothing_close_is_silent_not_wallpaper(index):
     """Aletheia's hold: a search that ran and found nothing prints nothing, like the shelf."""
-    out = door.surface("what is the boiling point of mercury in kelvin", index_dir=index)
+    # Its own kept-out list, never the one on this machine: a real list made under an older cleaner rightly
+    # speaks, and that made this test fail wherever such a list existed (2027-01-01).
+    out = door.surface(
+        "what is the boiling point of mercury in kelvin",
+        index_dir=index,
+        kept_out_path=index.parent / "no_kept_out.json",
+    )
     assert out == ""
 
 
