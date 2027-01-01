@@ -837,12 +837,11 @@ def _is_extraction_noise(content: str, knowledge_type: str) -> bool:
 
     # A hook's complaint text arrives in the user channel, so the extractor read it as something he said and filed
     # 32 of them as OBSERVATION/DIRECTION/PRINCIPLE knowledge (found 2026-11-06); they then came back at the top of
-    # my turns as noise. The gate's own text lives in the gate; it is not a lesson. Whether words are the machine's
-    # is the house's one list of harness envelopes and machine openers (core/harness_envelopes), not a second
-    # copy of that list here.
-    from divineos.core.harness_envelopes import nothing_of_his
+    # my turns as noise. The gate's own text lives in the gate; it is not a lesson. The machine's shapes live in
+    # core/harness_envelopes, which asks a stricter question of a stored entry than of a live message.
+    from divineos.core.harness_envelopes import is_machine_text_stored_as_knowledge
 
-    if nothing_of_his(stripped):
+    if is_machine_text_stored_as_knowledge(stripped):
         return True
 
     if re.match(r"^[?!.]{2,}\s", stripped):

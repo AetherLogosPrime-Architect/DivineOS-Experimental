@@ -20,11 +20,29 @@ class TestHookComplaintIsNotKnowledge:
         )
 
     def test_the_machines_other_openers_are_noise_by_the_one_house_list(self):
-        """The verdict is core/harness_envelopes.nothing_of_his, the one list of what the harness writes."""
+        """The shapes are core/harness_envelopes.is_machine_text_stored_as_knowledge, beside the one list of tags."""
         assert _is_extraction_noise(
             "PreToolUse:Bash hook error: BLOCKED: no goal set", "OBSERVATION"
         )
         assert _is_extraction_noise("UserPromptSubmit hook success: ## DAD SAID", "OBSERVATION")
+
+    def test_lessons_about_hooks_and_tags_are_kept(self):
+        """Aletheia's hold, 2026-12-23: these two real lessons were superseded by the noise sweep because they
+        begin by naming a hook or a tag."""
+        for lesson in (
+            "UserPromptSubmit hooks must always fail soft so a broken one never costs him a message",
+            "<system-reminder> blocks must never be read as his words, whatever they quote",
+        ):
+            assert not _is_extraction_noise(lesson, "PRINCIPLE"), lesson
+
+    def test_the_complaint_is_still_noise_after_the_correction_path_trims_stop(self):
+        """The same hold: the normal correction path strips "stop ", leaving "Hook feedback:"."""
+        assert _is_extraction_noise("Hook feedback: [command hook 6]: BLOCKED", "BOUNDARY")
+
+    def test_a_whole_notice_block_is_noise(self):
+        assert _is_extraction_noise(
+            "<task-notification>\n<status>completed</status>\n</task-notification>", "OBSERVATION"
+        )
 
     def test_real_knowledge_that_only_mentions_a_hook_still_passes(self):
         """The machine's openers count only at the start of the text: a sentence that mentions a hook's feedback
