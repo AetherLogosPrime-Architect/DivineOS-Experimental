@@ -20,7 +20,6 @@
 # decided today. Not "leave me alone".
 
 # --- The four the map singled out. These are why the job exists. ---
-src/divineos/core/verify_before_build_gate.py     # Guards against claiming a thing does not exist without looking. Built the week I did exactly that.
 src/divineos/core/tool_trust.py                   # Calibrates how much to believe an instrument. Unwired all week, while five instruments lied to us.
 
 # --- Detectors and monitors built, tested, never connected ---

@@ -666,7 +666,6 @@ src/divineos/
     error_registry.py          Error registry — no forward progress while errors are open.
     lepos_translation_gate.py  Dad-translation Stop gate — force a dad-facing prose translation to
     correction_shape.py        Three-feature correction detection — the shape-invariant redesign.
-    verify_before_build_gate.py Verify-before-build Stop gate — block replies that propose a build
     andrew_past_writing_surface.py Andrew past-writing surface — single-process replacement for the
     verify_before_build_signal.py Signal-based verify-before-build gate — per prereg-c8a9964a88a8.
     command_parsing.py         Strips `cd x &&`, `env`, and `NAME=value` off a shell command so gates match what was actually run. One home, after three sites learned it separately and two got it wrong (Aletheia F70 shape, 2026-08-18).
