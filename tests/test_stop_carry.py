@@ -248,6 +248,30 @@ def test_a_held_note_reaches_the_table_and_is_then_cleared(tmp_path):
     assert pending() == [], "shown but not cleared, so it would repeat for ever"
 
 
+def test_on_a_typical_page_the_held_count_falls_turn_by_turn(tmp_path):
+    """Aletheia's hold on #982, 2026-12-31: his blocks at their usual size left
+    less than the fixed held block needed, so it never fit and, oldest first,
+    never would. The block is now sized to the room left."""
+    for n in range(6):
+        carry(f"gate-{n}", f"finding number {n} " + "w" * 600)
+    script = tmp_path / "typical.py"
+    script.write_text(
+        "print('## HE HAS SAID THIS BEFORE')\nprint('s' * 2500)\n"
+        "print('## THE PAST ON THIS (memory link)')\nprint('l' * 2500)\n",
+        encoding="utf-8",
+    )
+    child = {"command": f'"{sys.executable}" "{script}"', "timeout": 30}
+    held = [len(pending())]
+    for _ in range(3):
+        done = _run_table(tmp_path, [child])
+        out = done.stdout.decode("utf-8", "replace")
+        assert done.returncode == 0, done.stderr[:400]
+        assert "s" * 2500 in out and "l" * 2500 in out
+        assert len(out) <= 10_000
+        held.append(len(pending()))
+    assert held[0] > held[1] > held[2] >= held[3], held
+
+
 def test_a_refused_prompt_keeps_the_held_note(tmp_path):
     """A child that refuses the prompt throws the printed output away, so
     nothing was seen and nothing may be cleared."""

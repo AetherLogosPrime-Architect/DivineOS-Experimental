@@ -389,8 +389,6 @@ def _set_table(note_printed: list) -> int:
     # Everything from here down is about me. It is gathered now and printed by the packer AFTER what is about
     # him, so a page too long for the harness to show loses our part and not his (Aletheia, 2026-12-31).
     ours: list[tuple[str, str]] = []
-    held_block, held = _held_notes()
-    ours.append((held_block, "held"))
 
     # A count of my own posts since his last real message (Aether's walk-60485cd4f39c, carried to this seat by
     # walk-8cb195c256b6): numbers only, in front of me at the moment I choose to speak. Its own guard for the same
@@ -409,14 +407,12 @@ def _set_table(note_printed: list) -> int:
 
     used = getattr(sys.stdout, "seen", 0)
     try:
-        return _the_rest(payload, used, ours, note_printed, held)
+        return _the_rest(payload, used, ours, note_printed)
     except Exception as exc:
         # Loud, not silent (Aria, station four): say so on the table and in the drawer.
         msg = f"THE TABLE BROKE after his words: {type(exc).__name__}: {exc}"
         print(msg)
-        placed, _ = _pack(getattr(sys.stdout, "seen", 0), ours)
-        if "held" in placed:
-            note_printed.extend(held)
+        _pack(getattr(sys.stdout, "seen", 0), ours)
         try:
             DRAWER.parent.mkdir(parents=True, exist_ok=True)
             DRAWER.write_text(msg + "\n", encoding="utf-8")
@@ -603,7 +599,7 @@ def _room_for_this_turn(picture: str, payload: bytes) -> str:
     )
 
 
-def _held_notes() -> tuple[str, list]:
+def _held_notes(budget: int) -> tuple[str, list]:
     """What the end-of-reply checks held, and the findings in it. The packer prints it if it fits.
 
     Printed here and not by a child: a child's output reaches the table only under a heading this file names, so
@@ -617,7 +613,7 @@ def _held_notes() -> tuple[str, list]:
         sys.path.insert(0, str(HOOKS_DIR.parent.parent / "src"))
         from divineos.hooks.stop_carry import compose_within
 
-        block, shown = compose_within()
+        block, shown = compose_within(budget)
         return (block or ""), shown
     except Exception as exc:  # noqa: BLE001 -- said, never swallowed, and nothing is cleared
         return f"[held notes] could not read them, so they are still held: {exc}", []
@@ -653,7 +649,9 @@ _DRAWER_LINE_ROOM = 400
 _POINTER_ROOM = 170
 
 
-def _pack(used: int, blocks: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
+def _pack(
+    used: int, blocks: list[tuple[str, str]], waiting_after: int = 0
+) -> tuple[list[str], list[str]]:
     """Print each (text, key) that fits under SEEN_CAP, in the order given.
 
     Past the cap the harness shows only the start of the page, so what is printed first wins: the
@@ -664,7 +662,7 @@ def _pack(used: int, blocks: list[tuple[str, str]]) -> tuple[list[str], list[str
     overflow: list[str] = []
     waiting = [(text.rstrip(), key) for text, key in blocks if text.strip()]
     for index, (text, key) in enumerate(waiting):
-        later = len(waiting) - index - 1
+        later = len(waiting) - index - 1 + waiting_after
         if used + _size(text) + _DRAWER_LINE_ROOM + later * _POINTER_ROOM <= SEEN_CAP:
             print(text)
             print()
@@ -679,7 +677,12 @@ def _pack(used: int, blocks: list[tuple[str, str]]) -> tuple[list[str], list[str
     return placed, overflow
 
 
-def _the_rest(payload: bytes, used: int, ours: list, note_printed: list, held: list) -> int:
+# The smallest room worth cutting a held note into, and what its own closing lines add.
+_HELD_MIN_ROOM = 600
+_HELD_TAIL_ROOM = 250
+
+
+def _the_rest(payload: bytes, used: int, ours: list, note_printed: list) -> int:
     children = json.loads(CHILDREN_FILE.read_text(encoding="utf-8"))
 
     def _timed(child: dict) -> tuple[tuple, float]:
@@ -723,7 +726,15 @@ def _the_rest(payload: bytes, used: int, ours: list, note_printed: list, held: l
     if picture.strip():
         first.append((_room_for_this_turn(picture, payload), "room"))
     first += [(b, "his") for b in sections if b not in ritual]
-    placed, overflow = _pack(used, first + ours + [(b, "ritual") for b in ritual])
+    later = ours + [(b, "ritual") for b in ritual]
+    _, overflow = _pack(used, first, waiting_after=len(later) + 1)
+    drawer += overflow
+    used = getattr(sys.stdout, "seen", used)
+    # The held notes are SIZED to what his side left, never a fixed block: a fixed one that did not fit was
+    # never cleared and, being oldest first, never would (Aletheia's hold on #982, 2026-12-31).
+    room = SEEN_CAP - used - _DRAWER_LINE_ROOM - len(later) * _POINTER_ROOM - _HELD_TAIL_ROOM
+    held_block, held = _held_notes(max(room, _HELD_MIN_ROOM))
+    placed, overflow = _pack(used, [(held_block, "held")] + later)
     drawer += overflow
     if "held" in placed:
         note_printed.extend(held)
