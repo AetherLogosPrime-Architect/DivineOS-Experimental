@@ -31,6 +31,8 @@ The door's "first:" line was checked by running it: the door splits every messag
 
 Two things the merge of this branch into main taught (its merge test, 2026-12-31 night): (1) #907's `divineos his owed` is read on one screen and its own test says a huge row cannot flood it, so the command gives the block a screen-sized share (2,400 characters) and a cut row says so and names the way to the whole; the block's default stays 6,000. (2) The marker's lookup key was his first five words, and a message with no spaces has one 6,000-character "word", which made the marker itself 6,000 characters; the key is now at most 60 characters. Both have tests.
 
+Her residual on the signed head (2027-01-01): the short label beside each ask was outside the share, and one real label in his store is 3,661 characters, which withheld the block again beside long words. Labels are now capped at 300 characters (an ellipsis, since a label is my summary and not his words) and the labels printed are taken out of the block's budget before his words are split; a floor of 600 characters keeps his words from being squeezed to nothing. Tests: five long labels beside five long asks stay under the router's line, and a long label never costs his short ask its place.
+
 Related and not this change: Aletheia's second letter (his table is cut to a preview, 2026-12-31) is the same fault in the router's packing, where his words fall off the visible preview behind parts about us. Aether takes that one.
 
 ## Not covered, named

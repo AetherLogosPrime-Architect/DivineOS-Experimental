@@ -61,7 +61,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from divineos.core.his_message import BLOCK_BUDGET, his_words_shares
+from divineos.core.his_message import (
+    BLOCK_BUDGET,
+    his_words_shares,
+    label_shown,
+    words_budget,
+)
 from divineos.core.paths import divineos_home
 
 OPEN = "OPEN"
@@ -358,10 +363,12 @@ def surface(budget: int = BLOCK_BUDGET) -> str:
     lines = ["## STILL OWED TO HIM", ""]
     shown = items[:5]
     # One budget for the block, shared: a block over 10,000 bytes is withheld whole by the router.
-    his_words = his_words_shares([item.verbatim for item in shown], budget)
-    for item, words in zip(shown, his_words, strict=True):
+    # The short label beside each ask counts against it: one real label is 3,661 characters.
+    labels = [label_shown(item.plain) for item in shown]
+    his_words = his_words_shares([item.verbatim for item in shown], words_budget(budget, labels))
+    for item, label, words in zip(shown, labels, his_words, strict=True):
         times = "once" if item.times_asked == 1 else f"{item.times_asked} times"
-        lines.append(f"  [{item.days_open:.0f}d] asked {times}: {item.plain}")
+        lines.append(f"  [{item.days_open:.0f}d] asked {times}: {label}")
         lines.append(f'          his words: "{words}"')
     if len(items) > 5:
         lines.append(f"  ... and {len(items) - 5} more he is still waiting on.")

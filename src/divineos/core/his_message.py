@@ -256,6 +256,26 @@ def his_words_shown(text: str, limit: int | None = None) -> str:
 BLOCK_BUDGET = 6000
 
 
+LABEL_CHARS = 300
+_LEAST_FOR_HIS_WORDS = 600
+
+
+def label_shown(label: str) -> str:
+    """The short plain line beside one of his asks, capped. It is my summary of him, not his words, so a cut
+    ends in an ellipsis and not in the pointer a cut of his own words carries.
+
+    Aletheia's residual on #980 (2026-01-01): the label beside each ask was outside the share, and one real
+    label in his store is 3,661 characters, which withheld the block again beside long words.
+    """
+    whole = " ".join((label or "").split())
+    return whole if len(whole) <= LABEL_CHARS else whole[:LABEL_CHARS].rstrip() + " ..."
+
+
+def words_budget(budget: int, labels: Sequence[str]) -> int:
+    """What is left for his words once the labels printed beside them are taken out of the block's budget."""
+    return max(budget - sum(len(label) for label in labels), _LEAST_FOR_HIS_WORDS)
+
+
 def his_words_shares(texts: Sequence[str], budget: int = BLOCK_BUDGET) -> list[str]:
     """Several of his messages shown under one budget: short ones whole, long ones cut and marked.
 

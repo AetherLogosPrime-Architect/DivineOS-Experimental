@@ -80,6 +80,38 @@ def test_the_owed_list_with_five_long_asks_still_arrives(monkeypatch):
         assert f'his words: "{n} i have to beg and cry' in printed
 
 
+def test_a_long_label_beside_each_ask_cannot_withhold_the_block(monkeypatch):
+    """Aletheia's residual on #980 (2026-01-01): the short label beside each ask was outside the share, and
+    one real label in his store is 3,661 characters. Beside long words the block was withheld again. The
+    labels now count against the budget and are capped, so a long label cannot push the block over."""
+    label = "he wants the circle built into the house so dropping it is not possible " * 50
+    assert len(label) > 3500
+    items = [
+        repeats.Owed(
+            request_id=n, plain=label, verbatim=_long(str(n)), times_asked=1, days_open=9.0
+        )
+        for n in range(5)
+    ]
+    monkeypatch.setattr(repeats, "owed", lambda: items)
+    printed = repeats.surface()
+    assert len(printed.encode("utf-8")) < ROUTER_WITHHOLDS_ABOVE - 2000
+    for n in range(5):
+        assert f'his words: "{n} i have to beg and cry' in printed
+
+
+def test_a_label_is_cut_with_a_mark_and_his_words_are_never_the_thing_cut_for_it(monkeypatch):
+    label = "a label " * 200
+    items = [
+        repeats.Owed(
+            request_id=1, plain=label, verbatim="short ask of his", times_asked=1, days_open=1.0
+        )
+    ]
+    monkeypatch.setattr(repeats, "owed", lambda: items)
+    printed = repeats.surface()
+    assert 'his words: "short ask of his"' in printed
+    assert len(printed) < 1500
+
+
 def test_the_budget_leaves_the_router_room_for_the_rest_of_the_table():
     assert BLOCK_BUDGET <= 6000
 

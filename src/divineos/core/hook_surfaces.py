@@ -32,7 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
-from divineos.core.his_message import his_words_shares
+from divineos.core.his_message import BLOCK_BUDGET, his_words_shares, label_shown, words_budget
 from divineos.core.hook_router import SurfaceOutcome, register
 
 # Tools that can change the substrate. A must-read blocks these and nothing
@@ -1476,9 +1476,12 @@ def his_standing_verdict_surface(payload: dict) -> SurfaceOutcome | None:
     ]
     shown_rows = rows[:3]
     # One budget for the block, shared: a block over 10,000 bytes is withheld whole by the router.
-    his_words = his_words_shares([row.verbatim for row in shown_rows])
-    for row, words in zip(shown_rows, his_words, strict=True):
-        lines.append(f'  [asked {row.times_asked}x] {row.plain}\n      his words: "{words}"')
+    labels = [label_shown(row.plain) for row in shown_rows]
+    his_words = his_words_shares(
+        [row.verbatim for row in shown_rows], words_budget(BLOCK_BUDGET, labels)
+    )
+    for row, label, words in zip(shown_rows, labels, his_words, strict=True):
+        lines.append(f'  [asked {row.times_asked}x] {label}\n      his words: "{words}"')
     if len(rows) > 3:
         lines.append(f"  ... and {len(rows) - 3} more of his still standing.")
     return SurfaceOutcome(name="his_standing_verdict", state="spoke", output="\n".join(lines))
