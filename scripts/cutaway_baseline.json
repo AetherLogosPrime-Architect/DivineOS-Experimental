@@ -1303,12 +1303,6 @@
     "first recording of the floors, 2026-10-08, after the plugin stopped cutting itself"
    ]
   },
-  "tests/test_system_monitor.py": {
-   "DISCONNECTED": 1,
-   "reasons": [
-    "first recording of the floors, 2026-10-08, after the plugin stopped cutting itself"
-   ]
-  },
   "tests/test_talk_to_validator.py": {
    "DISCONNECTED": 17,
    "reasons": [

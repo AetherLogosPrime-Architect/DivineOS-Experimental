@@ -38,7 +38,6 @@ src/divineos/core/reliability/beta.py
 src/divineos/core/family/voice.py
 src/divineos/core/docs_review_tracker.py
 src/divineos/core/visual.py
-src/divineos/integration/system_monitor.py
 
 # --- Surfaced 2026-08-13 when PHASE_1_STAGED stopped being an exemption ---
 # Aletheia found the evidence gate unwired; I checked what had been hiding it

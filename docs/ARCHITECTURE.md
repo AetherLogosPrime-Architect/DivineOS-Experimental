@@ -870,9 +870,7 @@ src/divineos/
     his_state_claim.py         Did he say that about himself, or did I build it out of timestamps (Andrew 2026-09-13).
     his_state_claim_hook.py    Stop-hook wiring for his_state_claim — carries a finding forward when a reply asserts his condition and he never raised it.
     stop_carry.py              Findings a Stop gate would have refused with, carried to the next compose instead of forcing a second copy of a reply he already read (Andrew 2026-09-12).
-  integration/                 External integration: IDE, MCP tool capture, enforcement facade (thin re-exports from core.enforcement / core.tool_wrapper).
-    mcp_event_capture_server.py  MCP event capture server
-    system_monitor.py          System health monitoring
+  integration/                 External integration: enforcement facade (thin re-exports from core.enforcement / core.tool_wrapper).
 tests/                         real-DB suite (minimal mocks)
 
 docs/                          Project documentation and strategic plans
