@@ -34,6 +34,20 @@ def register(cli: click.Group) -> None:
 
         click.echo(format_inventory(inventory(".")))
 
+    @hook_layer_group.command("story")
+    def story_cmd() -> None:
+        """Where the hook clean-up has got to, in plain words for Dad (counted fresh).
+
+        Plugged in 2026-11-19: this was built (core/hook_story.py) and nothing called it. Each
+        run leaves a row in hook_story_runs.jsonl under the per-user home, the house's record
+        that it was used.
+        """
+        from divineos.core.hook_layer import inventory
+        from divineos.core.hook_story import record_run, render
+
+        click.echo(render("."))
+        record_run(inventory(".").total)
+
     @hook_layer_group.command("doorbells")
     @click.option("--write", "do_write", is_flag=True, help="Regenerate the bells on disk.")
     def doorbells_cmd(do_write: bool) -> None:

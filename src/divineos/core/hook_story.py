@@ -126,3 +126,22 @@ def render(root: Path | str = ".") -> str:
         "  disagree, this one is right.",
     ]
     return "\n".join(lines)
+
+
+def record_run(registered: int) -> None:
+    """Leave one row, written by the command itself each time the page is printed.
+
+    The house's record that this was used: when it ran and how many hooks were registered
+    at that moment. Appended, never rotated, so a part that is used rarely still shows its
+    last use (the one-day hook timing log cannot show that). Under the test runner the home
+    is an isolated folder, so a test never writes the real log.
+    """
+    import json
+    import time
+
+    from divineos.core.paths import divineos_home
+
+    log = divineos_home() / "hook_story_runs.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"ts": time.time(), "registered": registered}) + "\n")
