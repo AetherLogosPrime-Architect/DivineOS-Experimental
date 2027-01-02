@@ -159,6 +159,10 @@ def _load_seed_if_empty() -> None:
     counts = apply_seed(seed, mode="merge")
 
     if counts["knowledge"] or counts["lessons"] or counts["core_slots"]:
+        # Standard error, not standard output (2027-01-01): this prints on the first command a process runs
+        # against a fresh home, so on stdout it sat in front of a --json command's document and broke
+        # `divineos lab run-slice LC --json | jq`. Four lab tests failed in the push gate whenever a worker's
+        # first command was theirs. A person at a terminal sees it either way.
         click.secho(
             f"[+] Seed v{seed_version} applied: "
             f"{counts['core_slots']} core slots, "
@@ -166,6 +170,7 @@ def _load_seed_if_empty() -> None:
             f"{counts['lessons']} lessons "
             f"({counts['skipped']} skipped as existing).",
             fg="green",
+            err=True,
         )
 
     try:
