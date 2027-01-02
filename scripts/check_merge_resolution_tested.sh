@@ -329,22 +329,57 @@ fi
 # a real limit: a test exercising a module without naming it is invisible here.
 # Reported in the output rather than assumed away.
 declare -A TESTS=()
-for path in "${CHANGED[@]}"; do
-    case "$path" in
-        tests/_archive/*) continue ;;  # retired tests; collecting them clashes with the live conftest
-        tests/*) [[ -f "$REPO_ROOT/$path" ]] && TESTS["$path"]=1 ; continue ;;  # a moved or deleted test is not run
-        *.py|*.sh) ;;
-        *) continue ;;
-    esac
-    base="$(basename "$path")"
-    base="${base%.*}"
-    [[ -z "$base" ]] && continue
-    while IFS= read -r hit; do
-        [[ "$hit" == */tests/_archive/* ]] && continue
-        hit="${hit#"$REPO_ROOT"/}"  # one spelling per file, so a test reached by its own path and by name is counted once
-        [[ -n "$hit" ]] && TESTS["$hit"]=1
-    done < <(grep -rl --include='test_*.py' -F "$base" "$REPO_ROOT/tests" 2>/dev/null)  # fail-soft: this search exits non-zero simply by matching nothing, which is the ordinary case for most changed paths and is not an error worth printing
-done
+map_tests() {  # fill TESTS with the test files that are, or name, the paths given
+    local path base hit
+    TESTS=()
+    for path in "$@"; do
+        case "$path" in
+            tests/_archive/*) continue ;;  # retired tests; collecting them clashes with the live conftest
+            tests/*) [[ -f "$REPO_ROOT/$path" ]] && TESTS["$path"]=1 ; continue ;;  # a moved or deleted test is not run
+            *.py|*.sh) ;;
+            *) continue ;;
+        esac
+        base="${path##*/}"
+        base="${base%.*}"
+        [[ -z "$base" ]] && continue
+        # "__init__" is named by nearly every test file and says nothing about which of them cover this one.
+        [[ "$base" == "__init__" && "${NARROW:-0}" -eq 1 ]] && continue
+        while IFS= read -r hit; do
+            [[ "$hit" == */tests/_archive/* ]] && continue
+            hit="${hit#"$REPO_ROOT"/}"  # one spelling per file, so a test reached by its own path and by name is counted once
+            [[ -n "$hit" ]] && TESTS["$hit"]=1
+        done < <(grep -rl --include='test_*.py' -F "$base" "$REPO_ROOT/tests" 2>/dev/null)  # fail-soft: this search exits non-zero simply by matching nothing, which is the ordinary case for most changed paths and is not an error worth printing
+    done
+}
+map_tests "${CHANGED[@]}"
+
+# THE CEILING (Andrew 2026-12-30, after a night of this check running about 19,700 tests a time: "no.. we do not
+# run the full test suite in the OS.. we only test the program itself and anything it touches.. github already runs
+# the full tests"). The importer and shared-setup steps above can widen to nearly every file. Past this many test
+# files, only those that are or name what MY side changed (or what differs from both parents) run here; the rest is
+# GitHub's, on the ready pull request. The variable can lower the ceiling and never raise it.
+CEILING=60
+if [[ "${DIVINEOS_MERGE_TEST_CEILING:-}" =~ ^[0-9]+$ ]] && (( DIVINEOS_MERGE_TEST_CEILING < CEILING )); then
+    CEILING="$DIVINEOS_MERGE_TEST_CEILING"
+fi
+if (( ${#TESTS[@]} > CEILING )); then
+    WIDE_COUNT="${#TESTS[@]}"
+    DIRECT=()
+    while IFS= read -r path; do
+        [[ -n "$path" ]] && DIRECT+=("$path")
+    done < <(printf '%s\n%s\n' "$MINE_RAW" "$BOTH_RAW" | sort -u)
+    NARROW=1
+    map_tests "${DIRECT[@]}"
+    if (( ${#TESTS[@]} > CEILING )); then
+        KEEP=()
+        while IFS= read -r path; do
+            (( ${#KEEP[@]} < CEILING )) && KEEP+=("$path")
+        done < <(printf '%s\n' "${!TESTS[@]}" | sort)
+        TESTS=()
+        for path in "${KEEP[@]}"; do TESTS["$path"]=1; done
+    fi
+    echo "[merge-test] CEILING: $WIDE_COUNT test files were selected, more than $CEILING. Running ${#TESTS[@]} that are or name my own changes; GitHub runs the rest on the ready pull request." >&2
+fi
 
 if [[ "${#TESTS[@]}" -eq 0 ]]; then
     echo "[merge-test] no test names any file this merge touched." >&2

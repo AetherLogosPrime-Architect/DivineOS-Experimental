@@ -453,6 +453,33 @@ _pick_draft_tests() {
     fi
 }
 
+# NEVER THE WHOLE SUITE HERE (Andrew 2026-12-30, after uploads and merges ran everything all night: "if you
+# ever run a full suite like this again there are going to be some problems"). Whatever the selector could not do, a
+# push from this machine runs at most 60 test files: the selector's, or else the change's own test files, or else none. GitHub
+# runs the whole suite on the ready pull request.
+_never_the_whole_suite_here() {
+    local f own=() count
+    if [[ "$PYTEST_TARGETS" == "tests/" && "$DRAFT_SKIP" != "1" ]]; then
+        while IFS= read -r f; do
+            f="${f%$'\r'}"
+            [[ "$f" == tests/*test_*.py && "$f" != tests/_archive/* && -f "$REPO_ROOT/$f" ]] && own+=("$f")
+        done <<< "$CHANGED_FILES"
+        if [[ "${#own[@]}" -eq 0 ]]; then
+            DRAFT_SKIP=2
+            echo "[push-readiness] NOT running the whole suite on this machine. The change has no test file of its own here; GitHub runs everything on the ready pull request." >&2
+            return 0
+        fi
+        PYTEST_TARGETS="${own[*]}"
+        echo "[push-readiness] NOT running the whole suite on this machine. Running the change's own test files; GitHub runs the rest." >&2
+    fi
+    read -r -a own <<< "$PYTEST_TARGETS"
+    count="${#own[@]}"
+    if (( count > 60 )); then
+        PYTEST_TARGETS="${own[*]:0:60}"
+        echo "[push-readiness] CEILING: $count test files selected; running 60 here. GitHub runs the rest." >&2
+    fi
+}
+
 # Empty-branch detection (Andrew 2026-06-12): catch the failure mode hit
 # twice during the 2026-06-11 PR-batch — after rebasing a stacked branch
 # onto a main that absorbed the stack's commits, the branch can end up
@@ -548,6 +575,7 @@ else
         DRAFT_PATH=1
         _pick_draft_tests "$CHANGED_FILES"
     fi
+    _never_the_whole_suite_here
     if _all_changed_low_impact "$CHANGED_FILES"; then
         echo "[push-readiness] Fast path: all changed files are in low-impact paths"
         echo "[push-readiness] (docs/, family/, exploration/, *.md, *.txt) — none of"
@@ -557,6 +585,8 @@ else
         echo "[push-readiness] it mattered. tests/ was removed from this list."
         # Skip pytest; fall through to multi-party-review.
         : "${PYTEST_RC:=0}"
+    elif [[ "$DRAFT_SKIP" == "2" ]]; then
+        : "${PYTEST_RC:=0}"  # said above why nothing runs here
     elif [[ "$DRAFT_SKIP" == "1" ]]; then
         echo "[push-readiness] Targeted path: this push is a branch, not main, so the full suite is"
         echo "[push-readiness] not run here, whatever state its pull request is in. GitHub runs the"

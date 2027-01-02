@@ -224,11 +224,42 @@ def whole_suite(args: list[str], base: Path | None = None) -> bool:
     return _whole_suite_from(args, resolved, resolved)
 
 
+def _counts_as_the_house(here: Path, base: Path) -> bool:
+    """True if a place the shell stands in is the house: inside it, or a checkout of it.
+
+    A pytest run after a cd to an UNRELATED folder (another project's tests) is not the
+    house's whole suite. It was refused as one five times on 2026-11-28, each costing a
+    rewrite of a harmless line, because every place the shell stood counted as the repository.
+    A subfolder of the house (cd src) and a clone or worktree of it (has src/divineos) still do.
+    """
+    if here == base or not here.exists():
+        # A folder the door cannot see cannot be placed, and a place it cannot place counts as
+        # everything: it is the one a route around this door would use.
+        return True
+    if here.is_relative_to(base) or base.is_relative_to(here):
+        # Inside the house, or a folder that holds it: a bare run there sweeps the house.
+        return True
+    return _checkout_holding(here) is not None
+
+
+def _checkout_holding(here: Path) -> Path | None:
+    """The house checkout this folder sits in, looking no higher than its own repository edge."""
+    for folder in (here, *here.parents):
+        if (folder / "src" / "divineos").is_dir():
+            return folder
+        if (folder / ".git").exists():
+            return None
+    return None
+
+
 def _whole_suite_from(args: list[str], base: Path, here: Path | None) -> bool:
     """``base`` is the repository; ``here`` is where the shell stands after any
-    cd, None when a cd could not be followed. The whole suite is either place,
-    or its tests folder."""
-    roots: tuple[Path, ...] = (base,) if here is None else (base, here)
+    cd, None when a cd could not be followed. The whole suite is the house, a
+    checkout of it, or its tests folder; an unrelated folder is not."""
+    roots: tuple[Path, ...] = (base,)
+    if here is not None and _counts_as_the_house(here, base):
+        checkout = _checkout_holding(here)
+        roots = (base, here) if checkout is None else (base, here, checkout)
     targets: list[str] = []
     i = 0
     while i < len(args):
@@ -252,7 +283,9 @@ def _whole_suite_from(args: list[str], base: Path, here: Path | None) -> bool:
         targets.append(a)
         i += 1
     if not targets:
-        return True
+        # A bare run collects whatever the shell stands in: the house suite only if that place
+        # is the house (or cannot be placed). An unrelated folder's bare run is not ours to refuse.
+        return here is None or here in roots
     # An honest narrowed run names test files or test folders. A "target"
     # that names no test at all is the argument of something else in front of
     # pytest (man -P pytest ls), so it narrows nothing (Aletheia, 2026-10-04).
@@ -297,6 +330,30 @@ def _cd_target(segment: str) -> str | None:
     if not tokens or tokens[0] not in ("cd", "pushd"):
         return None
     return tokens[1] if len(tokens) > 1 else "~"
+
+
+# Words after which a later cd may or may not happen.
+_SHELL_KEYWORD = re.compile(r"\b(?:if|then|else|elif|for|while|until|case|do)\b")
+
+
+def _surely_moves(command: str, start: int, end: int, run_at: int) -> bool:
+    """True only when the cd at ``command[start:end]`` has surely happened by the run at ``run_at``.
+
+    Aletheia, 2026-12-24: ``true || cd elsewhere`` never moves, and the door believed it had. A cd
+    is sure when nothing before it can skip it, nothing after it sends it to a subshell or runs the
+    rest on its failure, and a cd reached through ``&&`` is followed by an unbroken ``&&`` chain.
+    """
+    before = command[:start].rstrip()
+    after = command[end:].lstrip()
+    if _SHELL_KEYWORD.search(before):
+        return False
+    if before.endswith("|"):  # "|" and "||"
+        return False
+    if after.startswith("|") or (after.startswith("&") and not after.startswith("&&")):
+        return False
+    if before.endswith("&&"):
+        return not re.search(r"[;\n]|\|\|", command[end:run_at])
+    return True
 
 
 def changed_tests(repo: Path) -> list[str]:
@@ -425,7 +482,12 @@ def decide(command: str, repo: Path | None = None) -> str | None:
     # the shell. Walk the segments in order and carry the cd forward. A cd
     # this cannot follow (a variable, ~, -) leaves the place unknown, and an
     # unknown place counts as everything.
-    here: Path | None = base
+    # Every folder the shell could be standing in (None: one that cannot be known). A move that
+    # may not have happened ADDS a place; only a sure one replaces them.
+    places: set[Path | None] = {base}
+    pushed: list[set[Path | None]] = []
+    cursor = 0
+    moves: list[tuple[int, int, str, set[Path | None]]] = []
     hit = False
     # True when a real pytest program was found, as opposed to the word turning
     # up somewhere the door cannot prove is only text. Decides what it says.
@@ -458,15 +520,31 @@ def decide(command: str, repo: Path | None = None) -> str | None:
             kind = "wrapper"
             names_files = bool(_NAMES_TEST_FILES.search(s))
             break
+        at = command.find(stripped, cursor)
+        start = at if at >= 0 else cursor
+        if at >= 0:
+            cursor = at + len(stripped)
+        if stripped == "popd":
+            places = pushed.pop() if pushed else {None}
+            continue
         moved = _cd_target(s)
         if moved is not None:
-            if here is None or moved == "-" or any(c in moved for c in "$`~*?["):
-                here = None
-            else:
-                here = (here / moved).resolve()
+            if stripped.startswith("pushd"):
+                pushed.append(set(places))
+            unknown = moved == "-" or any(c in moved for c in "$`~*?[")
+            new = {None if p is None or unknown else (p / moved).resolve() for p in places}
+            # A move inside a group, or one not found where it was written, is never sure.
+            sure = at >= 0 and depth == 0 and not stripped.endswith((")", "}"))
+            moves.append((start, cursor, stripped, places if sure else set()))
+            places = places | new if not sure else new
             continue
         args = _pytest_args(s)
-        if args is not None and _whole_suite_from(args, base, here):
+        # The places a cd LOOKED to leave come back when it may not have left them by now.
+        reachable = set(places)
+        for move_start, move_end, _, left in moves:
+            if left and not _surely_moves(command, move_start, move_end, start):
+                reachable |= left
+        if args is not None and any(_whole_suite_from(args, base, p) for p in reachable):
             hit = True
             real_run = _segment_runs_pytest(s)
             # A line of a here-document body that starts with pytest is text, not

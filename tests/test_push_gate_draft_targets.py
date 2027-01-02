@@ -188,11 +188,12 @@ def test_a_change_no_test_names_is_skipped_and_said_out_loud(repo, fake_bin):
     assert "tests failing" not in said
 
 
-def test_a_shared_setup_file_runs_the_whole_suite_even_on_a_draft(repo, fake_bin):
-    """Cannot be narrowed, so it is not: the always-failing test is reached and the push is stopped."""
+def test_a_shared_setup_file_never_runs_the_whole_suite(repo, fake_bin):
+    """Andrew 2026-12-30: cannot narrow no longer means run everything. The always-failing test is not reached."""
     _commit(repo, "tests/conftest.py", "# shared setup\n")
     result = _push(repo, fake_bin)
-    assert result.returncode == 10, _said(result)[-2500:]
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "NOT running the whole suite" in _said(result)
     assert "cannot narrow" in _said(result)
 
 
@@ -201,17 +202,19 @@ def test_a_draft_push_of_two_branches_is_not_narrowed(repo, fake_bin):
     the first. The same change as the single-branch case that does NOT trip over the always-failing test."""
     _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
     result = _push(repo, fake_bin, branches=2)
-    assert result.returncode == 10, _said(result)[-2500:]
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "NOT running the whole suite" in _said(result)
     assert "carries 2 branches" in _said(result)
 
 
-def test_a_missing_selector_runs_the_whole_suite_and_says_why(repo, fake_bin):
-    """Not being able to choose is not the same as nothing to choose: it must fall back to everything."""
+def test_a_missing_selector_says_why_and_never_runs_the_whole_suite(repo, fake_bin):
+    """It says it could not choose; GitHub runs everything, this machine does not."""
     (repo / "scripts" / "draft_test_selection.py").unlink()
     _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
     result = _push(repo, fake_bin)
-    assert result.returncode == 10, _said(result)[-2500:]
+    assert result.returncode == 0, _said(result)[-2500:]
     assert "cannot narrow the tests" in _said(result)
+    assert "NOT running the whole suite" in _said(result)
 
 
 def test_a_renamed_module_still_runs_the_test_that_imported_its_old_name(repo, fake_bin):
@@ -272,14 +275,13 @@ def test_a_nonempty_list_still_exits_zero_with_a_selector_that_can_read_the_repo
     assert "tests/test_mod.py" in done.stdout
 
 
-def test_a_push_to_main_still_runs_everything(repo, fake_bin):
-    """The control for all of the above: main is the merge itself, so it runs the whole suite (the always-failing
-    test is reached and the push is stopped). A ready pull request used to be this control too; Dad 2026-11-09
-    ended that, because GitHub runs the whole suite on the pull request and a second local run is the duplicate."""
+def test_a_push_to_main_does_not_run_everything_here_either(repo, fake_bin):
+    """Andrew 2026-12-30: no push from this machine runs the whole suite. GitHub runs it on the pull request
+    that reaches main; the always-failing test is not reached here."""
     _commit(repo, "src/pkg/mod.py", "def value():\n    return 1  # reworded\n")
     result = _push(repo, fake_bin, to_main=True)
-    assert result.returncode == 10, _said(result)[-2500:]
-    assert "only the tests that touch the change run" not in _said(result)
+    assert result.returncode == 0, _said(result)[-2500:]
+    assert "NOT running the whole suite" in _said(result)
 
 
 def test_a_ready_pr_branch_runs_only_the_tests_that_touch_the_change(repo, fake_bin):

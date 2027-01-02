@@ -156,8 +156,8 @@ def test_one_ready_pr_among_drafts_takes_the_same_narrow_path(repo, fake_bin):
     assert _DRAFT_LINE in result.stdout, result.stdout[-2000:]
 
 
-def test_a_push_to_main_runs_the_suite_without_asking_github(repo, fake_bin):
-    """Even when GitHub would say nothing at all, main is the merge itself."""
+def test_a_push_to_main_does_not_take_the_draft_path(repo, fake_bin):
+    """Main is not a draft. It still never runs the whole suite here (Andrew 2026-12-30)."""
     result = _run_gate(repo, fake_bin, ["refs/heads/main"], out="")
     assert _DRAFT_LINE not in result.stdout, result.stdout[-2000:]
 
@@ -170,11 +170,11 @@ def test_an_unreachable_github_changes_nothing_because_the_gate_no_longer_asks(r
     assert "could not ask GitHub" not in result.stderr, result.stderr[-2000:]
 
 
-def test_two_branches_in_one_push_cannot_be_narrowed_so_the_suite_runs(repo, fake_bin):
+def test_two_branches_in_one_push_cannot_be_narrowed_and_still_never_run_the_suite(repo, fake_bin):
     """The selector reads ONE commit; a push of two branches cannot be narrowed honestly,
-    so it is not (the unchanged rule from 2026-10-22). Pushing one branch at a time is the way."""
+    so it is not. Andrew 2026-12-30: not being able to narrow no longer runs everything."""
     result = _run_gate(repo, fake_bin, ["refs/heads/a", "refs/heads/b"], out="false\\n")
-    assert _DRAFT_LINE not in result.stdout, result.stdout[-2000:]
+    assert "NOT running the whole suite" in result.stdout + result.stderr, result.stdout[-2000:]
 
 
 def test_the_draft_path_is_named_in_the_script_so_a_rename_breaks_this_file():
