@@ -87,10 +87,31 @@ def test_what_the_door_captured_is_never_replaced_by_the_sorter():
 def test_a_build_or_standing_sort_does_not_need_it_but_keeps_it(kind):
     """Yudkowsky on the walk: the context is kept for every kind, so filing a
     dismissal as 'standing' does not hide what came before."""
+    home = __file__ if kind == ha.STANDING else None  # a standing sort names where it was built in
     _kept(sent_before=None)
-    ha.sort("u1", kind, "he asked for something", "aria", addressed_to="aria")
+    ha.sort(
+        "u1",
+        kind,
+        "he asked for something",
+        "aria",
+        addressed_to="aria",
+        integrated_at=home,
+        holds_line="# only test_proceed_is_not_noise.py holds this fixture line, so it names this file and no other"
+        if home
+        else None,
+    )
     _kept("c2", "build me the thing", "u2")
-    ha.sort("u2", kind, "he asked for something", "aria", addressed_to="aria")
+    ha.sort(
+        "u2",
+        kind,
+        "he asked for something",
+        "aria",
+        addressed_to="aria",
+        integrated_at=home,
+        holds_line="# only test_proceed_is_not_noise.py holds this fixture line, so it names this file and no other"
+        if home
+        else None,
+    )
     assert ha.sent_before("u2") == (OUR_REPORT, "captured")
 
 
@@ -113,3 +134,6 @@ def test_it_is_kept_whole():
     long_report = "one line of ours\n" * 400
     _kept(sent_before=long_report)
     assert ha.sent_before("u1") == (long_report, "captured")
+
+
+# only test_proceed_is_not_noise.py holds this fixture line, so it names this file and no other
