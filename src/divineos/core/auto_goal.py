@@ -161,13 +161,6 @@ _TAGS_OPENING_A_LINE = re.compile(
     r"(?im)^[ \t]*<(task-notification|system-reminder|ci-monitor-event|agent-message|persisted-output"
     r"|local-command-stdout)\b[\s\S]*?(?:</\1>|\Z)"
 )
-# The harness's own banner, the exact boilerplate it writes: the bracketed line AND the sentence it always carries
-# next. His own mention of the banner ("When you see [SYSTEM NOTIFICATION - NOT USER INPUT] please build ...")
-# is not followed by that sentence, so it stays whole. Cut to the end of the banner's paragraph.
-_BANNER_BLOCK = re.compile(
-    r"\[SYSTEM NOTIFICATION[^\]\n]*\]\s*This is an automated[\s\S]*?(?:\n[ \t]*\n|\Z)",
-    re.IGNORECASE,
-)
 
 
 def _his_part(prompt: str) -> str:
@@ -179,7 +172,9 @@ def _his_part(prompt: str) -> str:
     mention of the banner. Aletheia, #907 holds 2026-12-21: the first repair stripped only a message that started
     with `<`, so a banner-led notice kept its whole tag block and was filed as his goal.
     """
-    text = _BANNER_BLOCK.sub(" ", prompt)
+    from divineos.core.his_message import BANNER_BLOCK
+
+    text = BANNER_BLOCK.sub(" ", prompt)
     text = _TAGS_OPENING_A_LINE.sub(" ", text)
     return text.strip()
 
