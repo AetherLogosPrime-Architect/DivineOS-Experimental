@@ -38,11 +38,18 @@ def test_gap_the_in_repo_memory_folder_is_exempt_as_prose() -> None:
 
 
 def test_gap_no_station_asks_for_an_objection_or_his_words() -> None:
-    """GAP. The marks required before an edit are these three. The
-    self-answered rule had all three and was hollow: a yes in a letter and a
-    walk in costume passed. Nothing asks for the other seat's objection, a
-    search of his words, or a replay against the real record."""
-    assert doorman.REQUIRED_BEFORE_BUILD == ("prior-art search", "rough draft", "council walk")
+    """GAP. The marks required before an edit are these four (the fourth, the
+    tie to one of his open asks, was added 2027-01-01: it was printed at the
+    door and left skippable since 2026-12-09). The self-answered rule had all
+    three of the original marks and was hollow: a yes in a letter and a walk
+    in costume passed. Nothing asks for the other seat's objection, a search
+    of his words, or a replay against the real record."""
+    assert doorman.REQUIRED_BEFORE_BUILD == (
+        "prior-art search",
+        "rough draft",
+        "council walk",
+        "tied to one of his asks",
+    )
 
 
 def test_gap_any_fresh_draft_satisfies_the_draft_mark(tmp_path, monkeypatch) -> None:

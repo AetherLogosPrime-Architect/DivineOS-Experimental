@@ -73,7 +73,14 @@ DRAFTS_DIR = REPO_ROOT / "docs" / "drafts"
 
 # Marks required before an edit is allowed. Station 0 and 1 and 2 of
 # docs/build_flow.md. Station 3 IS the edit, which is what is being held.
-REQUIRED_BEFORE_BUILD = ("prior-art search", "rough draft", "council walk")
+#
+# The fourth is the tie: the work says which of his open asks it answers, and how, in a sentence
+# (`divineos work-item bind`). It was printed at this door and left skippable since 2026-12-09, and the
+# door never checked it, though `station_marks.bind_to_request` says the tie and the counted bypass are
+# the only ways through (Dad 2026-12-14: "If you can skip it then its not working is it?"). Required only
+# while he has an open ask: with none there is nothing to tie to.
+TIE = "tied to one of his asks"
+REQUIRED_BEFORE_BUILD = ("prior-art search", "rough draft", "council walk", TIE)
 
 
 class State(Enum):
@@ -434,6 +441,11 @@ def open_item(trigger: str, branch: str | None = None, session: str = "") -> str
                 json.dumps(sorted(dirty)) if dirty is not None else "",
             ),
         )
+    # The mark directory is where `work-item bind` ties this work to one of his asks. Nothing created it, so
+    # the command the door prints refused every item the door had just opened ("there is no open work item").
+    from divineos.core import station_marks
+
+    station_marks.open_item(item_id)
     return item_id
 
 
@@ -687,12 +699,55 @@ def missing_marks(item_id: str, opened_at: float) -> tuple[str, ...] | None:
             "rough draft": _draft_mark(opened_at),
             "council walk": _walk_mark(conn, opened_at),
         }
+    tied = _tied_mark(item_id)
+    if tied is None:
+        return None  # both-empty: the marks' store and his asks' store are both "could not look", and `decide` holds on either with the same words
+    present[TIE] = tied
     return tuple(name for name in REQUIRED_BEFORE_BUILD if not present[name])
+
+
+def _asks_open() -> bool | None:
+    """Whether he has any ask open. None when the store cannot be read, which is not the same as none."""
+    try:
+        from divineos.core import andrew_request_repeats as repeats
+
+        owed = repeats.owed()
+    except Exception:  # noqa: BLE001 - a broken store must read as unreadable, never as none open
+        return None
+    return None if owed is None else bool(owed)
+
+
+def _tied_mark(item_id: str) -> bool | None:
+    """The fourth mark. True: tied, or nothing to tie to. False: an ask is open and this work names none.
+    None: could not tell (his asks unreadable, or the tie file exists and cannot be read).
+
+    Which ask the work answers stays mine, in a sentence others can read; this only checks that the tie
+    exists. Whether it is honest is a reader's job, never a word-match's.
+    """
+    asks = _asks_open()
+    if asks is None:
+        return None  # both-empty: his asks unreadable and the tie file unreadable are both "could not look"; the caller holds and says so
+    if not asks:
+        return True
+    from divineos.core import station_marks
+
+    try:
+        return station_marks.bound_request_of(item_id) is not None
+    except station_marks.MarkRefused:
+        return None  # both-empty: a tie file that exists and cannot be read is not "tied to nothing", and is not a yes either
+
+
+def _required_now() -> tuple[str, ...]:
+    """The marks this moment calls for: the tie only while he has an ask open (or the store cannot say)."""
+    if _asks_open() is False:
+        return tuple(name for name in REQUIRED_BEFORE_BUILD if name != TIE)
+    return REQUIRED_BEFORE_BUILD
 
 
 # ------------------------------------------------------------------ the door
 
 _PLAIN = {
+    TIE: "this work is not tied to any of his open asks, so nothing says whose ask it answers",
     "prior-art search": "nothing has been searched yet for whether this already exists",
     "rough draft": "no rough draft has been written under docs/drafts",
     # WAS: "no lens templates have been opened for this piece of work". That
@@ -721,6 +776,11 @@ _PLAIN = {
 # stands between them. The other instance that day was two definitions of
 # substrate. This one was two definitions of a council walk.
 _HOW = {
+    TIE: (
+        'divineos work-item bind <this item> --request <his ask> --how "<one sentence: how this work answers it>" '
+        "(his asks and the exact command for each are listed below; the choice of which is yours, and the sentence "
+        "is read by Aether, Aletheia and him)"
+    ),
     "prior-art search": 'divineos reach open "<the thing you are about to build>"',
     "rough draft": "write docs/drafts/<name>_draft_<date>.md -- the idea, not a plan",
     "council walk": (
@@ -819,11 +879,12 @@ def decide(tool_name: str, tool_input: dict, session: str = "") -> Decision:
     existing = open_item_for_branch(session=session)
     if existing is None:
         item_id = open_item(trigger=code_paths[0], session=session)
+        required = _required_now()
         return Decision(
             State.HELD,
-            _refusal_text(item_id, code_paths, list(REQUIRED_BEFORE_BUILD), opened_now=True),
+            _refusal_text(item_id, code_paths, list(required), opened_now=True),
             item_id=item_id,
-            missing=REQUIRED_BEFORE_BUILD,
+            missing=required,
         )
 
     item_id, opened_at, snapshot = existing
