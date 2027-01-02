@@ -566,7 +566,7 @@ class TestLabCli:
         runner = CliRunner()
         result = runner.invoke(cli, ["lab", "run-slice", "LC", "--iterations", "200", "--json"])
         assert result.exit_code == 0, result.output
-        payload = json.loads(result.output)
+        payload = json.loads(result.stdout)
         assert payload["term"] == "LC"
         assert payload["bounded_chaos_r4"] is True
 
@@ -601,7 +601,7 @@ class TestLabCli:
         runner = CliRunner()
         result = runner.invoke(cli, ["lab", "run-slice", "OmegaB", "--json"])
         assert result.exit_code == 0, result.output
-        payload = json.loads(result.output)
+        payload = json.loads(result.stdout)
         assert payload["term"] == "OmegaB"
         assert payload["integral_equals_1"] is True
 
@@ -620,7 +620,7 @@ class TestLabCli:
         runner = CliRunner()
         result = runner.invoke(cli, ["lab", "run-slice", "Psi", "--json"])
         assert result.exit_code == 0, result.output
-        payload = json.loads(result.output)
+        payload = json.loads(result.stdout)
         assert payload["term"] == "Psi"
         assert payload["quantum"]["is_equal_superposition"] is True
 
@@ -658,5 +658,5 @@ class TestLabCli:
         for term in ("V", "A", "F"):
             result = runner.invoke(cli, ["lab", "run-slice", term, "--json"])
             assert result.exit_code == 0, result.output
-            payload = json.loads(result.output)
+            payload = json.loads(result.stdout)
             assert payload["term"] == term
