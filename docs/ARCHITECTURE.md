@@ -808,6 +808,7 @@ src/divineos/
     both_houses.py             A job lands only when it works in both running checkouts.
     parked_work.py             Say, at the end of a reply, when a change-set was just parked in a stash.
     main_state.py              Is the main house passing its own checks right now?
+    carried_note.py            The note of the day, written by me before a compaction and handed back after it.
 
   analysis/
     _session_types.py          Session analysis type definitions
