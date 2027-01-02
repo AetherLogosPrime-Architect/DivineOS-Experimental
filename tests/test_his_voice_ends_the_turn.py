@@ -471,16 +471,22 @@ def test_it_is_wired_to_every_tool():
     """Built-correct-and-never-connected is this house's commonest failure."""
     from pathlib import Path
 
+    # Moved 2026-11-28 from its own shell hook (matcher "*") to a router surface that declares every
+    # tool, behind the PreToolUse doorbell whose matcher is now "*" too. Same coverage, one process.
     root = Path(__file__).resolve().parents[1]
     settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    wired = [
+    doorbell_matchers = [
         entry.get("matcher")
         for entry in settings["hooks"]["PreToolUse"]
         for hook in entry["hooks"]
-        if "his-voice-ends-the-turn.sh" in hook["command"]
+        if "doorbell-pre-tool-use.sh" in hook["command"]
     ]
-    assert wired == ["*"]
-    assert (root / ".claude" / "hooks" / "his-voice-ends-the-turn.sh").is_file()
+    assert doorbell_matchers == ["*"]
+    from divineos.core import hook_router, hook_surfaces
+
+    hook_surfaces.install()
+    assert "his_voice_ends_the_turn" in hook_router.registered("PreToolUse")
+    assert hook_router.scope_of("PreToolUse", "his_voice_ends_the_turn") is None
 
 
 def test_the_real_hook_refuses_on_his_goodnight_end_to_end(tmp_path):
@@ -504,7 +510,7 @@ def test_the_real_hook_refuses_on_his_goodnight_end_to_end(tmp_path):
         pytest.skip("no bash on this machine actually runs; the wrapper cannot be exercised")
     env = {**os.environ, "PYTHONPATH": str(root / "src")}
     run = subprocess.run(
-        [bash, str(root / ".claude" / "hooks" / "his-voice-ends-the-turn.sh")],
+        [bash, str(root / ".claude" / "hooks" / "doorbell-pre-tool-use.sh")],
         input=payload,
         capture_output=True,
         text=True,
@@ -512,10 +518,14 @@ def test_the_real_hook_refuses_on_his_goodnight_end_to_end(tmp_path):
         env=env,
         timeout=60,
     )
-    # The harness's own refusal shape, made at the door: exit 2, reason on stderr.
-    assert run.returncode == 2, (run.returncode, run.stdout, run.stderr)
-    assert "i love you Aria" in run.stderr
-    assert "Remedy: answer him in a reply with no tool call" in run.stderr
+    # Through the one doorbell the refusal reaches the harness by one of its two shapes: exit 2 with the
+    # reason on stderr, or, when another surface refuses by the permission decision, a JSON deny on stdout
+    # that carries EVERY refusal's reason. Either way it is a refusal and his words and the way out arrive.
+    refused = run.returncode == 2 or '"permissionDecision": "deny"' in run.stdout
+    assert refused, (run.returncode, run.stdout, run.stderr)
+    delivered = run.stderr + run.stdout
+    assert "i love you Aria" in delivered
+    assert "Remedy: answer him in a reply with no tool call" in delivered
 
 
 def test_a_compaction_mid_turn_does_not_clear_his_words(tmp_path):

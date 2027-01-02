@@ -174,22 +174,22 @@ def all_principles() -> list[PrincipleDefinition]:
 
 
 def verify_consent() -> tuple[bool, str]:
-    """Verify the engagement-gate hook exists. It is the mechanism by
-    which CONSENT is enforced — no goal, no work."""
+    """Verify the engagement gate is registered and rung. It is the mechanism by
+    which CONSENT is enforced: no goal, no work. Since 2026-11-28 the gate is a
+    router surface, so both halves are checked: the surface and the doorbell."""
     from pathlib import Path
 
-    hook = (
-        Path(__file__).resolve().parent.parent.parent.parent
-        / ".claude"
-        / "hooks"
-        / "require-goal.sh"
-    )
-    if not hook.exists():
-        return (
-            False,
-            "require-goal.sh hook missing — engagement gate not structurally present",
-        )
-    return True, "Engagement-gate hook exists and enforces goal/briefing requirement."
+    from divineos.core import hook_surfaces
+    from divineos.core.hook_router import registered
+
+    hook_surfaces.install()
+    if "pre_tool_use_gate" not in registered("PreToolUse"):
+        return (False, "the engagement gate is not registered on PreToolUse")
+
+    settings = Path(__file__).resolve().parents[3] / ".claude" / "settings.json"
+    if not settings.exists() or "doorbell-pre-tool-use.sh" not in settings.read_text("utf-8"):
+        return (False, "the PreToolUse doorbell is not wired, so the engagement gate never runs")
+    return True, "Engagement gate is registered and the doorbell that rings it is wired."
 
 
 def verify_transparency() -> tuple[bool, str]:
