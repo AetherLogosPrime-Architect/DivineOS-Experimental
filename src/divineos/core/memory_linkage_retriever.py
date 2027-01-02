@@ -1701,6 +1701,23 @@ def lane_state() -> dict[str, Any]:
     return dict(_LANE_STATE)
 
 
+def shelf_loaders() -> tuple[Any, ...]:
+    """Every shelf the lane reads. The one list: warm() and the arrival exam both ask here,
+    so a shelf added to the lane cannot be reported by the exam as never indexed."""
+    return (
+        _load_corrections,
+        _load_knowledge,
+        _load_wall,
+        _load_memory_files,
+        _load_exploration,
+        _load_letters,
+        _load_worklist,
+        _load_moments,
+        _load_writing,
+        _load_dreams,
+    )
+
+
 def warm(progress: Any = None) -> dict[str, int]:
     """Fill the drawer with a vector for every item the lane can surface.
 
@@ -1714,18 +1731,7 @@ def warm(progress: Any = None) -> dict[str, int]:
     _COLLECTED.clear()
     _MODE = "collect"
     try:
-        for loader in (
-            _load_corrections,
-            _load_knowledge,
-            _load_wall,
-            _load_memory_files,
-            _load_exploration,
-            _load_letters,
-            _load_worklist,
-            _load_moments,
-            _load_writing,
-            _load_dreams,
-        ):
+        for loader in shelf_loaders():
             loader()
     finally:
         _MODE = "drawer"
