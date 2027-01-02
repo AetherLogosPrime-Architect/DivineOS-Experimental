@@ -483,7 +483,9 @@ def retrieve_v2(
 
     _ensure_v2_state()
     now_unix = time.time()
-    topic = synthesize_topic(prompt, recent_context)
+    # HIS MESSAGE ALONE. With the recent transcript in front, the embedder's 256 tokens were all chatter and his
+    # words were never read (2026-12-28). The work in hand is searched apart, by the own-words block.
+    topic = synthesize_topic(prompt, None)
     topic_vec = _embed_topic(topic)
 
     candidates: list[MemoryLinkagePayload] = []
@@ -700,7 +702,9 @@ def explain_turn(
     if not prompt:
         return []
     _ensure_v2_state()
-    topic_vec = _embed_topic(synthesize_topic(prompt, recent_context))
+    topic_vec = _embed_topic(
+        synthesize_topic(prompt, None)
+    )  # scored as the live turn is: his message alone
     if topic_vec is None:
         # could-not-look must not read as nothing-matched (walk-d7bf0e9ab402, Hoare)
         raise RuntimeError(

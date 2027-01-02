@@ -71,6 +71,31 @@ _MACHINE_OPENERS = (
 )
 
 
+# STORED KNOWLEDGE IS A DIFFERENT QUESTION FROM A LIVE MESSAGE (Aletheia's hold on #849, 2026-12-23). For a
+# message, starting with a tag or "UserPromptSubmit hook" is enough to say the machine sent it. A stored lesson may
+# start the same way because it is ABOUT hooks, and the sweep superseded two real ones. So here the machine's full
+# shape is asked for: a whole closed block, a block cut off right after its opening line, or a complaint header.
+_CLOSED_ENVELOPE = re.compile(r"<(" + "|".join(_TAGS) + r")\b[^>]*>[\s\S]*?</\1>", re.IGNORECASE)
+_CUT_OFF_ENVELOPE = re.compile(r"<(" + "|".join(_TAGS) + r")>[ \t]*\r?\n", re.IGNORECASE)
+_COMPLAINT_HEADER = re.compile(
+    # "stop " is optional: the correction path trims it, leaving "Hook feedback:".
+    r"(?:(?:stop )?hook feedback:"
+    r"|(?:userpromptsubmit|sessionstart(?::\w+)?) hook (?:success:|error:|additional context:)"
+    r"|(?:pretooluse|posttooluse):\S+ hook "
+    r"|caveat: the messages below"
+    r"|this session is being continued from a previous conversation)",
+    re.IGNORECASE,
+)
+
+
+def is_machine_text_stored_as_knowledge(text: str) -> bool:
+    """True when a stored entry is the machine's own output, not a sentence that mentions it."""
+    stripped = (text or "").strip()
+    if _COMPLAINT_HEADER.match(stripped) or _CUT_OFF_ENVELOPE.match(stripped):
+        return True
+    return bool(stripped) and not _CLOSED_ENVELOPE.sub(" ", stripped).strip()
+
+
 def remove_envelopes(text: str) -> str:
     """The text with the harness's wrappers cut out and its own lines kept, for
     readers that go on to read it line by line (blockquotes, fenced code)."""
