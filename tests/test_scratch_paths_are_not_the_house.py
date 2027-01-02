@@ -105,7 +105,8 @@ def test_redirect_to_scratch_file_in_compound_command_is_free(tmp_path):
 def test_redirect_into_the_real_hooks_folder_in_compound_command_is_still_gated():
     """CONTROL: the same compound shape aimed at the real folder still fires."""
     real = _repo_root() / ".claude" / "hooks" / "out.sh"
-    command = f"echo one > {real.as_posix()} && echo two"
+    # Quoted: the house may sit under a folder with a space, which splits a bare target.
+    command = f'echo one > "{real.as_posix()}" && echo two'
     gravity = score_substrate_modification("Bash", (), command)
     assert "edit-guardrail" in gravity.fired_features
     assert gravity.is_council_required
@@ -116,7 +117,7 @@ def test_mixed_compound_with_one_real_target_is_still_gated(tmp_path):
     scratch = tmp_path / "scratch_copy" / ".claude" / "hooks" / "out.txt"
     scratch.parent.mkdir(parents=True)
     real = _repo_root() / ".claude" / "hooks" / "out.sh"
-    command = f"echo one > {scratch.as_posix()} && echo two > {real.as_posix()}"
+    command = f'echo one > "{scratch.as_posix()}" && echo two > "{real.as_posix()}"'
     gravity = score_substrate_modification("Bash", (), command)
     assert "edit-guardrail" in gravity.fired_features
 
@@ -253,7 +254,7 @@ def test_every_guardrail_entry_is_repo_relative():
     "command",
     [
         "cd .claude/hooks && echo x > ../../src/divineos/core/x.py",
-        "echo x > {bash_way}",
+        'echo x > "{bash_way}"',
     ],
 )
 def test_a_real_write_reached_another_way_is_still_gated(command):
