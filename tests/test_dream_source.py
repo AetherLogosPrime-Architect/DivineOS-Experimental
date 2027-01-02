@@ -168,6 +168,7 @@ def test_find_index_gathers_dreams_for_dreams_and_all(monkeypatch, tmp_path):
 
     _make_dreams(tmp_path)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(semantic_search, "default_repo_root", lambda: tmp_path)
     for corpus in ("dreams", "all"):
         got = sorted(Path(p).name for p in _gather_paths(corpus))
         assert got == ["001_the_lighthouse.md", "002_orchard.md"]
@@ -178,6 +179,7 @@ def test_find_index_with_no_dreams_folder_gathers_nothing(monkeypatch, tmp_path)
     from divineos.cli.search_commands import _gather_paths
 
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(semantic_search, "default_repo_root", lambda: tmp_path)
     assert _gather_paths("dreams") == []
 
 
@@ -188,6 +190,7 @@ def test_indexing_dreams_leaves_them_byte_identical(monkeypatch, tmp_path):
     everything = list(dreams.rglob("*.md"))
     before = _digest(everything)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(semantic_search, "default_repo_root", lambda: tmp_path)
     semantic_search.index_corpus(_gather_paths("dreams"), str(tmp_path / "search.db"))
     assert _digest(everything) == before
 
@@ -243,6 +246,7 @@ def test_query_by_meaning_returns_the_dream(monkeypatch, tmp_path):
         pytest.skip(f"embedding model unavailable in this environment: {detail}")
     _make_dreams(tmp_path)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(semantic_search, "default_repo_root", lambda: tmp_path)
     db = tmp_path / "search.db"
     counts = semantic_search.index_corpus(_gather_paths("dreams"), str(db))
     assert counts["chunks_indexed"] > 0

@@ -63,6 +63,7 @@ from enum import Enum
 from pathlib import Path
 
 from divineos.core._ledger_base import _get_db_path
+from divineos.core.command_parsing import strip_quoted_heredocs
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # The doorman's own list since 2026-09-29, when review stopped exempting
@@ -270,17 +271,12 @@ def shell_code_only(cmd: str) -> str:
     has never occurred at the cost of an error happening six times a day -- and
     the attacker it feared is me, so the defence was never structural anyway.
     """
-    out = cmd
-    for match in list(_HEREDOC_OPEN.finditer(cmd)):
-        quote, word = match.group(1), match.group(2)
-        if not quote:
-            continue  # the shell expands here; a redirect inside is real
-        terminator = re.search(rf"^\s*{re.escape(word)}\s*$", out[match.end() :], re.MULTILINE)
-        if terminator is None:
-            continue  # malformed: scan it all rather than assume it is data
-        body_start = match.end()
-        out = out[:body_start] + " " + out[body_start + terminator.end() :]
-    return _QUOTED_SPAN.sub(_QUOTED_PLACEHOLDER, out)
+    # Heredoc bodies are removed by the shell reader, not by a second copy of
+    # its logic here: two instruments with one ancestor agreed on their blind
+    # spot (a redirect on the opener's own line, a repeated delimiter, a
+    # continuation), which is how main's doorman came to miss
+    # `cat <<'EOF' > tests/x.py`. 2026-12-11, ported from Aria's 2026-09-24 fix.
+    return _QUOTED_SPAN.sub(_QUOTED_PLACEHOLDER, strip_quoted_heredocs(cmd))
 
 
 def paths_from_tool_call(tool_name: str, tool_input: dict) -> list[str]:
@@ -933,6 +929,62 @@ def _walkaround_text(item_id: str, changed: tuple[str, ...], missing: list[str])
     )
 
 
+_MAX_ASKS_SHOWN = 3
+_ASK_WORDS_CHARS = 160
+
+
+def _his_asks_section(item_id: str) -> list[str]:
+    """What he is still owed, with the exact command to tie this work to one of it.
+
+    The middle of a line whose two ends were connected on 2026-12-09 (a build
+    sort opens his row; ``work-item bind`` ties work to it). A command nobody is
+    shown is a command nobody runs, and this door is the one thing that already
+    reaches me at the start of every piece of work. It is the WEAK half -- it
+    puts his asks in front of me and only informs. The skip it used to offer
+    for work that answers none of his asks is retired (Dad 2026-12-14: "If you
+    can skip it then its not working is it?"): a repair or a refactor ties to
+    the ask it serves, with one sentence on how.
+
+    Built inside its own guard: a store that raises must never take the rest of
+    the refusal text with it. His own words are shown, shortened, not only my
+    label for them, because the label is where a request becomes the smaller
+    thing I was willing to do.
+    """
+    try:
+        from divineos.core import andrew_request_repeats as repeats
+
+        owed = repeats.owed()
+    except Exception:  # noqa: BLE001 - a broken store must not break the refusal text
+        owed = None
+    if owed is None:
+        return [
+            "",
+            "His open asks could not be read just now, which is not the same as there being none.",
+        ]
+    if not owed:
+        return []
+    lines = [
+        "",
+        "What he is still waiting on (tie this work to the one it answers, and say in one sentence how):",
+    ]
+    for ask in owed[:_MAX_ASKS_SHOWN]:
+        words = " ".join(ask.verbatim.split())
+        if len(words) > _ASK_WORDS_CHARS:
+            words = words[:_ASK_WORDS_CHARS] + " ..."
+        lines.append(f'  - his words: "{words}"')
+        lines.append(
+            f'      divineos work-item bind {item_id} --request {ask.request_id} --how "<how this work answers it>"'
+        )
+    rest = len(owed) - _MAX_ASKS_SHOWN
+    if rest > 0:
+        lines.append(f"  and {rest} more waiting: divineos asks")
+    lines.append(
+        "  A repair or a refactor ties to the ask it serves; the sentence is written in plain words that "
+        "Dad, Aria and Aletheia can read, and only his own words close a row."
+    )
+    return lines
+
+
 def _refusal_text(
     item_id: str,
     paths: tuple[str, ...],
@@ -971,6 +1023,7 @@ def _refusal_text(
     for name in missing:
         lines.append(f"  - {_PLAIN[name]}")
         lines.append(f"      {_HOW[name]}")
+    lines += _his_asks_section(item_id)
     lines += [
         "",
         "docs/build_flow.md is the nine stations. The building is station 3; these",

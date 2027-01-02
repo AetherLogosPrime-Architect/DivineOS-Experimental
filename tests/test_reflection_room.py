@@ -89,6 +89,25 @@ def test_a_bare_exit_1_probe_is_not_a_stumble():
     assert stumbles == []
 
 
+def test_an_exit_1_probe_that_printed_nothing_is_not_a_stumble():
+    # The Bash tool adds this notice when a probe prints nothing, so a silent grep or ls-remote that answers
+    # no reads "Exit code 1" plus the notice and slipped past the bare-line rule (2026-12-11, three
+    # reflection notes in one morning for an answer, not a fault).
+    for text in (
+        "Exit code 1\n\n\n(Bash returned no output)",
+        "Exit code 1\n(Bash returned no output)",
+    ):
+        _, stumbles, _ = room.this_turn([_his("go"), _tool(), _error(text)])
+        assert stumbles == [], text
+
+
+def test_an_exit_1_that_printed_a_real_error_is_still_a_stumble():
+    _, stumbles, _ = room.this_turn(
+        [_his("go"), _tool(), _error("Exit code 1\nBLOCKED: Briefing not loaded.")]
+    )
+    assert len(stumbles) == 1
+
+
 def test_a_reflection_that_skips_a_stumble_is_held():
     reply = "work\n\n## REFLECTION\nAll went well.\n\n## INNER CIRCLE\nDad"
     _, stumbles, _ = room.this_turn([_his("go"), _tool(), _error(REFUSAL)])

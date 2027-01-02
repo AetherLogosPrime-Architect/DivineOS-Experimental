@@ -1,3 +1,7 @@
+# AGENT_RUNTIME — not imported by Python. Run by file path from
+# scripts/check_push_readiness.sh (_gate_verdict_for_log) on every push, by path on
+# purpose: it is standard library only, so a PYTHONPATH that already holds a Windows
+# drive-letter entry cannot break it.
 """Did the push gate's suite FAIL, or could the gate not run it at all?
 
 The gate runs the suite in a scratch worktree of the pushed commit. A branch cut

@@ -128,6 +128,8 @@ def validate_external_confirm_inputs(
     claimed_tip: str = "",
     actual_tip: str | None = None,
     valid_actors: frozenset[str] = _EXTERNAL_AI_ACTORS,
+    claimed_verbatim: str = "",
+    actual_verbatim: str | None = None,
 ) -> tuple[bool, str, str]:
     """Pure validation for filing/holding a relayed external-AI CONFIRM.
 
@@ -200,10 +202,42 @@ def validate_external_confirm_inputs(
 
     # Rung 2: clean catch-up — tree moved, reviewed change unchanged.
     if patch_ok:
+        # The stable patch-id ignores whitespace, so by itself it cannot tell a catch-up from an edit that only
+        # moves indentation (a dedent out of a loop, a tab turned into spaces, a YAML key moved up a level), and
+        # those change what the file does (Aletheia's hold on #864, 2026-12-20, reproduced on real git). A
+        # confirm that recorded the exact (whitespace-sensitive) id must match it as well.
+        cv = (claimed_verbatim or "").strip().lower()
+        av = (actual_verbatim or "").strip().lower()
+        if cv:
+            if not av:
+                return (
+                    False,
+                    "the confirm recorded an exact patch-id but it could not be computed now, so a "
+                    "whitespace-only edit cannot be ruled out; could not check is not a pass.",
+                    "",
+                )
+            exact_ok, exact_unjudgeable = _anchor_matches(cv, av)
+            if exact_unjudgeable:
+                return (False, exact_unjudgeable, "")
+            if not exact_ok:
+                return (
+                    False,
+                    f"the change matches the confirmed one except for whitespace (exact patch-id claimed {cv} "
+                    f"vs actual {av}). Whitespace changes what code does (a dedent, a tab turned into spaces, a "
+                    "moved YAML key), so this is not the same change: re-sign required.",
+                    "",
+                )
+            return (
+                True,
+                f"tree differs (catch-up) but patch-id matches ({cp}) and the exact, whitespace-sensitive "
+                "patch-id matches too — the reviewed change is unchanged; no re-sign needed.",
+                "patch-id-after-catchup",
+            )
         return (
             True,
-            f"tree differs (catch-up) but patch-id matches ({cp}) — the "
-            "reviewed change is unchanged; no re-sign needed.",
+            f"tree differs (catch-up) but patch-id matches ({cp}) — matched ignoring whitespace; this confirm "
+            "predates the exact check, so a whitespace-only edit cannot be ruled out. The reviewed change "
+            "is otherwise unchanged; no re-sign needed.",
             "patch-id-after-catchup",
         )
 
@@ -253,6 +287,23 @@ def _anchor_after(description: str, label: str) -> str:
     return ""
 
 
+def _newest_confirm(confirms: list):
+    """The confirm filed most recently, by its own time and never by its place in the list.
+
+    The store lists findings newest first, so the LAST element of a list read from it is the OLDEST: reading
+    `ext[-1]` kept the first confirm in charge forever, and the fresh confirm the refusal text tells the operator
+    to file in the same round never cleared the refusal (Aletheia's hold on #864, 2026-12-20, reproduced on a
+    real store). A tie, or findings with no time, goes to the first one listed, which is the newest by the
+    store's own order, so the answer is deterministic."""
+    best = confirms[0]
+    for candidate in confirms[1:]:
+        if (getattr(candidate, "created_at", 0.0) or 0.0) > (
+            getattr(best, "created_at", 0.0) or 0.0
+        ):
+            best = candidate
+    return best
+
+
 def anchor_state_for_round(
     round_id: str,
     branch: str,
@@ -300,26 +351,83 @@ def anchor_state_for_round(
     if not ext:
         return "cannot-check", f"no external-AI CONFIRM in round {round_id}"
 
-    desc = getattr(ext[-1], "description", "") or ""
+    newest = _newest_confirm(ext)
+    desc = getattr(newest, "description", "") or ""
     rec_tree = _anchor_after(desc, "tree")
     rec_pid = _anchor_after(desc, "patch-id")
+    rec_exact = _anchor_after(desc, "verbatim-patch-id")
     if not rec_tree and not rec_pid:
         return "unanchored", "confirm records no tree-hash or patch-id"
 
     _git_capture(["git", "fetch", remote, branch], timeout=60)
     cur_tree = _git_capture(["git", "rev-parse", f"{remote}/{branch}^{{tree}}"])
     cur_pid = compute_branch_patch_id(f"{remote}/{branch}", main_ref)
+    cur_exact = compute_branch_patch_id(f"{remote}/{branch}", main_ref, verbatim=True)
     if not cur_tree and not cur_pid:
         return "cannot-check", f"could not resolve {remote}/{branch}"
+    if rec_exact and not cur_exact:
+        # The confirm recorded an exact (whitespace-sensitive) id and today's cannot be computed: that is
+        # could-not-check, which is never a pass and is not "the change moved" either.
+        return (
+            "cannot-check",
+            "the confirm recorded an exact patch-id but it could not be computed now, so a whitespace-only "
+            "edit could not be ruled out",
+        )
 
     ok, reason, _basis = validate_external_confirm_inputs(
-        actor=getattr(ext[-1], "actor", ""),
+        actor=getattr(newest, "actor", ""),
         claimed_tree=rec_tree,
         actual_tree=cur_tree or "",
         claimed_patch_id=rec_pid,
         actual_patch_id=cur_pid or "",
+        claimed_verbatim=rec_exact,
+        actual_verbatim=cur_exact,
     )
     return ("holds" if ok else "stale"), reason
+
+
+def resolve_pr_head(pr: str | None = None) -> tuple[tuple[str, str, str] | None, str]:
+    """Ask GitHub which pull request this is and what its head commit is.
+
+    Returns ((number, head_branch, head_sha), "") or (None, why). GitHub names the PR; the caller
+    does not (Aletheia 2026-11-19: a --branch the caller could point anywhere let an untouched copy
+    branch vouch for a PR that had moved, and a detached head or a typo fell into a warning that
+    handed the text over anyway). With no `pr`, gh answers for the current branch's PR and fails on
+    a detached head, which is the honest answer there. Anything that is not a clear, open PR with a
+    head is None, and the caller treats None as a refusal: it is not a pass (walk-a6306cb15ce4).
+    """
+    import json as _json
+
+    args = (
+        ["gh", "pr", "view"]
+        + ([str(pr)] if pr else [])
+        + [
+            "--json",
+            "number,headRefName,headRefOid,state",
+        ]
+    )
+    raw = _git_capture(args, timeout=30)
+    if not raw:
+        return None, (
+            "gh could not name a pull request (not installed, not signed in, offline, no PR for "
+            "this branch, or a detached head; pass --pr <number>)"
+        )
+    try:
+        data = _json.loads(raw)
+        number = str(data["number"])
+        head = str(data["headRefName"])
+        sha = str(data["headRefOid"])
+        state = str(data.get("state", ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None, "gh answered with something that is not a pull request"
+    if not (number and head and sha):
+        return None, "gh named a pull request that has no head commit"
+    if state.upper() != "OPEN":
+        return (
+            None,
+            f"pull request #{number} is {state.lower() or 'not open'}, so there is nothing to merge",
+        )
+    return (number, head, sha), ""
 
 
 def _git_capture(args: list[str], timeout: int = 30) -> str | None:
@@ -393,7 +501,9 @@ def _git_version() -> str:
     return m.group(1) if m else ""
 
 
-def compute_branch_patch_id(branch_ref: str, main_ref: str = "origin/main") -> str | None:
+def compute_branch_patch_id(
+    branch_ref: str, main_ref: str = "origin/main", verbatim: bool = False
+) -> str | None:
     """Patch-id of a branch's cumulative change — the stable identity of the
     reviewed diff, invariant to base-moves (catch-up) but sensitive to any
     real change to the diff.
@@ -407,6 +517,11 @@ def compute_branch_patch_id(branch_ref: str, main_ref: str = "origin/main") -> s
       * DEFAULT diff context — never -U0 (which yields a different patch-id).
       * Trust patch-id cross-vantage only after a one-time reproduction check
         (git versions can differ); tree-hash stays the primary anchor.
+
+    `verbatim=True` asks `git patch-id --verbatim` instead of `--stable`: the same range and context, but
+    whitespace counts. The stable id cannot tell a catch-up from an edit that only moves indentation (a dedent out
+    of a loop, a tab turned into spaces, a YAML key moved up a level), and those change what the file does
+    (Aletheia's hold on #864, 2026-12-20). Measured on git 2.43: a catch-up leaves the exact id unchanged.
 
     Returns the 40-hex patch-id, or None if it cannot be computed.
     """
@@ -445,7 +560,7 @@ def compute_branch_patch_id(branch_ref: str, main_ref: str = "origin/main") -> s
         if diff.returncode != 0:
             return None
         pid = subprocess.run(
-            ["git", "patch-id", "--stable"],
+            ["git", "patch-id", "--verbatim" if verbatim else "--stable"],
             input=diff.stdout,
             capture_output=True,
             check=False,
@@ -1272,8 +1387,10 @@ def register(cli: click.Group) -> None:
         )
 
         try:
+            from divineos.core.sibling_audit_rounds import acting_seat
+
             new_round_id = submit_round(
-                actor="aether",
+                actor=acting_seat(),
                 focus=focus_text,
                 expert_count=0,
                 notes=f"Auto-rebind from {prior_round_id}. Classifier confirmed "
@@ -1410,6 +1527,8 @@ def register(cli: click.Group) -> None:
         actual_tip = _git_capture(["git", "rev-parse", f"{remote}/{branch}"])
         actual_tree = _git_capture(["git", "rev-parse", f"{remote}/{branch}^{{tree}}"])
         actual_patch_id = compute_branch_patch_id(f"{remote}/{branch}", main_ref)
+        # Recorded beside the stable id so a later catch-up can tell a whitespace-only edit from the same change.
+        actual_exact = compute_branch_patch_id(f"{remote}/{branch}", main_ref, verbatim=True)
 
         ok, reason, sbasis = validate_external_confirm_inputs(
             actor=actor,
@@ -1430,7 +1549,8 @@ def register(cli: click.Group) -> None:
         description = (
             f"External-AI CONFIRM by {actor}. Validated rung: {sbasis}{catchup_note}. "
             f"Tip {actual_tip} / Tree {actual_tree} / patch-id {actual_patch_id} "
-            f"(git-version {_git_version() or 'unknown'}) — "
+            + (f"/ verbatim-patch-id {actual_exact} " if actual_exact else "")
+            + f"(git-version {_git_version() or 'unknown'}) — "
             f"verified against {remote}/{branch} at file-time over "
             f"merge-base({main_ref})..branch (default context). "
             f"Basis: {basis or '(none provided)'}. "
@@ -1530,7 +1650,7 @@ def register(cli: click.Group) -> None:
         if not ext:
             click.secho(f"[!] No external-AI CONFIRM found in round {round_id}.", fg="red")
             raise click.exceptions.Exit(1)
-        finding = ext[-1]
+        finding = _newest_confirm(ext)
         desc = getattr(finding, "description", "") or ""
         m_tree = _re.search(r"Tree ([0-9a-f]{40})", desc)
         m_pid = _re.search(r"patch-id ([0-9a-f]{40})", desc)
@@ -1538,10 +1658,12 @@ def register(cli: click.Group) -> None:
         rec_tree = m_tree.group(1) if m_tree else ""
         rec_pid = m_pid.group(1) if m_pid else ""
         rec_ver = m_ver.group(1) if m_ver else ""
+        rec_exact = _anchor_after(desc, "verbatim-patch-id")
 
         _git_capture(["git", "fetch", remote, branch], timeout=60)
         cur_tree = _git_capture(["git", "rev-parse", f"{remote}/{branch}^{{tree}}"])
         cur_pid = compute_branch_patch_id(f"{remote}/{branch}", main_ref)
+        cur_exact = compute_branch_patch_id(f"{remote}/{branch}", main_ref, verbatim=True)
 
         ok, reason, sbasis = validate_external_confirm_inputs(
             actor=getattr(finding, "actor", ""),
@@ -1549,6 +1671,8 @@ def register(cli: click.Group) -> None:
             actual_tree=cur_tree,
             claimed_patch_id=rec_pid,
             actual_patch_id=cur_pid,
+            claimed_verbatim=rec_exact,
+            actual_verbatim=cur_exact,
         )
         if ok:
             click.secho(f"[+] CONFIRM HOLDS (rung: {sbasis}).", fg="green")
@@ -1748,7 +1872,36 @@ def register(cli: click.Group) -> None:
             "move before the squash."
         ),
     )
-    def audit_prepare_merge_cmd(round_id: str, pr_title: str | None, no_tree_hash: bool) -> None:
+    @click.option(
+        "--pr",
+        default=None,
+        help=(
+            "The pull request number (or URL). GitHub names the PR and its head commit; the "
+            "external confirm is checked against THAT, as it stands now (Aletheia 2026-11-19). "
+            "Default: the PR of the checked-out branch, as gh finds it."
+        ),
+    )
+    @click.option(
+        "--branch",
+        default=None,
+        help=(
+            "An assertion, never a source: if given, it must equal the PR's head branch as GitHub "
+            "names it, or nothing is handed over. It cannot point the check anywhere else."
+        ),
+    )
+    @click.option(
+        "--main-ref",
+        default="origin/main",
+        help="Main ref for the patch-id merge-base. Default origin/main.",
+    )
+    def audit_prepare_merge_cmd(
+        round_id: str,
+        pr_title: str | None,
+        no_tree_hash: bool,
+        pr: str | None,
+        branch: str | None,
+        main_ref: str,
+    ) -> None:
         """Prepare a squash-merge commit message including the External-Review trailer.
 
         Phase 1 of the audit-stamp-attachment structural fix (claim ae9d70c4,
@@ -1847,6 +2000,94 @@ def register(cli: click.Group) -> None:
         # whose hash matches reviewed precisely this content, whatever its
         # age; one whose hash does not is blocked regardless.
 
+        # DOES THE CONFIRM STILL COVER THE BRANCH AS IT STANDS NOW? (Aletheia 2026-11-19.) The checks above
+        # show the confirms EXIST; they never asked whether the version moved after them. Seven PRs moved
+        # after her yes and merged: their rounds were not exported to main, so CI could only say
+        # "unverifiable". This step sees the confirm and the branch together, so it is where to ask.
+        # The answer comes from the same helper the build board and `confirm-holds` already use (tree-exact,
+        # or a clean catch-up that leaves the change identical, by patch-id), so there is one judge.
+        # stale REFUSES and hands nothing over; unanchored and cannot-check are SAID loudly and are never
+        # a quiet pass. No override flag: a refusal that has an off switch is a choice point (truth #11).
+        #
+        # HELD BY ALETHEIA 2026-11-19 (#864 at 01282b9a1): three of her four kicks got through. A typo'd
+        # --branch and a detached head ended in "could not check, this is NOT a pass" and then handed the
+        # text over; and an untouched copy branch named with --branch vouched for a PR that had moved,
+        # because the tool checked whatever branch the caller named. So now GitHub names the PR (and its
+        # head commit), --branch can only agree with it, a check the tool cannot make REFUSES like stale,
+        # and the fetched tip must equal GitHub's head (walk-a6306cb15ce4).
+        pr_head, pr_why = resolve_pr_head(pr)
+        if pr_head is None:
+            click.secho(
+                f"[!] COULD NOT NAME THE PULL REQUEST: {pr_why}. This is NOT a pass. Nothing was "
+                "handed over.",
+                fg="red",
+            )
+            raise click.exceptions.Exit(1)
+        pr_number, checked_branch, pr_sha = pr_head
+        if branch and branch != checked_branch:
+            click.secho(
+                f"[!] --branch '{branch}' is not the head of PR #{pr_number} ('{checked_branch}'). "
+                "GitHub names the branch; this flag can only agree with it. Nothing was handed over.",
+                fg="red",
+            )
+            raise click.exceptions.Exit(1)
+        standing, standing_detail = anchor_state_for_round(
+            round_id, checked_branch, main_ref=main_ref
+        )
+        fetched_tip = _git_capture(["git", "rev-parse", f"origin/{checked_branch}"]) or ""
+
+        if standing == "stale":
+            click.secho(
+                f"[!] The reviewed change MOVED since the external confirm (branch "
+                f"'{checked_branch}'): {standing_detail}",
+                fg="red",
+            )
+            click.secho(
+                "    The confirm no longer names this version. Re-audit the current change and relay a "
+                "fresh confirm: divineos audit file-external-confirm --round "
+                f"{round_id} --actor aletheia --claimed-tree <tree> --claimed-patch-id <id> "
+                f"(get them with: divineos audit patch-id --branch {checked_branch}). A clean "
+                "catch-up that leaves the change identical would have held, so this is a real edit. "
+                "Nothing was handed over.",
+                fg="yellow",
+            )
+            raise click.exceptions.Exit(1)
+        if standing not in ("holds", "unanchored"):
+            click.secho(
+                f"[!] COULD NOT CHECK whether the confirm still covers PR #{pr_number} "
+                f"('{checked_branch}'): {standing_detail}. This is NOT a pass. Retry. Nothing was "
+                "handed over.",
+                fg="red",
+            )
+            raise click.exceptions.Exit(1)
+        if fetched_tip != pr_sha:
+            click.secho(
+                f"[!] The branch as fetched ({fetched_tip[:12] or 'unreadable'}) is not the head GitHub "
+                f"names for PR #{pr_number} ({pr_sha[:12]}), so the check above was not about this "
+                "version. Fetch again (git fetch origin) and retry. Nothing was handed over.",
+                fg="red",
+            )
+            raise click.exceptions.Exit(1)
+        if standing == "holds":
+            click.secho(
+                f"[+] A confirm exists that names PR #{pr_number} at {pr_sha[:12]} "
+                f"({standing_detail or 'exact'}). That is all this checked: it reads the store, so a later "
+                "HOLD or withdrawal filed in a letter or on GitHub is not seen here.",
+                fg="green",
+            )
+        else:
+            click.secho(
+                f"[!] CONFIRM NOT BOUND to this version (PR #{pr_number}): it records no tree-hash "
+                "or patch-id, so nothing can say whether the PR moved since. The text below is still "
+                "handed over; re-file the confirm with --claimed-patch-id to make it checkable.",
+                fg="yellow",
+            )
+        click.secho(
+            "    This tool does not see a merge written by hand in the GitHub screen, or this text "
+            "pasted into a different PR. GitHub's own check is the other half of the door.",
+            fg="bright_black",
+        )
+
         # All validations pass. Compose the ready-to-paste message.
         focus = getattr(rnd, "focus", "") or ""
         title = pr_title or focus or f"PR using audit round {round_id}"
@@ -1870,6 +2111,7 @@ def register(cli: click.Group) -> None:
             f"(operator-CONFIRMS + external-AI-CONFIRMS, "
             f"content-bound to the reviewed tree)."
         )
+        click.echo(f"Reviewed PR #{pr_number} at {pr_sha}.")
         click.echo()
         # Phase 2 (2026-06-13): include tree-hash suffix so the server-side
         # CI gate can verify substance-binding. Auto-detect from HEAD;

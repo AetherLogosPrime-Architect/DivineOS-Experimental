@@ -260,8 +260,10 @@ if own_sheet and remaining > 800:
 else:
     own_sheet = ""
 
-payload = json.dumps({"additionalContext": header + his_fitted + own_sheet})
-sys.stdout.write(payload)
+# PLAIN TEXT, NOT A JSON OBJECT. A top-level "additionalContext" key is not one the harness reads, so it was
+# dropped. Plain stdout from a SessionStart hook is injected. Bytes, because a Windows console would garble dashes.
+sys.stdout.buffer.write((header + his_fitted + own_sheet).encode("utf-8"))
+sys.stdout.buffer.flush()
 PYEOF
 
 exit 0

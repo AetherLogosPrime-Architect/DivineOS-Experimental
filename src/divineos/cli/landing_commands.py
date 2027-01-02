@@ -327,7 +327,7 @@ def register(cli: click.Group) -> None:
                 audit_round.notes, list_findings(round_id=round_id, limit=500), tree
             )
             if her_time is None:
-                for why in rounds_without_tree_line(pr, [audit_round]):
+                for why in rounds_without_tree_line(pr, [audit_round], tree):
                     click.secho(why, fg="yellow")
                 raise ClerkRefused(
                     f"round {round_id} holds no confirm of hers for this head's tree, or its "
@@ -336,7 +336,7 @@ def register(cli: click.Group) -> None:
             typed = his_words_were_typed(str(andrew_said), after=her_time)
             if typed is None:
                 raise ClerkRefused(
-                    "could not read the file of what he has typed, so these words cannot be "
+                    "could not read every session transcript, so these words cannot be "
                     "checked. That is not a pass: nothing is filed on words I cannot find."
                 )
             if not typed:

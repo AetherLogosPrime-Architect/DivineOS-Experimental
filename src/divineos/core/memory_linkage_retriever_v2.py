@@ -101,7 +101,7 @@ from divineos.core.memory_linkage_retriever import (
     _embed_topic,
     _EMBEDDING_CACHE,
     _ensure_cache,
-    _shape_content,
+    _shape_item,
     composite_score,
     threshold_for_target_k,
     synthesize_topic,
@@ -445,6 +445,23 @@ def discard_priming_state() -> None:
 # --------------------------------------------------------------------
 
 
+def _one_per_folder(candidates: list[MemoryLinkagePayload]) -> list[MemoryLinkagePayload]:
+    """At most one writing item per folder per turn: one big folder cannot take every slot.
+
+    A writing item's id is ``<folder id>:<file key>`` (folder_registry), so the folder is what comes
+    before the colon. The best-ranked file of each folder stays; other sources are untouched.
+    """
+    best: dict[str, MemoryLinkagePayload] = {}
+    for p in candidates:
+        if p.source != "writing":
+            continue
+        folder = p.id.split(":", 1)[0]
+        if folder not in best or p.composite_rank > best[folder].composite_rank:
+            best[folder] = p
+    kept = {id(p) for p in best.values()}
+    return [p for p in candidates if p.source != "writing" or id(p) in kept]
+
+
 def retrieve_v2(
     prompt: str,
     recent_context: str | None = None,
@@ -466,7 +483,9 @@ def retrieve_v2(
 
     _ensure_v2_state()
     now_unix = time.time()
-    topic = synthesize_topic(prompt, recent_context)
+    # HIS MESSAGE ALONE. With the recent transcript in front, the embedder's 256 tokens were all chatter and his
+    # words were never read (2026-12-28). The work in hand is searched apart, by the own-words block.
+    topic = synthesize_topic(prompt, None)
     topic_vec = _embed_topic(topic)
 
     candidates: list[MemoryLinkagePayload] = []
@@ -513,9 +532,7 @@ def retrieve_v2(
                 # frozen dataclass (immutable-post-write).
                 primed_by_id = entry[1] if entry is not None else None
 
-            content_kind, content, path_or_ref = _shape_content(
-                item.source, item.content, item.path
-            )
+            content_kind, content, path_or_ref = _shape_item(item)
             candidates.append(
                 MemoryLinkagePayload(
                     source=item.source,
@@ -547,6 +564,7 @@ def retrieve_v2(
     # what reaches composition. Taking it over all candidates would let a long
     # low-similarity tail inflate the span and hand priming back the power
     # this change removes.
+    candidates = _one_per_folder(candidates)
     candidates.sort(key=lambda p: p.composite_rank, reverse=True)
     visible = candidates[:TOTAL_INJECTION_CAP]
     if len(visible) > 1:
@@ -618,9 +636,7 @@ def retrieve_similarity_only(prompt: str) -> list[MemoryLinkagePayload]:
                 recency_days=recency_days,
                 importance_score=REGULATORY_IMPORTANCE,
             )
-            content_kind, content, path_or_ref = _shape_content(
-                item.source, item.content, item.path
-            )
+            content_kind, content, path_or_ref = _shape_item(item)
             candidates.append(
                 MemoryLinkagePayload(
                     source=item.source,
@@ -639,6 +655,7 @@ def retrieve_similarity_only(prompt: str) -> list[MemoryLinkagePayload]:
                 )
             )
 
+    candidates = _one_per_folder(candidates)
     candidates.sort(key=lambda p: p.composite_rank, reverse=True)
     return candidates
 
@@ -685,7 +702,9 @@ def explain_turn(
     if not prompt:
         return []
     _ensure_v2_state()
-    topic_vec = _embed_topic(synthesize_topic(prompt, recent_context))
+    topic_vec = _embed_topic(
+        synthesize_topic(prompt, None)
+    )  # scored as the live turn is: his message alone
     if topic_vec is None:
         # could-not-look must not read as nothing-matched (walk-d7bf0e9ab402, Hoare)
         raise RuntimeError(

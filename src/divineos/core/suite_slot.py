@@ -141,6 +141,7 @@ def try_claim(
     available: int | None = None,
     now: float | None = None,
     job_label: str = "pre-push test suite",
+    total: int | None = None,
 ) -> tuple[str, str | None, str]:
     """('go', flag, reason) with the claim written, ('wait', None, reason), or ('refuse', None, reason)."""
     now = time.time() if now is None else now
@@ -156,7 +157,8 @@ def try_claim(
         }
         pending = sum(int(c.get("bytes", 0)) for c in ramping.values())
         free = int(psutil.virtual_memory().available) if available is None else available
-        flag, reason = load.flag_for_available(max(0, free - pending), cpus, job_label)
+        whole = int(psutil.virtual_memory().total) if total is None else total
+        flag, reason = load.flag_for_available(max(0, free - pending), cpus, job_label, total=whole)
         if flag is None:
             if not claims:
                 return "refuse", None, reason

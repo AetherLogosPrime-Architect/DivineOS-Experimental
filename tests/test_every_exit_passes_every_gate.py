@@ -370,6 +370,8 @@ def test_the_build_gate_control_still_refuses_ordinary_work(build_gate_exempts):
 # his-voice-ends-the-turn.sh) and takes their lines out of settings.json. Two hooks were REMOVED
 # as shell commands and each lives on as a surface, so no new gate arrives to ask about the exit
 # list; the router's own remedy check (core/remedy_allowlist.py) is what covers a surface.
+# 2026-12-13 (#899): that surface is retired; night_letter_guard (core/night_letter.py)
+# does everything it did and more. Also a router surface, so that change did not move the count.
 _PRE_TOOL_USE_HOOKS_WHEN_WRITTEN = 30
 
 
